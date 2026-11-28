@@ -84,28 +84,36 @@ function coverageOf(values: ReadonlyMap<string, number>, from: string, to: strin
 const sourceOf = (series: ReadonlyArray<Overview['series'][number]>, ids: string[]) =>
   series.find((s) => s.id === ids[0])?.source ?? null;
 
-export async function buildLifecycle(
+/** What the Lifecycle read and the suspects read share: the vitals of an app over a range, the events of the app and the tracker's part, read from what is stored. */
+export type Gathered = {
+  app: ManagedApp;
+  family: 'apple' | 'google';
+  now: number;
+  today: string;
+  from: string;
+  to: string;
+  days: number;
+  read: Overview;
+  metrics: LifecycleMetric[];
+  tracker: Awaited<ReturnType<typeof readTrackerForLifecycle>>;
+  delayOf: (m: LifecycleMetric) => number;
+  latestOf: (m: LifecycleMetric) => string;
+  /** The events of the app over the range (before the filter on the range of the page), merged. */
+  all: TimelineEvent[];
+  releaseDays: string[];
+};
+
+/**
+ * Reads the vitals and the events for a range. `from` and `to` are already checked (a valid range inside the limit). The window before the first day
+ * (`days` days) is read too: the before side of an event on the first day.
+ */
+export async function gatherLifecycle(
   ctx: LifecycleContext,
-  input: { workspaceId: string; appId: string; query: LifecycleQuery },
-) {
-  const app = await getApp(ctx.db, input.workspaceId, input.appId);
-  if (!app) return failure(404, 'not_found');
+  input: { workspaceId: string; app: ManagedApp; from: string; to: string; days: number },
+): Promise<Gathered> {
+  const { app, from, to, days } = input;
   const now = ctx.now();
   const today = dateToDay(now);
-  const days = input.query.days ?? DEFAULT_IMPACT_DAYS;
-  const to =
-    input.query.to && isIsoDate(input.query.to)
-      ? input.query.to > today
-        ? today
-        : input.query.to
-      : addDays(today, -1);
-  const from =
-    input.query.from && isIsoDate(input.query.from) ? input.query.from : addDays(to, -89);
-  if (from > to) return badRange('from must not be after to.', 'from');
-  if (daysBetween(from, to) + 1 + days > MAX_OVERVIEW_DAYS)
-    return badRange(`At most ${MAX_OVERVIEW_DAYS - days} days at a time.`, 'from');
-
-  // The window before the first event of the range is read too: the before side of an event on the first day.
   const readFrom = addDays(from, -days);
   const read = await addOverviewRange(ctx, app, input.workspaceId, readFrom, to);
   const family = app.platform === 'android' ? 'google' : 'apple';
@@ -134,6 +142,57 @@ export async function buildLifecycle(
       0,
     );
   const latestOf = (m: LifecycleMetric): string => latestFinal(m, delayOf(m), now, to);
+  const through = to < addDays(today, -1) ? to : addDays(today, -1);
+  const all = mergeEvents([
+    await kilnEvents(ctx.db, input.workspaceId, app),
+    await manualEvents(ctx.db, input.workspaceId, app.id),
+    await derivedEvents(ctx.db, input.workspaceId, app.id, { from, through }),
+    tracker.events,
+    // A release Kiln never saw live but a stored link dates through its git tag (the others are dated in `kilnEvents`).
+    await tagDatedReleaseEvents(ctx.db, input.workspaceId, app),
+  ]);
+  const releaseDays = all.filter((e) => e.kind === 'release').map((e) => e.day);
+  return {
+    app,
+    family,
+    now,
+    today,
+    from,
+    to,
+    days,
+    read,
+    metrics,
+    tracker,
+    delayOf,
+    latestOf,
+    all,
+    releaseDays,
+  };
+}
+
+export async function buildLifecycle(
+  ctx: LifecycleContext,
+  input: { workspaceId: string; appId: string; query: LifecycleQuery },
+) {
+  const app = await getApp(ctx.db, input.workspaceId, input.appId);
+  if (!app) return failure(404, 'not_found');
+  const now = ctx.now();
+  const today = dateToDay(now);
+  const days = input.query.days ?? DEFAULT_IMPACT_DAYS;
+  const to =
+    input.query.to && isIsoDate(input.query.to)
+      ? input.query.to > today
+        ? today
+        : input.query.to
+      : addDays(today, -1);
+  const from =
+    input.query.from && isIsoDate(input.query.from) ? input.query.from : addDays(to, -89);
+  if (from > to) return badRange('from must not be after to.', 'from');
+  if (daysBetween(from, to) + 1 + days > MAX_OVERVIEW_DAYS)
+    return badRange(`At most ${MAX_OVERVIEW_DAYS - days} days at a time.`, 'from');
+
+  const { family, read, metrics, tracker, delayOf, latestOf, all, releaseDays } =
+    await gatherLifecycle(ctx, { workspaceId: input.workspaceId, app, from, to, days });
 
   const series = metrics.map((m) => {
     const noteCodes = new Set<string>(m.notes);
@@ -193,16 +252,6 @@ export async function buildLifecycle(
   }
   if (family === 'apple' && !have.has('rating')) setup.push('ratings_not_read_yet');
 
-  const through = to < addDays(today, -1) ? to : addDays(today, -1);
-  const all = mergeEvents([
-    await kilnEvents(ctx.db, input.workspaceId, app),
-    await manualEvents(ctx.db, input.workspaceId, app.id),
-    await derivedEvents(ctx.db, input.workspaceId, app.id, { from, through }),
-    tracker.events,
-    // A release Kiln never saw live but a stored link dates through its git tag (the others are dated in `kilnEvents`).
-    await tagDatedReleaseEvents(ctx.db, input.workspaceId, app),
-  ]);
-  const releaseDays = all.filter((e) => e.kind === 'release').map((e) => e.day);
   const chosen = (input.query.impact ?? lifecycleMetricDefs.map((d) => d.id)).filter((id) =>
     have.has(id),
   );

@@ -529,7 +529,7 @@ export function createApp(deps: AppDeps) {
   );
   experimentsModule.mount(app, services, deps.experiments, shared);
   timelineModule.mount(app, services, undefined, shared);
-  lifecycleModule.mount(app, services, undefined, shared);
+  lifecycleModule.mount(app, services, { trackerNet: deps.errorTracker?.net }, shared);
   releaseLinksModule.mount(app, services, undefined, shared);
   errorTrackerModule.mount(app, services, deps.errorTracker, shared);
   testflightModule.mount(app, services, deps.testflight, shared);
