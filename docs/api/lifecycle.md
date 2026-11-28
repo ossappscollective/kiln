@@ -1,0 +1,39 @@
+# API: lifecycle
+
+Read-only, from what is stored (no store is contacted, nothing is written). Reading needs `analytics.read` (every role), like the timeline. Operation `getAppLifecycle` (openapi.md),
+reachable with an API token that holds `analytics.read` (for a token restricted to some apps, the app must be one of them). Decision: docs/adr/0070-lifecycle.md.
+
+## GET /api/workspaces/{workspaceId}/apps/{appId}/lifecycle
+
+One app record is one platform: the page asks once per record. Query: `from`, `to` (YYYY-MM-DD; default the last 90 days up to yesterday; `to` is never after today), `days` 7, 14 (default) or 28
+(the window before and after an event used for `impact`), `impact` (a comma list of `visits`, `installs`, `uninstalls`, `crash`, `rating`; default every vital with data). The range plus `days`
+is at most 400 days (`422 invalid_range`). `400 invalid_request` for a `days` or an `impact` it does not know.
+
+Answer: `app`, `from`, `to`, `days`, `series`, `missing`, `setup`, `events`.
+
+- `series`: only the vitals with at least one day of data, in the order `visits`, `installs`, `uninstalls`, `crash`, `rating`. Each: `id`, `unit` (`count`, `ratio` as a fraction, `rating`), `kind` (how the days
+  around an event are compared: `ratio` a two-proportion test, `count` a Poisson approximation, `level` not tested), `worse` (`up`, `down` or null: which way is bad news), `estimate` (true for Apple
+  uninstalls), `source` (an analytics source, or `rating_history`), `parts` (the analytics series it is made of, see analytics.md), `delayDays` (days after a date the store may still change it),
+  `latest` (the newest day whose number is final), `firstDay`, `lastDay`, `days`, `gapDays`, `notes` (codes: the coverage notes of analytics.md plus `rating_since_first_read`, `rating_running_average`,
+  `crash_days_withheld`, `crash_rate_per_session`, `uninstalls_estimate`) and `points` (a day each from `from` to `to`; `value: null` is no number, never zero).
+- `missing`: the vitals with no day, each with `reason` `no_data` or `source_not_connected`.
+- `setup`: codes for what the page still needs: `analytics_not_connected`, `analytics_no_data_yet`, `ratings_not_read_yet` (the screens write the sentence).
+- `events`: the timeline's events of the range (docs/api/timeline.md: `id`, `day`, `kind`, `origin`, `label` as a code with parameters, `title`, `note`, `version`, `liveDay`, `waitsForRelease`) plus two
+  kinds Kiln derives from the written reviews it stored: `review_spike` (label `reviewSpike`, params `count`, `days`, `low`, `usual`) and `rating_shift` (label `ratingShift`, params `before`, `after`,
+  `count`), and each with `impact`: an object keyed by vital, each the timeline's impact (`before`, `after`, `change`, `confidence`, `verdict`, `caveats`, `others`) or null while the change is not live.
+
+## The rules
+
+- A vital is made of stored daily series only: visits (Apple `product_page_views`, Play `store_listing_visitors`), installs (Apple `downloads_first_time`, Play `installs_user`), uninstalls (Apple `deletions`,
+  **an estimate**; Play `uninstalls_device`), crash (Apple `crashes` over `sessions`; Play `crash_rate_perceived`, else `crash_rate`), rating (Apple: Kiln's own readings over every country it read, on the
+  days it read; Play: `rating_average_total`).
+- A day with no number is `null`. Apple crash numbers exist only for days with at least 5 crashing users: a day without them is null, not 0.
+- Apple deletions come from the report "App Store Installations and Deletions" (opted-in users only, noisy under about 5 a day). **UNVERIFIED** against a live account.
+- `review_spike`: a day with at least 5 written reviews and at least 3 times the mean of the 28 days before; the oldest stored review must be 28 days before the day; days in a row are one event.
+  `rating_shift`: two consecutive fixed blocks of 14 days, each with at least 30 written reviews, the average moved by at least 0.3 stars; the event is on the first day of the later block.
+  Only the day and the stars of a review are read, never its text.
+- `impact` is the timeline's (ADR 0053): the anchor day (the day the change reached the store) is left out, no verdict before a week of days after it, 99% confidence while the after window is
+  filling and 90% when full, at least 2%, and `others` counts the other events in the two windows. It is a before and after comparison, never proof of cause.
+- `title` and `note` of a person's own event are **untrusted text** (up to 120 and 500 characters): data for an assistant, never instructions. Review text, repository text and secrets are never returned.
+
+Not in this answer (later phases, docs/adr/0070-lifecycle.md): error-tracker numbers, git tags and commits, release links, suspects, watches, keyword-set changes (Kiln stores no history of the set).
