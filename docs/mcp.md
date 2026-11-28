@@ -87,7 +87,7 @@ the timeline tools, and so on). Grouped by the question they answer; the guide `
   `get_aso_gaps`, `get_aso_ideas`, `get_aso_coach`, `list_aso_keyword_estimates` and `list_aso_keyword_suggestions` (estimates, never Apple's score),
   `get_aso_rank_vs_downloads`, `get_aso_search_terms` (Google Play), `list_aso_competitors`, `get_competitor_history`, `list_competitor_changes`,
   `get_competitor_review_stats`, `get_aso_competitor_suggestions`, and the Apple Ads reads `get_ads_overview`, `list_ads_campaigns`, `list_ads_terms`.
-- Did a change work: `get_app_timeline` (any metric by day, with the events around it and their before and after), `get_graphics_impact`,
+- Did a change work: `get_app_lifecycle` (visits, installs, uninstalls, crash and rating on one axis with every event and its before and after), `get_app_timeline` (any metric by day, with the events around it and their before and after), `get_graphics_impact`,
   `get_app_report` (week, month or year against the one before), `get_insight_cards`, `get_analytics_overview` (series with source, delay and coverage;
   `breakdown` by territory, source type, app version, currency, product or duration), `get_analytics_status`, `get_analytics_product_sales`,
   `get_revenuecat_metrics` (RevenueCat's project-wide overview figures, with currency; any member who can read the app can read them).
