@@ -1156,6 +1156,8 @@ const DERIVED_NEED = {
   get_listing_history: 'listing.read',
   get_store_graphics: 'listing.read',
   get_pending_cart_item: 'listing.read',
+  list_release_links: 'apps.read',
+  get_release_commits: 'apps.read',
 } as const;
 
 dbTest(
@@ -1199,6 +1201,7 @@ dbTest(
       'get_ratings',
       'list_experiments',
       'get_insight_cards',
+      'list_release_links',
     ]) {
       const own = await t.tool(token, name, { appId: a });
       assert.equal(own.isError, false, `${name}: ${own.text}`);
