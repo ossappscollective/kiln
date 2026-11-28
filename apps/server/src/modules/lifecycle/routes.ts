@@ -43,7 +43,8 @@ export function lifecycleRoutes(ctx: { db: Database; now: () => number }) {
           issues: [
             {
               path: 'impact',
-              message: 'Use a comma list of visits, installs, uninstalls, crash, rating.',
+              message:
+                'Use a comma list of visits, installs, uninstalls, crash, rating, tracker_crash_free, tracker_crash_events.',
             },
           ],
         },
