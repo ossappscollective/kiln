@@ -556,9 +556,9 @@ export const lifecycleOperations: Draft[] = [
     mcp: {
       tool: 'get_lifecycle_suspects',
       description:
-        'What could explain a move of a vital (a drop in crash-free users, a rise in uninstalls, ...): a ranked list of leads, never causes. Each lead carries the evidence behind its place: how long before the move it happened, a new tracker issue with the file of its top frame matched against the files the release changed, the commits that changed that file, a split by version. The score (0 to 1) only orders the list and is not a probability. Use it to know where to look next; open the commit or the issue before believing a lead.',
+        'What could explain a move of a vital (crash-free users down, uninstalls up...): a ranked list of leads, never causes. Each lead has the evidence behind its place: days before the move, a new tracker issue whose top frame file changed in the release, the commits that changed it, a split by version. The score (0 to 1) only orders the list; it is not a probability. Open the commit or issue before believing a lead.',
       units:
-        'Days are UTC calendar days, YYYY-MM-DD; times are epoch milliseconds. `score` is 0 to 1 and only orders the list: it is not a probability. `evidence[].points` is what a reason added to the score. `users: null` is not reported by the tracker, never zero. `fileMatch.class` is exact, long_suffix, short_suffix or directory; absent or `none` means no file match, and `evidence` says whether the stack had no file, could not be read or the range was not read. `range.commitPaths: none` means the source cannot say which commit changed which file. Reads are capped: at most ten tracker issues, five commits per file, thirty commits and thirty suspects.',
+        'Days are UTC, YYYY-MM-DD; times are epoch ms. `users: null` is not reported, never zero. `fileMatch.class` is exact, long_suffix, short_suffix or directory; `evidence` says why a lead has no file evidence. `range.commitPaths: none`: GitHub cannot say which commit changed which file. Capped: 10 issues, 5 commits per file, 30 commits, 30 suspects.',
       untrusted: [
         'title',
         'subject',
