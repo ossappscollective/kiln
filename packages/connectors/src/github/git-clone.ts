@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import {
   lstat,
   mkdir,
+  mkdtemp,
   readdir,
   readFile as readTextFile,
   realpath,
@@ -23,6 +24,21 @@ import type {
 } from '../blobs.ts';
 import { GithubError, GithubRateLimitError, redactSecrets } from '../errors.ts';
 import type { RepoConnector } from '../types.ts';
+import {
+  type CommitRange,
+  checkTagName,
+  type DatedTagList,
+  DEFAULT_TAG_LIMIT,
+  LOG_FORMAT,
+  MAX_RANGE_COMMITS,
+  MAX_RANGE_SCAN,
+  MAX_TAG_LIMIT,
+  newestTags,
+  parseLog,
+  parseRemoteTags,
+  parseTagRefs,
+  TAG_REF_FORMAT,
+} from './git-history.ts';
 
 /**
  * Reads a repository from a local, managed, bare, shallow, partial clone made with the git CLI.
@@ -172,6 +188,8 @@ const MARKER = 'kiln-clone.json';
 const MARKER_VERSION = 1;
 const MIB = 1024 * 1024;
 const BATCH_MAX = 500;
+/** Throwaway repositories of a commit range read live in `<baseDir>/.history-*`: a name `listClones` never lists. */
+const HISTORY_DIR = '.history';
 const STDERR_CAP = 64 * 1024;
 /** The marker's modification time is when the clone was last used; it is rewritten at most this often. */
 const TOUCH_EVERY_MS = 30_000;
@@ -455,6 +473,8 @@ type GitCall = {
   maxStdout?: number;
   truncate?: boolean;
   init?: boolean;
+  /** Run in this bare repository instead of the clone (the throwaway one of a range read). */
+  gitDir?: string;
   what: string;
 };
 
@@ -816,7 +836,7 @@ export class GitCloneReader implements RepoReader {
     const signals = [this.#abort.signal];
     if (o.signal) signals.push(o.signal);
     return runGit({
-      args: [...this.#hardening, ...(o.init ? [] : [`--git-dir=${this.dir}`]), ...args],
+      args: [...this.#hardening, ...(o.init ? [] : [`--git-dir=${o.gitDir ?? this.dir}`]), ...args],
       env,
       cwd: this.#baseDir,
       ...(o.input !== undefined ? { input: o.input } : {}),
@@ -962,6 +982,10 @@ export class GitCloneReader implements RepoReader {
   }
 
   async #fetchSpec(spec: string, where: Where, signal?: AbortSignal): Promise<void> {
+    await this.#fetchSpecs([spec], where, signal);
+  }
+
+  async #fetchSpecs(specs: readonly string[], where: Where, signal?: AbortSignal): Promise<void> {
     await this.#gitOk(
       [
         'fetch',
@@ -973,7 +997,7 @@ export class GitCloneReader implements RepoReader {
         '--recurse-submodules=no',
         ...(this.#filter ? [`--filter=${this.#filter}`] : []),
         'origin',
-        spec,
+        ...specs,
       ],
       { network: true, signal, what: 'fetch' },
       where,
@@ -1160,6 +1184,227 @@ export class GitCloneReader implements RepoReader {
       listFiles: () => this.listFiles(commit),
       readFile: (path) => this.readFile(path, commit),
     };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Tags and the commits between two tags (docs/adr/0073-release-identity.md). Read only. Nothing is checked out and nothing is stored but
+  // the objects git keeps.
+
+  /**
+   * The tags of the repository with the commit and the date of each, newest version first, at most `limit` (default 300, at most 1000).
+   * `git ls-remote --tags` names them; the ones this clone does not have yet are fetched at depth 1 under `refs/kiln/tags/` (the same refs and
+   * flags a read of one tag uses), and the date is read from the objects: the date of an annotated tag, else of the commit. A tag whose name is
+   * not a safe name is skipped and counted. Fetches only what changed, so a second call is one `ls-remote`.
+   */
+  async listDatedTags(options: CloneCallOptions & { limit?: number } = {}): Promise<DatedTagList> {
+    const limit = Math.min(
+      Math.max(Math.trunc(options.limit ?? DEFAULT_TAG_LIMIT), 1),
+      MAX_TAG_LIMIT,
+    );
+    this.#touch();
+    return raceAbort(
+      withLock(this.dir, async () => {
+        await this.#ensure();
+        const signal = options.signal;
+        const listed = await this.#gitOk(['ls-remote', '--tags', 'origin'], {
+          network: true,
+          signal,
+          maxStdout: 8 * MIB,
+          what: 'ls-remote',
+        });
+        const remote = parseRemoteTags(listed.stdout.toString('utf8'));
+        const { tags: chosen, truncated } = newestTags(remote.tags, limit);
+        const prefix = 'refs/kiln/tags/';
+        const readLocal = async () =>
+          parseTagRefs(
+            (
+              await this.#gitOk(['for-each-ref', `--format=${TAG_REF_FORMAT}`, 'refs/kiln/tags'], {
+                maxStdout: 8 * MIB,
+                what: 'for-each-ref',
+              })
+            ).stdout.toString('utf8'),
+            prefix,
+          );
+        let local = await readLocal();
+        const need = chosen.filter((t) => local.get(t.name)?.object !== t.object);
+        for (let i = 0; i < need.length; i += 100) {
+          const batch = need.slice(i, i + 100);
+          await this.#fetchSpecs(
+            batch.map((t) => `+refs/tags/${checkTagName(t.name)}:${prefix}${t.name}`),
+            { label: this.#label },
+            signal,
+          );
+        }
+        if (need.length > 0) local = await readLocal();
+        const tags = chosen.flatMap((t) => {
+          const known = local.get(t.name);
+          // A tag the fetch did not bring (it moved or went away meanwhile) is left out, never guessed.
+          if (!known || known.object !== t.object) return [];
+          return [{ name: t.name, sha: t.commit, annotated: t.annotated, at: known.at }];
+        });
+        return { tags, truncated, skipped: remote.skipped };
+      }),
+      options.signal,
+    );
+  }
+
+  /**
+   * The commits of `to` that are not in `from` (two tags): the newest `limit` (default and most 200) with author, time, subject and the number
+   * of files each changed, and the exact count of commits, of authors and of files that differ between the two tags. It is read in a throwaway
+   * bare repository under the base directory (`.history-*`, removed at the end): `from` is fetched at depth 1 and `to` with `--shallow-exclude`
+   * `from`, so only the commits of the range come over, with their trees and no file content (the clone's own filter). Nothing is kept: the clone
+   * and its refs are not touched. A very long range can hit the fetch timeout, which is an error and not a short answer.
+   */
+  async readCommitRange(
+    from: string,
+    to: string,
+    options: CloneCallOptions & { limit?: number } = {},
+  ): Promise<CommitRange> {
+    checkTagName(from);
+    checkTagName(to);
+    if (from === to) throw new GithubError('invalid_input', 'A range needs two different tags.');
+    const limit = Math.min(
+      Math.max(Math.trunc(options.limit ?? MAX_RANGE_COMMITS), 1),
+      MAX_RANGE_COMMITS,
+    );
+    const signal = options.signal;
+    this.#touch();
+    return raceAbort(
+      (async () => {
+        const url = await this.#remoteUrl();
+        await mkdir(this.#baseDir, { recursive: true, mode: 0o700 });
+        await this.#sweepHistory();
+        const gitDir = await mkdtemp(join(this.#baseDir, `${HISTORY_DIR}-`));
+        const read = (args: string[], cap = 4 * MIB) =>
+          this.#git(args, {
+            gitDir,
+            maxStdout: cap,
+            truncate: true,
+            signal,
+            what: args[0] ?? 'git',
+          });
+        try {
+          await this.#gitOk(['init', '--bare', '--quiet', '--template=', gitDir], {
+            init: true,
+            what: 'init',
+          });
+          const flags = [
+            'fetch',
+            '--quiet',
+            '--no-tags',
+            '--no-write-fetch-head',
+            '--no-show-forced-updates',
+            '--recurse-submodules=no',
+            ...(this.#filter ? [`--filter=${this.#filter}`] : []),
+          ];
+          await this.#gitOk(
+            [...flags, '--depth=1', url, `+refs/tags/${from}:refs/kiln/base`],
+            { network: true, gitDir, signal, what: 'fetch' },
+            { label: this.#label, ref: from },
+          );
+          await this.#gitOk(
+            [
+              ...flags,
+              `--shallow-exclude=refs/tags/${from}`,
+              url,
+              `+refs/tags/${to}:refs/kiln/range`,
+            ],
+            { network: true, gitDir, signal, what: 'fetch' },
+            { label: this.#label, ref: to },
+          );
+          const sha = async (ref: string) => {
+            const r = await read(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+            const value = r.stdout.toString('utf8').trim();
+            if (r.code !== 0 || !/^[0-9a-f]{40}$/.test(value))
+              throw new GitCloneError('unexpected', 'The range could not be read.', 'git_failed');
+            return value;
+          };
+          const fromSha = await sha('refs/kiln/base');
+          const toSha = await sha('refs/kiln/range');
+          const counted = await read(
+            ['rev-list', '--count', 'refs/kiln/range', '--not', 'refs/kiln/base'],
+            1024,
+          );
+          const total = Number(counted.stdout.toString('utf8').trim());
+          if (counted.code !== 0 || !Number.isSafeInteger(total))
+            throw new GitCloneError('unexpected', 'The range could not be counted.', 'git_failed');
+          const log = await read([
+            '-c',
+            'log.showRoot=false',
+            'log',
+            `--max-count=${limit}`,
+            `--format=${LOG_FORMAT}`,
+            '--name-only',
+            '--no-renames',
+            '--no-color',
+            '--no-show-signature',
+            '--no-ext-diff',
+            '--no-textconv',
+            'refs/kiln/range',
+            '--not',
+            'refs/kiln/base',
+          ]);
+          if (log.code !== 0)
+            throw new GitCloneError('unexpected', 'The commits could not be read.', 'git_failed');
+          const commits = parseLog(log.stdout.toString('utf8'), log.stdout.length >= 4 * MIB);
+          const names = await read(
+            [
+              'log',
+              `--max-count=${MAX_RANGE_SCAN}`,
+              '--format=%an',
+              'refs/kiln/range',
+              '--not',
+              'refs/kiln/base',
+            ],
+            2 * MIB,
+          );
+          const authors = new Set(
+            names.stdout
+              .toString('utf8')
+              .split('\n')
+              .filter((n) => n !== ''),
+          ).size;
+          // The files that differ between the two tags; unknown (null) when git cannot say or the list was cut.
+          const diff = await read(
+            ['diff', '--name-only', '--no-renames', '-z', 'refs/kiln/base', 'refs/kiln/range'],
+            4 * MIB,
+          );
+          const files =
+            diff.code === 0 && diff.stdout.length < 4 * MIB
+              ? diff.stdout
+                  .toString('utf8')
+                  .split('\0')
+                  .filter((n) => n !== '').length
+              : null;
+          return {
+            from,
+            to,
+            fromSha,
+            toSha,
+            commits,
+            total,
+            authors,
+            files,
+            truncated: total > commits.length,
+          };
+        } finally {
+          await rm(gitDir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+        }
+      })(),
+      signal,
+    );
+  }
+
+  /** Removes throwaway range folders a crash left behind (older than an hour). */
+  async #sweepHistory(): Promise<void> {
+    const names = await readdir(this.#baseDir).catch(() => [] as string[]);
+    for (const name of names) {
+      if (!name.startsWith(`${HISTORY_DIR}-`)) continue;
+      const path = join(this.#baseDir, name);
+      const info = await lstat(path).catch(() => undefined);
+      if (info?.isDirectory() && !info.isSymbolicLink() && Date.now() - info.mtimeMs > 3_600_000)
+        await rm(path, { recursive: true, force: true }).catch(() => undefined);
+    }
   }
 
   // ---------------------------------------------------------------------------------------------

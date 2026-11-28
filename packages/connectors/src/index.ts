@@ -35,6 +35,7 @@ export * from './expo/index.ts';
 export * from './expo-store.ts';
 export * from './fastlane.ts';
 export * from './github/git-clone.ts';
+export * from './github/git-history.ts';
 export * from './github/github.ts';
 export * from './github/verify-github.ts';
 export * from './google/google-auth.ts';
