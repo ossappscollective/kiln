@@ -134,7 +134,8 @@ The store sync (`POST /apps/{id}/sync` and the scheduled one) now also keeps:
   first seen is used.
 - `app_releases.status_since` (migration 28): when the version last changed state, **as seen by a sync**. It is a **lower bound**: a
   change is dated at the sync that saw it, and rows that were stored before the migration are dated at their last sync, so a stall
-  can be reported later than it began, never earlier.
+  can be reported later than it began, never earlier. It is also the last resort of the release date (`first_seen`, docs/adr/0074-release-dating.md): `app_releases.released_at`
+  (migration 76) holds a real date the store gave, when it gave one.
 
 Because the store is read at the sync interval, an app that is synced rarely shows stale facts (`lastSyncedAt`). The `ci_run` stall is
 only raised when the store was read after the run ended, so "no build yet" is not mistaken for "not looked yet".

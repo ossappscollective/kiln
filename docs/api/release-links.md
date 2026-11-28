@@ -25,7 +25,7 @@ One app record (one platform). Answer: `app`, `repository`, `tags`, `releases`, 
   - `state: unmatched`: `unmatched.reason` is `no_tag` (nothing fits), `ambiguous_tags` (several tags fit and point to different commits), `tag_claimed` (the tag that fits belongs to
     another release or to a person's link), `build_mismatch` (a tag fits but carries another build number than the store's), `no_repository` or `unreadable`; `unmatched.tags` are the tags that
     were close. Kiln never guesses: an unmatched release stays unmatched.
-  - `date`: `{ day, source }` or null. `source: store` is the day Kiln first saw the version live; `source: git_tag` is the date of the tag, used **only when the store has no date** for the version.
+  - `date`: `{ day, source, approximate }` or null (docs/adr/0074-release-dating.md). `source` is, in this order: `store` (a real release date the store API gave: an App Store phased release start, or the public lookup's date of the current version; Google Play gives none), `tag` (the date of the linked or proposed git tag) or `first_seen` (the day Kiln first saw the version live: a lower bound, not a release date). `approximate` is true exactly for `first_seen`.
 
 The rules (`@kiln/core` `resolveReleases`): a leading `v`; the prefixes `release-`, `rel-`, `version-`; a scope `notes@` or `com.acme.notes@` that names this app (another app's `other@2.8.0` is not a
 candidate); a platform word `ios/`, `android/` that is this app's platform; a build after `+` (`v2.8.0+412`); the repository's own build patterns (builds, `build-conventions`). The version is compared

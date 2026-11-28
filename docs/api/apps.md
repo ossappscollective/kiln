@@ -69,6 +69,9 @@ A release (one row per version, or per version and track on Android):
   "rolloutFraction": 0.2,
   "versionCodes": ["240"],
   "storeUpdatedAt": null,
+  "statusSince": 1731300000000,
+  "releasedAt": null,
+  "date": { "day": "2024-11-11", "source": "first_seen", "approximate": true },
   "syncedAt": 1731900600000
 }
 ```
@@ -92,6 +95,12 @@ A release (one row per version, or per version and track on Android):
 - `versionCodes` is Android only (`null` on iOS).
 - `storeUpdatedAt` is the store-side time we know of: the upload time of the attached build on iOS
   when Apple sent it; always `null` on Android (the API sends none).
+- `statusSince` is when a sync first saw the release in its current state: when it was noticed, **not** when it went out.
+- `releasedAt` is a real release date the store API gave (epoch milliseconds): the start of an App Store phased release, or the public iTunes lookup's date of the current App Store version
+  (checked: it must name that version and not be in the future or before the version record was created). `null` when the store gave none; always `null` on Google Play, whose API has no
+  release date. A date found once is kept by later syncs. Never derived from another field (docs/adr/0074-release-dating.md).
+- `date` is the day the release went out and where it came from, for a release that is `live` or `rolling_out` (else `null`): `source` is `store` (`releasedAt`), `tag` (the date of the git tag
+  of a stored release link, docs/api/release-links.md) or `first_seen` (`statusSince`: a lower bound, `approximate: true`, never to be shown as a release date), in that order.
 - `syncedAt` is when this row was last confirmed by a sync.
 
 Releases are unique per app, platform, version and track. A sync updates rows in place (their `id`

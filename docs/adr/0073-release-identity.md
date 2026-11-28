@@ -36,12 +36,12 @@ and later to join a tracker release to a commit. A **wrong link is worse than a 
 6. **The clone before GitHub.** A repository that has both a clone and GitHub is read from the clone (ADR 0005); GitHub answers only when there is no clone or it cannot be
    used for the request (the existing `withCloneReads` fall back, one source per request), and the answer says which (`source: clone | github`). The GitHub path is less exact
    and says so: at most 100 commits, no file counts, authors only when the whole range was seen, a date for the newest 40 tags only.
-7. **The release dating rule: the store's date wins; a git tag dates a release only when the store has none.** `releaseDate` (core) is the one place. The Lifecycle events of a
-   release the store dated are the timeline's own and carry `dateSource: store`; a stored link with a tag date for a version the store has no live date for adds a release
-   event dated by the tag (`dateSource: git_tag`, id `k:tag:<link id>`), and the drawer says so. What "the store's date" is, today: the store does not give Kiln a release
-   date through the reads Kiln makes (Google Play gives none; App Store Connect's upload date is the build's, not the release's), so it is the day Kiln first saw the version
-   live (`app_releases.status_since`), a lower bound. A version Kiln never saw live (an old Google Play release, a version from before Kiln was connected) has no store date,
-   and that is exactly the gap a tag fills.
+7. **The release dating rule (amended by [ADR 0074](0074-release-dating.md)).** `releaseDate` (core) is the one place. This ADR first said "the store's date wins; a git tag dates a release only
+   when the store has none", with "the store's date" being the day Kiln first saw the version live. That was wrong for an app with a long history (a tag from last month lost to a version
+   first seen today). The rule is now: a **real store release date** (phased release start, the public lookup's date of the current version), else the **git tag date**, else the
+   **first-seen day**, labelled `first_seen` and approximate. `dateSource` is `store`, `tag` or `first_seen` (it was `store` or `git_tag`). Google Play gives no release date, so for it
+   the rule is tag, then first seen. A version Kiln never saw live (an old release, a version from before Kiln was connected) that a stored link dates through its tag keeps its event
+   `k:tag:<link id>`.
 
 ## How git is read (ADR 0005 extended)
 
@@ -73,7 +73,7 @@ The managed clone is shallow (depth 1) and has no tags, so history needed two ne
 
 1. Unmatched stays unmatched, with the reason; ambiguous and conflicting candidates are never linked.
 2. A rule never overwrites a person's link; a moved or deleted tag is flagged, not followed.
-3. The store's date wins; the tag's date only fills a gap, and every date says where it came from.
+3. A real store date wins, then the tag's date, then the first-seen day (approximate); every date says where it came from (ADR 0074).
 4. `null` is not known, never zero (file counts, authors on the GitHub path, a tag with no date).
 5. Nothing about commits is stored or audited; commit text is capped, escaped and wrapped as untrusted.
 6. Read only toward stores and git: no push, no checkout; the only fetches are the clone's own, into refs Kiln owns and a throwaway repository.

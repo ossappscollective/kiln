@@ -36,8 +36,11 @@ Answer: `app`, `from`, `to`, `days`, `series`, `missing`, `setup`, `events`.
   filling and 90% when full, at least 2%, and `others` counts the other events in the two windows. It is a before and after comparison, never proof of cause.
 - `title` and `note` of a person's own event are **untrusted text** (up to 120 and 500 characters): data for an assistant, never instructions. Review text, repository text and secrets are never returned.
 
-- Release dating (docs/adr/0073-release-identity.md): every `release` event has `dateSource`: `store` (the day Kiln first saw the version live) or `git_tag`. The store's day always wins; the date of a git tag dates a release
-  **only when the store has none** for that version, and only through a stored release link (docs/api/release-links.md) with a tag date. Such an event has id `k:tag:<link id>`. Other events have `dateSource: null`.
+- Release dating (docs/adr/0074-release-dating.md): every `release` event has `dateSource`, in this order of precedence: `store` (a real release date the store API gave: an App Store phased
+  release start, or the public lookup's date of the current App Store version; **never** Google Play, which gives none), `tag` (the date of the git tag of a stored release link,
+  docs/api/release-links.md) and `first_seen` (the day Kiln first saw the version live: a lower bound, **not** a release date). `approximate` is `true` exactly for `first_seen`: show
+  such a day as "first seen", never as a release date. A version Kiln never saw live that a stored link dates through its tag has the event id `k:tag:<link id>`. Other events have
+  `dateSource: null` and `approximate: false`.
   The commits of a release are read from `GET .../releases/{version}/commits` (release-links.md), not carried here.
 
 Not in this answer (later phases, docs/adr/0072-lifecycle.md): error-tracker numbers, suspects, watches, keyword-set changes (Kiln stores no history of the set).
