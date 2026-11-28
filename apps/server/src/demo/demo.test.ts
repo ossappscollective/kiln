@@ -203,6 +203,39 @@ test('the seed is complete: no warnings, every kind of data present', async () =
   );
 });
 
+test('the seed reads two simulated error trackers: Demo Notes a Sentry with release health, Demo Weather a GlitchTip without it', async () => {
+  const rt = await seeded();
+  assert.equal(await count(rt, 'SELECT COUNT(*) AS n FROM app_tracker_links'), 2);
+  assert.ok(
+    (await count(rt, "SELECT COUNT(*) AS n FROM credentials WHERE kind = 'error_tracker'")) === 2,
+  );
+  assert.ok((await count(rt, 'SELECT COUNT(*) AS n FROM tracker_issues')) >= 6);
+  assert.ok(
+    (await count(
+      rt,
+      "SELECT COUNT(DISTINCT day) AS n FROM analytics_daily WHERE source = 'error_tracker'",
+    )) >= 14,
+  );
+  const { call } = await session(rt);
+  const notes = await appOf(call, 'Demo Notes', 'ios');
+  const weather = await appOf(call, 'Demo Weather', 'ios');
+  const n = (await call('GET', `/apps/${notes}/lifecycle`)).body as Json;
+  const w = (await call('GET', `/apps/${weather}/lifecycle`)).body as Json;
+  const ids = (b: Json) => (b.series as Json[]).map((x) => String(x.id));
+  assert.ok(ids(n).includes('tracker_crash_free'), `a crash-free rate for Notes: ${ids(n)}`);
+  assert.ok(ids(n).includes('crash'), 'the store crash rate is its own line');
+  assert.ok(!ids(n).includes('tracker_crash_events'));
+  assert.ok(ids(w).includes('tracker_crash_events'), `crash events for Weather: ${ids(w)}`);
+  assert.ok(!ids(w).includes('tracker_crash_free'), 'GlitchTip has no release health');
+  assert.equal((n.tracker as Json).backend as string, 'sentry');
+  assert.equal((w.tracker as Json).backend as string, 'glitchtip');
+  assert.ok(
+    (n.events as Json[]).some((e) => e.kind === 'tracker_issue'),
+    'a big new issue is a marker',
+  );
+  assert.ok(((n.tracker as Json).versionSplit as Json | null) !== null, 'Sentry splits by release');
+});
+
 test('the seed leaves a stalled release and an unfinished run for the demo to show', async () => {
   const rt = await seeded();
   const { call } = await session(rt);

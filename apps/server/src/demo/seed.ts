@@ -2,11 +2,13 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Database } from '@kiln/db';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../http.ts';
+import { createTrackerSyncHandler } from '../modules/error-tracker/index.ts';
 import { seedAlertRules, seedAlerts } from './alerts.ts';
 import { DEMO_WORKSPACE_NAME } from './config.ts';
 import { COMPETITORS, DEMO_APPS, type DemoApp, KEYWORDS, type Platform } from './content.ts';
 import { REPO } from './repo.ts';
 import { DEMO_USERS } from './routes.ts';
+import { DEMO_TRACKER_GLITCHTIP, DEMO_TRACKER_SENTRY, DEMO_TRACKER_TOKEN } from './tracker.ts';
 import type { DemoWorld } from './world.ts';
 
 const DAY = 86_400_000;
@@ -66,6 +68,8 @@ export async function seedDemo(input: {
   app: Hono<AppEnv>;
   db: Database;
   world: DemoWorld;
+  /** The master key and the network of the simulated error trackers: with them the seed reads the trackers once, so the Lifecycle page has their numbers at once. */
+  tracker?: { masterKey: Buffer; fetch: typeof fetch };
   log?: (m: string) => void;
 }): Promise<SeedResult> {
   const { app, db, world } = input;
@@ -356,6 +360,46 @@ export async function seedDemo(input: {
     }
   }
   log('analytics');
+
+  // ---- error trackers: Demo Notes (iOS) reads a Sentry with release health, Demo Weather (iOS) a GlitchTip without it (tracker.ts) ---------------------------------
+  if (input.tracker) {
+    at(0, -0.75);
+    const sentryCred = await cred(
+      'error_tracker',
+      'Demo Sentry (simulated)',
+      JSON.stringify({ baseUrl: DEMO_TRACKER_SENTRY, token: DEMO_TRACKER_TOKEN }),
+    );
+    const glitchtipCred = await cred(
+      'error_tracker',
+      'Demo GlitchTip (simulated)',
+      JSON.stringify({ baseUrl: DEMO_TRACKER_GLITCHTIP, token: DEMO_TRACKER_TOKEN }),
+    );
+    const sync = createTrackerSyncHandler({
+      db,
+      masterKey: input.tracker.masterKey,
+      now: world.now,
+      net: { fetch: input.tracker.fetch },
+    });
+    for (const [key, credentialId, organization, projectId] of [
+      ['notes:ios', sentryCred, 'demo-studio', '11'],
+      ['weather:ios', glitchtipCred, 'demo-studio', '3'],
+    ] as const) {
+      const id = apps[key];
+      if (!id) continue;
+      const done = await soft(
+        `tracker link ${key}`,
+        call('PUT', `/apps/${id}/error-tracker`, { credentialId, organization, projectId }),
+      );
+      if (!done) continue;
+      // The link queued a first sync as a job; the seed reads now instead, and drops the queued job, so the demo opens with the numbers.
+      await db.execute("DELETE FROM jobs WHERE queue = 'error_tracker.sync' AND status = 'queued'");
+      await sync({ workspaceId, appId: id, requestedBy: 'demo' }, {
+        id: 'seed',
+        attempts: 1,
+      } as never);
+    }
+    log('error trackers');
+  }
 
   // ---- CI: read the runs so they are stored; the in-progress and the stalled one come from the repository fake --------------------
   at(0, -0.5);

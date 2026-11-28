@@ -24,6 +24,7 @@ import {
   DEFAULT_ASO_LIMITS,
 } from '../modules/aso/service.ts';
 import { CI_POLL_QUEUE, createCiContext, createCiPollHandler } from '../modules/ci/service.ts';
+import { createTrackerSyncHandler, TRACKER_SYNC_QUEUE } from '../modules/error-tracker/index.ts';
 import {
   createListingReadHandler,
   DEFAULT_LISTING_TIMEOUT_MS,
@@ -148,6 +149,8 @@ export async function createDemoRuntime(
       storeSubmit: { enabled: true, connectorFactory: seams.submitFactory },
       storeRelease: { enabled: true, connectorFactory: seams.releaseFactory },
       storePublish: { enabled: true },
+      // The simulated Sentry and GlitchTip (tracker.ts): their addresses are not real, so nothing leaves the machine.
+      errorTracker: { net: { fetch: seams.trackerFetch } },
       aso: {
         sources: seams.aso,
         limits: DEFAULT_ASO_LIMITS,
@@ -202,7 +205,12 @@ export async function createDemoRuntime(
     const app = createApp(deps);
 
     if (fresh) {
-      const result = await seedDemo({ app, db, world });
+      const result = await seedDemo({
+        app,
+        db,
+        world,
+        tracker: { masterKey: config.masterKey, fetch: seams.trackerFetch },
+      });
       for (const w of result.warnings) warnings.push(`seed: ${w}`);
       await world.save(config.worldFile);
     }
@@ -273,6 +281,12 @@ export async function createDemoRuntime(
               send: async () => ({ ok: true, status: 200, body: 'received by the demo' }),
             } as never),
             [CI_POLL_QUEUE]: createCiPollHandler(ci),
+            [TRACKER_SYNC_QUEUE]: createTrackerSyncHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              net: { fetch: seams.trackerFetch },
+            }),
           },
           now,
         ),
