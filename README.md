@@ -80,7 +80,7 @@ Everything below is implemented and tested against fakes or fixtures; see [Statu
 <details>
 <summary><b>Insights and analytics</b></summary>
 
-- App Store Connect and Google Play analytics, sales, earnings and subscription metrics, RevenueCat metrics, ratings health, a timeline and reports, a Lifecycle page of the store vitals with what changed ([ADR 0070](docs/adr/0072-lifecycle.md), [ADR 0017](docs/adr/0017-analytics-foundation.md), [ADR 0038](docs/adr/0038-sales-analytics.md), [ADR 0042](docs/adr/0042-earnings-and-subscription-metrics.md), [ADR 0043](docs/adr/0043-revenuecat-metrics.md), [ADR 0051](docs/adr/0051-insights.md), [ADR 0052](docs/adr/0052-ratings-health.md), [ADR 0053](docs/adr/0053-timeline-and-reports.md)).
+- App Store Connect and Google Play analytics, sales, earnings and subscription metrics, RevenueCat metrics, ratings health, a timeline and reports, a Lifecycle page of the store vitals with what changed ([ADR 0072](docs/adr/0072-lifecycle.md), [ADR 0017](docs/adr/0017-analytics-foundation.md), [ADR 0038](docs/adr/0038-sales-analytics.md), [ADR 0042](docs/adr/0042-earnings-and-subscription-metrics.md), [ADR 0043](docs/adr/0043-revenuecat-metrics.md), [ADR 0051](docs/adr/0051-insights.md), [ADR 0052](docs/adr/0052-ratings-health.md), [ADR 0053](docs/adr/0053-timeline-and-reports.md)).
 </details>
 
 <details>
