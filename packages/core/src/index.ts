@@ -63,6 +63,8 @@ export * from './release/tracker-release.ts';
 export * from './report-figures.ts';
 export * from './roles.ts';
 export * from './server-limits.ts';
+export * from './suspect-files.ts';
+export * from './suspects.ts';
 export * from './text.ts';
 export * from './timeline-events.ts';
 export * from './timeline-impact.ts';
