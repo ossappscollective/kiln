@@ -93,8 +93,13 @@ function delayOf(metric: TimelineMetric, series: Overview['series']): number {
   return delay;
 }
 
-/** The newest day with a value for every part of the metric that the store has finished changing. */
-function latestFinal(metric: TimelineMetric, delay: number, now: number, to: string): string {
+/** The newest day with a value for every part of the metric that the store has finished changing. Shared with the Lifecycle page. */
+export function latestFinal(
+  metric: Pick<TimelineMetric, 'values' | 'denominators'>,
+  delay: number,
+  now: number,
+  to: string,
+): string {
   let last = '';
   metric.values.forEach((_v, day) => {
     if (day > last && (!metric.denominators || metric.denominators.has(day))) last = day;
@@ -104,8 +109,9 @@ function latestFinal(metric: TimelineMetric, delay: number, now: number, to: str
   return last === '' || last > cap ? cap : last;
 }
 
-function impactFor(
-  metric: TimelineMetric,
+/** What happened around one event for one metric, or null while the change is not live. Shared with the Lifecycle page. */
+export function impactFor(
+  metric: Pick<TimelineMetric, 'kind' | 'values' | 'denominators'>,
   event: TimelineEvent,
   liveDay: string | null,
   all: ReadonlyArray<TimelineEvent>,

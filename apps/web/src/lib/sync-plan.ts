@@ -51,6 +51,9 @@ export function syncPageFor(section: AppSection, view = ''): SyncPage {
     case 'insights':
     case 'analytics':
       return 'analytics';
+    // Lifecycle reads what the Timeline reads: releases and listing history, reviews, the numbers.
+    case 'lifecycle':
+      return 'timeline';
     case 'products':
       return 'products';
     case 'builds':

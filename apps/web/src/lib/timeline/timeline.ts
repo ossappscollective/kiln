@@ -37,9 +37,14 @@ export const kindLabelKeys: Record<TimelineEventKind, string> = {
   experiment_started: k('timeline:kind.experimentStarted'),
   experiment_ended: k('timeline:kind.experimentEnded'),
   competitor_change: k('timeline:kind.competitorChange'),
+  review_spike: k('timeline:kind.reviewSpike'),
+  rating_shift: k('timeline:kind.ratingShift'),
   ad_campaign: k('timeline:kind.adCampaign'),
   price_change: k('timeline:kind.priceChange'),
   press: k('timeline:kind.press'),
+  campaign: k('timeline:kind.campaign'),
+  feature: k('timeline:kind.feature'),
+  outage: k('timeline:kind.outage'),
   other: k('timeline:kind.other'),
 };
 
@@ -53,9 +58,14 @@ export const kindIcons: Record<TimelineEventKind, IconName> = {
   experiment_started: 'play',
   experiment_ended: 'stop',
   competitor_change: 'eye',
+  review_spike: 'inbox',
+  rating_shift: 'star',
   ad_campaign: 'trending-up',
   price_change: 'tag',
   press: 'message',
+  campaign: 'zap',
+  feature: 'sparkles',
+  outage: 'alert-triangle',
   other: 'flag',
 };
 
@@ -70,6 +80,8 @@ const labelKeys = {
   experimentStarted: k('timeline:event.experimentStarted'),
   experimentEnded: k('timeline:event.experimentEnded'),
   competitorChange: k('timeline:event.competitorChange'),
+  reviewSpike: k('timeline:event.reviewSpike'),
+  ratingShift: k('timeline:event.ratingShift'),
 };
 
 /** The words for the kinds of change of a competitor listing (the codes the server sends in `kinds`, separated by commas). */
@@ -121,6 +133,19 @@ export function eventText(e: Pick<TimelineEvent, 'kind' | 'origin' | 'title' | '
         .join(', ');
       return t(labelKeys.competitorChange, { name: String(p.name ?? ''), what });
     }
+    // The two events the Lifecycle page derives from written reviews (docs/adr/0070-lifecycle.md): counts and stars only, never review text.
+    case 'reviewSpike':
+      return t(labelKeys.reviewSpike, {
+        count,
+        low: Number(p.low ?? 0),
+        usual: Number(p.usual ?? 0),
+      });
+    case 'ratingShift':
+      return t(labelKeys.ratingShift, {
+        before: Number(p.before ?? 0),
+        after: Number(p.after ?? 0),
+        count,
+      });
     default:
       return t(kindLabelKeys[e.kind]);
   }

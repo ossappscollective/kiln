@@ -32,6 +32,7 @@ export const appChords: readonly SectionChord[] = [
   { key: 'c', target: 'products', labelKey: k('shell:shortcut.app.products') },
   { key: 'v', target: 'reviews', labelKey: k('shell:shortcut.app.reviews') },
   { key: 'i', target: 'insights', labelKey: k('shell:shortcut.app.insights') },
+  { key: 'e', target: 'lifecycle', labelKey: k('shell:shortcut.app.lifecycle') },
   { key: 'b', target: 'builds', labelKey: k('shell:shortcut.app.builds') },
   // The pages that now sit inside another page keep their keys: the address redirects (lib/app-nav.ts).
   { key: 'p', target: 'pending', labelKey: k('shell:shortcut.app.pending') },

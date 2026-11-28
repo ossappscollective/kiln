@@ -193,7 +193,7 @@ export const timelineOperations: Draft[] = [
     summary:
       'One metric as a daily series, with the events of the app and what happened around each',
     description:
-      'Read-only, from what is stored (no store is contacted). `metric` is one of the `metrics` of the answer (only those with data; default first-time downloads). `from` and `to` default to the last 90 days up to yesterday; the range plus `days` is at most 400 days. Events come from Kiln (versions released or rolling out, phased rollout steps, texts and graphics pushed to a store draft, changes seen in the live listing, experiments) and from people (`ad_campaign`, `price_change`, `press`, `other`). `impact` compares the metric’s `days` days before the day the change reached the store with the days after it: a rate by a two-proportion z-test, a count by a Poisson approximation, an amount not at all (`not_tested`). A verdict needs a whole week of days after the change; below that it says `too_early`. It is a before and after comparison, never proof of cause: `others` counts the other events in the same weeks. Graphics and listing text of an App Store app go live with the next version released on or after the day they were pushed (`liveDay`; null while none is out).',
+      'Read-only, from what is stored (no store is contacted). `metric` is one of the `metrics` of the answer (only those with data; default first-time downloads). `from` and `to` default to the last 90 days up to yesterday; the range plus `days` is at most 400 days. Events come from Kiln (versions released or rolling out, phased rollout steps, texts and graphics pushed to a store draft, changes seen in the live listing, experiments) and from people (`ad_campaign`, `price_change`, `press`, `campaign`, `feature`, `outage`, `other`). `impact` compares the metric’s `days` days before the day the change reached the store with the days after it: a rate by a two-proportion z-test, a count by a Poisson approximation, an amount not at all (`not_tested`). A verdict needs a whole week of days after the change; below that it says `too_early`. It is a before and after comparison, never proof of cause: `others` counts the other events in the same weeks. Graphics and listing text of an App Store app go live with the next version released on or after the day they were pushed (`liveDay`; null while none is out).',
     risk: 'read',
     mcp: {
       tool: 'get_app_timeline',
@@ -243,7 +243,7 @@ export const timelineOperations: Draft[] = [
     tags: ['timeline'],
     summary: 'Add an event of your own to the timeline of an app',
     description:
-      'An ad campaign, a price change, press or anything else, on a day. Kiln’s own data: nothing is sent to a store. At most 500 per app (`409 too_many_events`). Audited as `timeline.event_created` with the id, the kind and the day, never the title or the note.',
+      'An ad campaign, a price change, press, a campaign, a feature, an outage or anything else, on a day. Kiln’s own data: nothing is sent to a store. At most 500 per app (`409 too_many_events`). Audited as `timeline.event_created` with the id, the kind and the day, never the title or the note.',
     risk: 'write',
     access: { action: 'aso.write' },
     appScope,

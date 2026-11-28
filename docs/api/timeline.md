@@ -10,13 +10,13 @@ downloads), `days` 7, 14 (default) or 28 (the window before and after an event u
 Answer: `app`, `metrics` (only those with data), `metric`, `from`, `to`, `days`, `latest`, `points` (a day each, `value: null` is no number), `events`.
 
 An event: `id` (`m:<id>` a person's, `k:<source>:<ref>` Kiln's), `day`, `kind` (`release`, `rollout`, `listing_text`, `listing_drift`, `graphics`, `experiment_started`,
-`experiment_ended`, `competitor_change`, `ad_campaign`, `price_change`, `press`, `other`), `origin` (`kiln` | `manual`), `label` (`{ code, params }` for Kiln events: `release`, `releaseRollingOut`,
+`experiment_ended`, `competitor_change`, `ad_campaign`, `price_change`, `press`, `campaign`, `feature`, `outage`, `other`; the Lifecycle page also reads `review_spike` and `rating_shift`, see [lifecycle.md](lifecycle.md)), `origin` (`kiln` | `manual`), `label` (`{ code, params }` for Kiln events: `release`, `releaseRollingOut`,
 `rolloutStep`, `graphics`, `listingText`, `listingDrift`, `experimentStarted`, `experimentEnded`, `competitorChange` (params `name`, `kinds`: a followed App Store competitor changed its listing, one event per competitor and day; [ADR 0056](../adr/0056-competitor-listing-watch.md)); the screens translate it), `title` and `note` (a person's), `version`, `liveDay`,
 `waitsForRelease`, `impact` (before and after for the chosen metric, or null). There is no author or time of creation in the answer.
 
 ## POST .../timeline/events, PATCH and DELETE .../timeline/events/{eventId}
 
-Create: `{ kind: ad_campaign | price_change | press | other, day, title (1 to 120), note? (up to 500) }`, `201 { event }`, `409 too_many_events` at 500 per app.
+Create: `{ kind: ad_campaign | price_change | press | campaign | feature | outage | other, day, title (1 to 120), note? (up to 500) }`, `201 { event }`, `409 too_many_events` at 500 per app.
 Update: the same fields, all optional. `eventId` is the part after `m:`; `404 event_not_found`. Delete: `{ ok: true }`. Audited as `timeline.event_created`,
 `timeline.event_updated`, `timeline.event_deleted` (id, kind and day only, never the text).
 

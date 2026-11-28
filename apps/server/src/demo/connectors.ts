@@ -364,6 +364,7 @@ class DemoApple implements AppleAnalyticsPort {
       'App Store Downloads Standard',
       'App Sessions Standard',
       'App Crashes Standard',
+      'App Store Installations and Deletions Standard',
     ].map((name, i) => ({
       id: `rep-${app}-${i}`,
       name,
@@ -553,6 +554,49 @@ class DemoApple implements AppleAnalyticsPort {
             Math.round(total * [0.1, 0.8, 0.1][vi]! * 0.4),
           ]),
         );
+      }
+    } else if (kind === 4) {
+      // Installations and Deletions (the shape the research file lists; UNVERIFIED against a live account). Deletions follow the installs,
+      // and the days just after the newest release delete more: a story for the Lifecycle page.
+      rows.push([
+        'Date',
+        'App Name',
+        'App Apple Identifier',
+        'Event',
+        'Download Type',
+        'App Version',
+        'Device',
+        'Counts',
+        'Unique Devices',
+      ]);
+      const r = rng(`${app.key}:apple-deletions`);
+      for (let i = 0; i < days; i++) {
+        const d = (first[i] as { date: string }).date;
+        const installs = (first[i] as { value: number }).value;
+        const bump = i >= days - 30 && i < days - 22 ? 1.5 : 1;
+        const deleted = Math.round(installs * 0.3 * bump * (1 + (r() - 0.5) * 0.3));
+        rows.push([
+          d,
+          app.name,
+          appId,
+          'Install',
+          'First-time download',
+          app.live,
+          'iPhone',
+          installs,
+          installs,
+        ]);
+        rows.push([
+          d,
+          app.name,
+          appId,
+          'Delete',
+          'First-time download',
+          app.live,
+          'iPhone',
+          deleted,
+          deleted,
+        ]);
       }
     } else {
       rows.push([

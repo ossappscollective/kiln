@@ -1,0 +1,438 @@
+<!--
+  LifecycleView: the Lifecycle page of one app record (`#/portfolio/<app>/lifecycle`, docs/adr/0070-lifecycle.md): the store vitals (visits,
+  installs, uninstalls, crashes, rating) on one time axis with everything that changed (releases, rollout steps, screenshots, listing text,
+  experiments, reviews, notes) in a lane under the chart, so a person sees what moved the vitals. Hints about causes, never claims: a marker
+  means "this happened", the drawer says "higher" or "lower" for the days around it, never "caused".
+  Header row: the range bar (the Analytics one; 90 days unless the address says otherwise) and the compare window (7, 14 or 28 days each side of
+  an event). Then the chart card: layout (One chart, default, or Stacked), scale for One chart (Sigma, default, or Index), the 7-day average,
+  one chip per vital (one colour per vital in both layouts), the chart with its lane, the event drawer, and the kinds of event on or off (followed competitors' changes start off).
+  Under it: what each vital is made of with its source, lag and limits, and the data as a table. A vital with no data is said so, never drawn
+  as a zero. Reads stored data only; nothing is written to a store (a note is Kiln's own data, needs `aso.write`).
+  The range, window, layout and scale live in the address (`?range=`, `?window=`, `?layout=`, `?scale=`), so a link keeps them.
+  View model: lib/lifecycle/lifecycle.ts. Props: api, workspaceId, role, app (the record), now, refreshKey (changes when a sync ended).
+-->
+<script lang="ts">
+  import { type LifecycleMetricId, type Role, type TimelineEventKind, can, dateToDay } from '@kiln/core';
+  import { untrack } from 'svelte';
+  import { address, replaceHash } from '../../lib/address.svelte.ts';
+  import { type RangeChoice, formatDay, resolveRange } from '../../lib/analytics/analytics.ts';
+  import { type Api, ApiError } from '../../lib/api.ts';
+  import { t } from '../../lib/i18n/t.ts';
+  import {
+    type LifecycleApi,
+    WINDOWS,
+    datesOf,
+    fitRange,
+    kindCounts,
+    laggingSeries,
+    lifecycleRange,
+    markersFor,
+    metricBase,
+    metricColor,
+    metricDetail,
+    missingLine,
+    noteLines,
+    pageState,
+    parseParams,
+    seriesSummary,
+    setupLine,
+    sourceLine,
+    tableData,
+    withLifecycleRange,
+    withParams,
+    worseMark,
+  } from '../../lib/lifecycle/lifecycle.ts';
+  import { eventText, kindIcons, kindLabelKeys } from '../../lib/timeline/timeline.ts';
+  import type { AppSummary } from '../../lib/types.ts';
+  import RangeControl from '../analytics/RangeControl.svelte';
+  import UpdatedLine from '../app/UpdatedLine.svelte';
+  import NoteDialog from '../timeline/NoteDialog.svelte';
+  import Alert from '../ui/Alert.svelte';
+  import Button from '../ui/Button.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
+  import Icon from '../ui/Icon.svelte';
+  import Skeleton from '../ui/Skeleton.svelte';
+  import EventDrawer from './EventDrawer.svelte';
+  import LifecycleChart from './LifecycleChart.svelte';
+  import LifecycleTable from './LifecycleTable.svelte';
+  import Seg from './Seg.svelte';
+
+  let {
+    api,
+    workspaceId,
+    role,
+    app,
+    now,
+    refreshKey = 0,
+  }: { api: Api; workspaceId: string; role: Role; app: AppSummary; now: number; refreshKey?: number | undefined } = $props();
+
+  const today = $derived(dateToDay(now));
+  const canWrite = $derived(can(role, 'aso.write'));
+
+  const choice = $derived(lifecycleRange(address.hash));
+  const range = $derived(resolveRange(choice, now));
+  const fit = $derived(fitRange(range.from, range.to));
+  const params = $derived(parseParams(address.hash));
+  const setRange = (next: RangeChoice) => replaceHash(withLifecycleRange(location.hash, next));
+  const setParams = (next: Partial<typeof params>) => replaceHash(withParams(location.hash, next));
+
+  let data = $state<LifecycleApi | null>(null);
+  let loaded = $state(false);
+  let failed = $state('');
+  let generation = 0;
+
+  async function load() {
+    const mine = ++generation;
+    try {
+      const read = await api.appLifecycle(workspaceId, app.id, fit.from, fit.to, params.window);
+      if (mine !== generation) return;
+      data = read;
+      failed = '';
+    } catch (e) {
+      if (mine !== generation) return;
+      failed = e instanceof ApiError && e.message ? e.message : t('lifecycle:error.load');
+    } finally {
+      if (mine === generation) loaded = true;
+    }
+  }
+  const readKey = $derived(`${workspaceId}/${app.id}/${fit.from}/${fit.to}/${params.window}/${refreshKey}`);
+  $effect(() => {
+    void readKey;
+    untrack(() => void load());
+  });
+
+  // What is on: vitals and kinds of event. A vital the person switched off stays off across reads; the last one cannot be switched off.
+  let off = $state<ReadonlySet<LifecycleMetricId>>(new Set());
+  // Changes at followed competitors are context, not changes of this app, and a watched competitor can change daily: that kind starts off
+  // (its chip is there, with its count, one press away).
+  let kindsOff = $state<ReadonlySet<TimelineEventKind>>(new Set<TimelineEventKind>(['competitor_change']));
+  let average = $state(true);
+  let selectedId = $state<string | null>(null);
+  let showTable = $state(false);
+  let noteOpen = $state(false);
+
+  const ids = $derived((data?.series ?? []).map((s) => s.id));
+  const shown = $derived(new Set(ids.filter((id) => !off.has(id))));
+  function toggleSeries(id: LifecycleMetricId) {
+    const next = new Set(off);
+    if (next.has(id)) next.delete(id);
+    else if (shown.size > 1) next.add(id);
+    off = next;
+  }
+  function toggleKind(kind: TimelineEventKind) {
+    const next = new Set(kindsOff);
+    if (next.has(kind)) next.delete(kind);
+    else next.add(kind);
+    kindsOff = next;
+  }
+
+  const dates = $derived(data ? datesOf(data) : []);
+  const counts = $derived(data ? kindCounts(data.events) : []);
+  const kindsOn = $derived(new Set(counts.map((c) => c.kind).filter((kind) => !kindsOff.has(kind))));
+  const markers = $derived(data ? markersFor(data.events, dates, kindsOn) : []);
+  const selected = $derived(data?.events.find((e) => e.id === selectedId && kindsOn.has(e.kind)) ?? null);
+  const pageStatus = $derived(data ? pageState(data) : 'empty');
+  const lagging = $derived(data ? laggingSeries(data) : []);
+  const table = $derived(data ? tableData(data, shown) : { headers: [], rows: [] });
+  const anyWorse = $derived((data?.series ?? []).some((s) => s.worse !== null));
+  const recent = $derived((data?.events ?? []).slice().reverse().slice(0, 8));
+
+  const scaleItems = $derived([
+    { id: 'sigma', label: t('lifecycle:scale.sigma'), title: t('lifecycle:scale.sigmaTitle') },
+    { id: 'index', label: t('lifecycle:scale.index'), title: t('lifecycle:scale.indexTitle') },
+  ]);
+  const layoutItems = $derived([
+    { id: 'one', label: t('lifecycle:layout.one') },
+    { id: 'stacked', label: t('lifecycle:layout.stacked') },
+  ]);
+  const windowItems = $derived(WINDOWS.map((w) => ({ id: String(w), label: t('lifecycle:window.days', { days: w }) })));
+  const footnote = $derived(
+    params.layout === 'stacked'
+      ? t('lifecycle:footnote.stacked')
+      : `${params.scale === 'sigma' ? t('lifecycle:footnote.sigma') : t('lifecycle:footnote.index')}${average ? ` ${t('lifecycle:footnote.average')}` : ''} ${t('lifecycle:footnote.real')}`,
+  );
+</script>
+
+<div class="lifecycle stack loose" data-testid="lifecycle">
+  <div class="bar no-print">
+    <RangeControl {choice} {range} {now} onchange={setRange} />
+    <Seg items={windowItems} value={String(params.window)} label={t('lifecycle:window.label')} onchange={(id) => setParams({ window: Number(id) as (typeof WINDOWS)[number] })} />
+    <span class="spacer"></span>
+    {#if canWrite}<Button variant="secondary" size="sm" icon="plus" onclick={() => (noteOpen = true)}>{t('timeline:add.open')}</Button>{/if}
+    <UpdatedLine {api} {workspaceId} {role} apps={[app]} kinds={['app', 'reviews', 'analytics']} {refreshKey} />
+  </div>
+
+  {#if fit.cut}<Alert tone="info">{t('lifecycle:range.cut', { days: 372 })}</Alert>{/if}
+
+  {#if !loaded}
+    <div role="status" aria-label={t('lifecycle:loading')} class="loading">
+      <Skeleton height="2.5rem" />
+      <Skeleton height="20rem" />
+    </div>
+  {:else if failed}
+    <Alert tone="error" title={t('lifecycle:error.title')}>{failed}</Alert>
+  {:else if data}
+    {#if pageStatus === 'empty'}
+      <EmptyState icon="activity" title={t('lifecycle:empty.title')} description={t('lifecycle:empty.description')}>
+      </EmptyState>
+      {#if data.setup.length > 0}
+        <ul class="setup" data-testid="lifecycle-setup">
+          {#each data.setup as code (code)}{@const line = setupLine(code)}{#if line}<li>{line}</li>{/if}{/each}
+        </ul>
+      {/if}
+      {#if recent.length > 0}
+        <section class="card plain" aria-label={t('lifecycle:empty.events')}>
+          <p class="eyebrow">{t('lifecycle:empty.events')}</p>
+          <ul class="events">
+            {#each recent as e (e.id)}
+              <li><Icon name={kindIcons[e.kind]} size="sm" /> <span class="tabular muted">{formatDay(e.liveDay ?? e.day, true)}</span> {eventText(e)}</li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+    {:else}
+      <section class="card main" aria-label={t('lifecycle:chart.section')}>
+        <div class="ctl">
+          <Seg items={layoutItems} value={params.layout} label={t('lifecycle:layout.label')} onchange={(id) => setParams({ layout: id === 'stacked' ? 'stacked' : 'one' })} />
+          {#if params.layout === 'one'}
+            <Seg items={scaleItems} value={params.scale} label={t('lifecycle:scale.label')} onchange={(id) => setParams({ scale: id === 'index' ? 'index' : 'sigma' })} />
+            <button type="button" class="bare chip" aria-pressed={average} onclick={() => (average = !average)}>{t('lifecycle:average')}</button>
+          {/if}
+          <span class="spacer"></span>
+          <div class="chips" role="group" aria-label={t('lifecycle:series.label')}>
+            {#each data.series as s (s.id)}
+              <button type="button" class="bare chip" aria-pressed={shown.has(s.id)} onclick={() => toggleSeries(s.id)}>
+                <i class="key" style="background: {metricColor[s.id]}"></i>{metricBase(s.id)}{#if s.estimate}<span class="muted"> {t('lifecycle:estimateShort')}</span>{/if}{#if worseMark(s.worse)}<span class="mark">{worseMark(s.worse)}</span>{/if}
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="body">
+          <div class="plot">
+            <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {markers} {selected} win={params.window} onselect={(e) => (selectedId = e ? e.id : null)} />
+          </div>
+          <EventDrawer event={selected} api={data} win={params.window} kinds={kindsOn} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
+        </div>
+
+        <div class="foot">
+          {#if counts.length > 0}
+            <div class="chips" role="group" aria-label={t('lifecycle:kinds.label')}>
+              {#each counts as c (c.kind)}
+                <button type="button" class="bare chip" aria-pressed={kindsOn.has(c.kind)} onclick={() => toggleKind(c.kind)}>
+                  <Icon name={kindIcons[c.kind]} size="sm" />{t(kindLabelKeys[c.kind])} <span class="n tabular">{c.count}</span>
+                </button>
+              {/each}
+            </div>
+          {:else}
+            <p class="muted small">{t('lifecycle:kinds.none')}</p>
+          {/if}
+          <p class="muted small footnote">{footnote}</p>
+          {#if anyWorse}<p class="muted small">{t('lifecycle:worse.legend')}</p>{/if}
+        </div>
+      </section>
+
+      {#if pageStatus === 'partial' || data.setup.length > 0}
+        <ul class="setup" data-testid="lifecycle-missing">
+          {#each data.missing as m (m.id)}<li>{missingLine(m)}</li>{/each}
+          {#each data.setup as code (code)}{@const line = setupLine(code)}{#if line}<li>{line}</li>{/if}{/each}
+        </ul>
+      {/if}
+
+      <section class="card plain" aria-label={t('lifecycle:about.title')}>
+        <h3>{t('lifecycle:about.title')}</h3>
+        {#if lagging.length > 0}<p class="muted small">{t('lifecycle:about.lag')}</p>{/if}
+        <ul class="about">
+          {#each data.series as s (s.id)}
+            <li>
+              <span class="head"><i class="key" style="background: {metricColor[s.id]}"></i><strong>{metricBase(s.id)}</strong>{#if s.estimate}<span class="muted"> {t('lifecycle:estimateShort')}</span>{/if}</span>
+              <span class="muted small">{metricDetail(s)} · {sourceLine(s)}</span>
+              <span class="muted small">{t('lifecycle:about.days', { days: s.days, gaps: s.gapDays })}</span>
+              {#each noteLines(s.notes) as line (line)}<span class="muted small">{line}</span>{/each}
+              <span class="visually-hidden">{seriesSummary(s)}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+
+      <div>
+        <Button variant="secondary" size="sm" onclick={() => (showTable = !showTable)} aria-expanded={showTable}>{showTable ? t('lifecycle:table.hide') : t('lifecycle:table.show')}</Button>
+        {#if showTable}
+          <div class="table"><LifecycleTable data={table} caption={t('lifecycle:table.caption')} /></div>
+        {/if}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<NoteDialog {api} {workspaceId} members={[app]} {today} bind:open={noteOpen} onsaved={() => void load()} />
+
+<style>
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    align-items: center;
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .loading {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .main {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .ctl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    align-items: center;
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .chip {
+    display: inline-flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-height: calc(var(--control-md) - 8px);
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--muted);
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+  }
+
+  .chip[aria-pressed='true'] {
+    color: var(--ink);
+    border-color: var(--accent);
+  }
+
+  .chip[aria-pressed='false'] {
+    opacity: 0.6;
+  }
+
+  .chip:focus-visible {
+    outline: var(--ring);
+    outline-offset: 2px;
+  }
+
+  .key {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  .mark {
+    font-size: var(--text-xs);
+    color: var(--muted);
+  }
+
+  .n {
+    color: var(--muted);
+  }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  .plot {
+    min-width: 0;
+    padding: var(--space-3) var(--space-2) var(--space-2) var(--space-3);
+  }
+
+  @media (max-width: 860px) {
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .foot {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+
+  .footnote {
+    margin: 0;
+  }
+
+  .small {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  .setup {
+    display: grid;
+    gap: var(--space-1);
+    padding: 0 0 0 var(--space-4);
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+
+  .plain {
+    padding: var(--space-4);
+  }
+
+  h3 {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-md);
+  }
+
+  .eyebrow {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .events,
+  .about {
+    display: grid;
+    gap: var(--space-3);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .events {
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .about li {
+    display: grid;
+    gap: 2px;
+  }
+
+  .head {
+    display: inline-flex;
+    gap: var(--space-2);
+    align-items: center;
+  }
+
+  .table {
+    margin-top: var(--space-3);
+  }
+</style>

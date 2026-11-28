@@ -243,6 +243,59 @@ export const CRASHES_TSV = tsv([
   ['2026-11-11', 'Coffee', APPLE_APP_ID, '2.4.1', 'iPhone', '18.1', '5', '4'],
 ]);
 
+/**
+ * App Store Installations and Deletions, built from the columns the research file lists (Event, Download Type, App Version, Counts,
+ * Unique Devices). UNVERIFIED: written by hand, not read from a live account (docs/adr/0070-lifecycle.md).
+ */
+export const DELETIONS_TSV = tsv([
+  [
+    'Date',
+    'App Name',
+    'App Apple Identifier',
+    'Event',
+    'Download Type',
+    'App Version',
+    'Device',
+    'Counts',
+    'Unique Devices',
+  ],
+  [
+    '2026-11-10',
+    'Coffee',
+    APPLE_APP_ID,
+    'Install',
+    'First-time download',
+    '2.4.0',
+    'iPhone',
+    '30',
+    '29',
+  ],
+  [
+    '2026-11-10',
+    'Coffee',
+    APPLE_APP_ID,
+    'Delete',
+    'First-time download',
+    '2.4.0',
+    'iPhone',
+    '9',
+    '9',
+  ],
+  ['2026-11-10', 'Coffee', APPLE_APP_ID, 'Delete', 'Redownload', '2.4.1', 'iPad', '4', '4'],
+  ['2026-11-10', 'Coffee', APPLE_APP_ID, 'Delete', 'First-time download', '2.4.0', 'Mac', '2', '2'],
+  [
+    '2026-11-11',
+    'Coffee',
+    APPLE_APP_ID,
+    'Delete',
+    'First-time download',
+    '2.4.1',
+    'iPhone',
+    '7',
+    '7',
+  ],
+]);
+
 // ---- Apple Analytics Reports API (JSON:API) --------------------------------------------------
 
 export const REQUEST_ID = 'req-0001';

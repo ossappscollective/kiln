@@ -12,6 +12,7 @@ import { ciOperations } from '../modules/ci/operations.ts';
 import { easOperations } from '../modules/eas/operations.ts';
 import { experimentsOperations } from '../modules/experiments/operations.ts';
 import { insightsOperations } from '../modules/insights/operations.ts';
+import { lifecycleOperations } from '../modules/lifecycle/operations.ts';
 import { listingOperations } from '../modules/listing/operations.ts';
 import { monetizationOperations } from '../modules/monetization/operations.ts';
 import { planningOperations } from '../modules/planning/operations.ts';
@@ -57,6 +58,7 @@ const drafts: Draft[] = [
   ...monetizationOperations,
   ...experimentsOperations,
   ...timelineOperations,
+  ...lifecycleOperations,
   ...testflightOperations,
   ...insightsOperations,
   ...ratingsOperations,

@@ -45,6 +45,7 @@ const metricKeys: Record<string, string> = {
   downloads_redownload: k('analytics:metric.downloadsRedownload'),
   sessions: k('analytics:metric.sessions'),
   crashes: k('analytics:metric.crashes'),
+  deletions: k('analytics:metric.deletions'),
   sales_units: k('analytics:metric.salesUnits'),
   sales_proceeds: k('analytics:metric.salesProceeds'),
   crash_rate: k('analytics:metric.crashRate'),
