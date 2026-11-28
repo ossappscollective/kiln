@@ -14,8 +14,19 @@ export const kilnEventKinds = [
   'experiment_started',
   'experiment_ended',
   'competitor_change',
+  // Derived from the written reviews Kiln stored (lifecycle.ts, docs/adr/0070-lifecycle.md): read by the Lifecycle page only.
+  'review_spike',
+  'rating_shift',
 ] as const;
-export const manualEventKinds = ['ad_campaign', 'price_change', 'press', 'other'] as const;
+export const manualEventKinds = [
+  'ad_campaign',
+  'price_change',
+  'press',
+  'campaign',
+  'feature',
+  'outage',
+  'other',
+] as const;
 export const timelineEventKinds = [...kilnEventKinds, ...manualEventKinds] as const;
 export type KilnEventKind = (typeof kilnEventKinds)[number];
 export type ManualEventKind = (typeof manualEventKinds)[number];
@@ -56,10 +67,15 @@ const kindRank: Record<TimelineEventKind, number> = {
   experiment_started: 5,
   experiment_ended: 6,
   competitor_change: 7,
-  ad_campaign: 8,
-  price_change: 9,
-  press: 10,
-  other: 11,
+  review_spike: 8,
+  rating_shift: 9,
+  ad_campaign: 10,
+  price_change: 11,
+  press: 12,
+  campaign: 13,
+  feature: 14,
+  outage: 15,
+  other: 16,
 };
 
 /** Is it a change of the store page that could move the download rate (graphics or listing text)? */
@@ -182,7 +198,8 @@ export type TimelineMetric = {
   days: number;
 };
 
-const dayMap = (s: SeriesLike | undefined): Map<string, number> => {
+/** The days of a daily series that have a value (a monthly series has none). */
+export const dayMap = (s: SeriesLike | undefined): Map<string, number> => {
   const m = new Map<string, number>();
   if (s && s.cadence !== 'monthly')
     for (const p of s.points) if (p.value !== null) m.set(p.date, p.value);
