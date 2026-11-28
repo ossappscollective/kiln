@@ -121,3 +121,18 @@ export async function dump(t: TrackerBoot) {
   }
   return parts.join('\n');
 }
+
+export type FakeRoutesInput = FakeRoutes;
+
+/** A fake tracker with its network seam, for a boot that builds the server itself (the suspect tests). */
+export function fakeTrackerFor(routes: FakeRoutes) {
+  const tracker = fakeTracker(routes);
+  const sleeps: number[] = [];
+  const net = {
+    fetch: tracker.fetch,
+    sleep: async (ms: number) => {
+      sleeps.push(ms);
+    },
+  };
+  return { ...tracker, net, sleeps };
+}
