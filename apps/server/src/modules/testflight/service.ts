@@ -7,6 +7,7 @@ import { supports } from '@kiln/core';
 import { getApp, type ManagedApp } from '../../services/apps.ts';
 import { recordAudit } from '../../services/audit.ts';
 import { emitEvent } from '../../services/events.ts';
+import { jobProgress, reportFailure } from '../../services/job-progress.ts';
 import { type Failure, failure } from '../../services/repositories.ts';
 import {
   type Actor,
@@ -169,8 +170,25 @@ type Read = {
   logs: Map<string, string | null>;
 };
 
-/** The sync of one app. The route has already checked the app exists and counted the request against the budget. Nothing is changed in Apple. */
-export async function syncTestflight(
+/**
+ * The sync of one app. The route has already checked the app exists and counted the request against the budget. Nothing is changed in Apple.
+ * Run by the review job, it is a step of that job's run (`services/job-progress.ts`); run on its own, it is one of its own.
+ */
+export function syncTestflight(
+  ctx: TestflightContext,
+  input: { workspaceId: string; appId: string; actor: Actor },
+): Promise<{ ok: true; result: SyncResult } | Failure> {
+  return jobProgress.track(
+    { workspaceId: input.workspaceId, kind: 'testflight_sync', appId: input.appId, now: ctx.now },
+    async () => {
+      const done = await readTestflight(ctx, input);
+      if (!done.ok) reportFailure(String(done.body.error));
+      return done;
+    },
+  );
+}
+
+async function readTestflight(
   ctx: TestflightContext,
   input: { workspaceId: string; appId: string; actor: Actor },
 ): Promise<{ ok: true; result: SyncResult } | Failure> {

@@ -7,6 +7,7 @@ import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { demoRequested } from './demo/config.ts';
 import { createWorker } from './jobs.ts';
+import { trackedHandlers } from './modules/activity/kinds.ts';
 import { ADS_SYNC_QUEUE, createAdsSyncHandler } from './modules/ads/sync.ts';
 import { createAlertDeliveryHandler } from './modules/alerts/delivery.ts';
 import { ALERT_PASS_INTERVAL_MS, createAlertRunner } from './modules/alerts/runner.ts';
@@ -279,7 +280,8 @@ const app = createApp({
 // Job handlers register here as features add them (repo scans).
 const worker = createWorker({
   sql: database,
-  handlers: {
+  // The jobs of the sync queues show in the activity panel: one run of the progress record around each (modules/activity/kinds.ts).
+  handlers: trackedHandlers({
     [APP_SYNC_QUEUE]: createAppSyncHandler({
       db: database,
       masterKey: config.masterKey,
@@ -380,7 +382,7 @@ const worker = createWorker({
         timeoutMs: DEFAULT_REPO_TIMEOUT_MS,
       }),
     ),
-  },
+  }),
   // Several jobs at once, quick and useful ones first (release state, listing, reviews), heavy feeds after and never in every slot.
   concurrency: config.jobConcurrency,
   priority: {

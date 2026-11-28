@@ -23,8 +23,9 @@ import { credentialKindFor, getApp, type ManagedApp } from '../../services/apps.
 import { recordAudit } from '../../services/audit.ts';
 import { useCredentialSecret } from '../../services/credentials.ts';
 import { emitEvent } from '../../services/events.ts';
+import { jobProgress, reportFailure, sourceOf } from '../../services/job-progress.ts';
 import { type Failure, failure } from '../../services/repositories.ts';
-import { credentialLane, syncActivity } from '../../services/sync-pipeline.ts';
+import { credentialLane } from '../../services/sync-pipeline.ts';
 import {
   type AutoTranslateSummary,
   autoTranslateNewReviews,
@@ -423,9 +424,21 @@ export async function syncReviews(
     };
   }
   running.add(app.id);
-  const endActivity = syncActivity.begin(input.workspaceId, app.id, 'reviews', ctx.now());
   try {
-    return await run(ctx, app, actor, trigger);
+    return await jobProgress.track(
+      {
+        workspaceId: input.workspaceId,
+        kind: 'review_sync',
+        appId: app.id,
+        source: sourceOf(trigger.trigger === 'job' ? trigger.requestedBy : undefined),
+        now: ctx.now,
+      },
+      async () => {
+        const result = await run(ctx, app, actor, trigger);
+        if (!result.ok) reportFailure(String(result.body.error));
+        return result;
+      },
+    );
   } catch (error) {
     // Nothing may escape: a bug here must not stop the scheduler or the worker.
     const c = classify(error, '');
@@ -433,7 +446,6 @@ export async function syncReviews(
     return { ...c.failure, transient: c.transient };
   } finally {
     running.delete(app.id);
-    endActivity();
   }
 }
 

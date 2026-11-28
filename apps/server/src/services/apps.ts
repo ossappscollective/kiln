@@ -48,8 +48,8 @@ import { recordAudit } from './audit.ts';
 import { emitCacheEvent } from './cache-registry.ts';
 import { useCredentialSecret } from './credentials.ts';
 import { recordSyncEvents, releaseStatusChanges } from './events.ts';
+import { jobProgress, reportFailure, sourceOf } from './job-progress.ts';
 import { type Failure, failure, type Outcome } from './repositories.ts';
-import { syncActivity } from './sync-pipeline.ts';
 
 type Actor = { type: ActorType; id: string };
 
@@ -1028,12 +1028,23 @@ export async function syncApp(
     };
   }
   running.add(app.id);
-  const endActivity = syncActivity.begin(workspaceId, app.id, 'releases', ctx.now());
   try {
-    return await runSync(ctx, app, workspaceId, actor, trigger);
+    return await jobProgress.track(
+      {
+        workspaceId,
+        kind: 'app_sync',
+        appId: app.id,
+        source: sourceOf(trigger.trigger === 'job' ? trigger.requestedBy : undefined),
+        now: ctx.now,
+      },
+      async () => {
+        const result = await runSync(ctx, app, workspaceId, actor, trigger);
+        if (!result.ok) reportFailure(String(result.body.error));
+        return result;
+      },
+    );
   } finally {
     running.delete(app.id);
-    endActivity();
   }
 }
 

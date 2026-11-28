@@ -21,6 +21,7 @@ import {
   type StoreConnectorInput,
 } from './services/apps.ts';
 import { createTestLimiter } from './services/credential-tests.ts';
+import { jobProgress } from './services/job-progress.ts';
 
 // Everything here runs against fakes: no store is ever contacted.
 
@@ -676,6 +677,52 @@ dbTest('a second sync of an app that is already syncing is refused with 409', as
   // Free again afterwards.
   assert.equal((await t.call(t.owner, 'POST', syncPath(id))).status, 200);
 });
+
+dbTest(
+  'a sync is one run in the activity list: running while the store is read, then done or failed with its code',
+  async (db) => {
+    jobProgress.reset();
+    const t = await boot(db);
+    const id = (await t.addIos()).body.app.id as string;
+    t.stores.ios.versions = [ios('2.0', 'READY_FOR_DISTRIBUTION', 'live')];
+    let release: () => void = () => {};
+    t.stores.ios.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = t.call(t.owner, 'POST', syncPath(id));
+    while (t.stores.ios.calls.length === 0) await new Promise((r) => setTimeout(r, 5));
+    const during = (await t.call(t.owner, 'GET', '/activity')).body;
+    assert.equal(during.running, 1);
+    assert.deepEqual(
+      [
+        during.activities[0].kind,
+        during.activities[0].platform,
+        during.activities[0].state,
+        during.activities[0].source,
+        during.activities[0].stepsTotal,
+      ],
+      ['app_sync', 'ios', 'running', 'manual', null],
+    );
+    release();
+    assert.equal((await first).status, 200);
+    const after = (await t.call(t.owner, 'GET', '/activity')).body;
+    assert.deepEqual(
+      [after.running, after.activities.map((a: { state: string }) => a.state)],
+      [0, ['done']],
+    );
+
+    const missing = (await t.addIos({ identifier: 'com.acme.missing' })).body.app.id as string;
+    t.stores.ios.versions = [];
+    t.stores.ios.apps = [];
+    assert.equal((await t.call(t.owner, 'POST', syncPath(missing))).status, 422);
+    const failed = (await t.call(t.owner, 'GET', '/activity')).body.activities[0];
+    assert.deepEqual(
+      [failed.appId, failed.state, failed.errorCode],
+      [missing, 'failed', 'store_not_found'],
+    );
+    jobProgress.reset();
+  },
+);
 
 dbTest('syncs are limited per workspace; an unknown app costs no slot', async (db) => {
   let time = 1_000_000;

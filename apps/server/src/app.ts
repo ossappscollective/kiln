@@ -8,6 +8,7 @@ import { type BearerOptions, requireAuth } from './bearer.ts';
 import { type AppEnv, type Services, sameOrigin } from './http.ts';
 import { createLoginLimiter } from './limiter.ts';
 import { type McpDeps, mountMcp } from './mcp/routes.ts';
+import { activityModule } from './modules/activity/index.ts';
 import { type AdsDeps, adsModule } from './modules/ads/index.ts';
 import { type AiSettings, aiModule } from './modules/ai/index.ts';
 import { alertsModule } from './modules/alerts/index.ts';
@@ -481,6 +482,7 @@ export function createApp(deps: AppDeps) {
       ...(translationSeams.resolve ? { resolve: translationSeams.resolve } : {}),
     }),
   );
+  activityModule.mount(app, services, undefined, shared);
   alertsModule.mount(app, services, undefined, shared);
   chatModule.mount(
     app,

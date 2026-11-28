@@ -152,6 +152,16 @@ const readTools: ToolDef[] = [
     shape: (j) => ({ apps: (j.apps ?? []).map(appView) }),
   },
   {
+    name: 'list_activity',
+    title: 'Background activity',
+    kind: 'read',
+    op: 'listActivity',
+    params: {},
+    input: strict({}),
+    description:
+      'What the server is doing in the background for this workspace: syncs and polls running (with steps done and total when the run counts them, null when it does not), waiting in the queue, and the last 20 that ended with their error code. Kinds, steps and error codes are codes, not sentences. Steps and finished runs are the memory of the server process.',
+  },
+  {
     name: 'get_app',
     title: 'App with its store versions',
     kind: 'read',

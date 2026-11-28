@@ -62,7 +62,7 @@ server's.
 
 ## What an assistant can do
 
-**Read tools** (all on for the read-only token): `list_apps`, `get_app`, `list_releases`, `get_app_status` (where the release is and the next step),
+**Read tools** (all on for the read-only token): `list_apps`, `list_activity` (what the server runs in the background), `get_app`, `list_releases`, `get_app_status` (where the release is and the next step),
 `get_release_overview`, `list_release_candidates`, `get_editable_release`, `check_play_release` (asks Google Play whether it would refuse a release; saves nothing; "no errors" is not "no warnings"), `get_release_notes_history`, `get_pending_changes`, `get_pending_overview`, `get_pending_cart_summary`, `get_pending_cart`, `get_publishing_status`, `get_publish_readiness` (the blockers of a submit NOW; the blockers of a failed publish are history),
 `get_listing` (texts per locale), `get_listing_drift`, `get_staged_changes`, `list_reviews`, `list_workspace_reviews`, `get_review`,
 `get_reviews_summary`, `get_reviews_overview`, `get_aso_summary`, `list_aso_keywords`, `get_aso_keyword_history`, `list_aso_competitors`, `get_aso_coach`,
