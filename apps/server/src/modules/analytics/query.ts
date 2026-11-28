@@ -124,6 +124,7 @@ const staticNotes: Record<AnalyticsMetric, CoverageNoteCode[]> = {
   downloads_redownload: ['apple_privacy_thresholds'],
   sessions: ['apple_usage_opt_in_only', 'apple_usage_sample_not_total', 'apple_privacy_thresholds'],
   crashes: ['apple_usage_opt_in_only', 'apple_usage_sample_not_total', 'apple_privacy_thresholds'],
+  deletions: ['apple_usage_opt_in_only', 'apple_deletions_estimate', 'apple_privacy_thresholds'],
   sales_units: ['apple_estimates', 'apple_pacific_time', 'apple_in_app_not_included'],
   sales_proceeds: ['apple_estimates', 'apple_proceeds_per_currency', 'apple_pacific_time'],
   sales_gross: [

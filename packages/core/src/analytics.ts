@@ -40,6 +40,8 @@ export const analyticsMetrics = [
   'downloads_redownload',
   'sessions',
   'crashes',
+  // Apple, Analytics Reports API, "App Store Installations and Deletions" (UNVERIFIED report shape: docs/adr/0070-lifecycle.md)
+  'deletions',
   // Apple, Sales and Trends
   'sales_units',
   'sales_proceeds',
@@ -146,6 +148,15 @@ export const metricInfo: Record<AnalyticsMetric, MetricInfo> = {
     aggregation: 'sum',
     delayDays: 5,
     label: 'Crashes',
+  },
+  // Deletions of opted-in users only, by the documented shape of the report (columns Event, Download Type, App Version, Counts): an estimate,
+  // noisy under about 5 events a day. UNVERIFIED against a live account (docs/adr/0070-lifecycle.md).
+  deletions: {
+    source: 'apple_analytics',
+    unit: 'count',
+    aggregation: 'sum',
+    delayDays: 5,
+    label: 'Deletions (estimate)',
   },
   sales_units: {
     source: 'apple_sales',
@@ -552,7 +563,7 @@ export const analyticsErrorMessages: Record<AnalyticsErrorCode, string> = {
     'The file has no date column. Say which days it covers (from and to) and preview it again.',
   bad_format: 'The file could not be read as a table of values separated by tabs or commas.',
   unknown_report:
-    'This server does not know how to read that report. Supported: App Store Discovery and Engagement, App Store Downloads, App Sessions, App Crashes.',
+    'This server does not know how to read that report. Supported: App Store Discovery and Engagement, App Store Downloads, App Sessions, App Crashes, App Store Installations and Deletions.',
   missing_columns: 'The file does not have the columns this report needs.',
   no_rows: 'The file holds no rows for this app and platform.',
   vendor_number_missing:
@@ -603,6 +614,7 @@ export const coverageNoteCodes = [
   'apple_privacy_thresholds', // small counts are dropped and noised by Apple
   'apple_counts_not_unique', // counts add up rows; unique users cannot be added
   'apple_usage_sample_not_total',
+  'apple_deletions_estimate', // deletions: opted-in users only, noisy under about 5 events, report shape UNVERIFIED
   'apple_estimates', // sales are next-day estimates
   'apple_pacific_time', // Apple sales days run on Pacific Time
   'apple_proceeds_per_currency', // money in the payout currency of each row, never converted
@@ -645,6 +657,8 @@ export const coverageNoteMessages: Record<CoverageNoteCode, string> = {
   apple_counts_not_unique:
     'These are counts of events. Unique users cannot be added up across rows.',
   apple_usage_sample_not_total: 'This is a sample of your users, not a total.',
+  apple_deletions_estimate:
+    'Apple counts deletions only for users who share data with developers and adds noise to small counts (under about 5 a day): an estimate, not a total. The report shape is UNVERIFIED against a live account.',
   apple_estimates: 'Sales and Trends figures are next-day estimates.',
   apple_pacific_time: 'Apple sales days run on Pacific Time.',
   apple_proceeds_per_currency:
