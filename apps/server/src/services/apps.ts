@@ -551,6 +551,17 @@ export async function deleteApp(
       input.id,
       input.workspaceId,
     ]);
+    // The link to the app's error tracker project and what it gave (modules/error-tracker; the daily numbers go with the analytics rows).
+    for (const table of ['app_tracker_links', 'tracker_issues', 'tracker_releases']) {
+      await tx.execute(`DELETE FROM ${table} WHERE app_id = ? AND workspace_id = ?`, [
+        input.id,
+        input.workspaceId,
+      ]);
+    }
+    await tx.execute(
+      "DELETE FROM analytics_daily WHERE app_id = ? AND workspace_id = ? AND source = 'error_tracker'",
+      [input.id, input.workspaceId],
+    );
     // The cached EAS builds and submissions of the app (modules/eas/status.ts).
     for (const table of ['eas_builds', 'eas_submissions', 'eas_updates', 'eas_status_sync']) {
       await tx.execute(`DELETE FROM ${table} WHERE app_id = ? AND workspace_id = ?`, [

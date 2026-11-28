@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   parseTrackerRelease,
   resolveTrackerReleases,
+  trackerReleaseOwner,
   variantPlatform,
   versionByTrackerName,
 } from './tracker-release.ts';
@@ -213,4 +214,14 @@ test('unreadable names are reported, never guessed', () => {
     { name: 'latest', reason: 'unreadable' },
     { name: 'abc123', reason: 'unreadable' },
   ]);
+});
+
+test('whose release a name is: another app or platform is no, the same bundle id is yes, a bare version is unknown', () => {
+  const app = { platform: 'ios' as const, bundleId: 'com.acme.scanner' };
+  assert.equal(trackerReleaseOwner('com.acme.scanner@ios@2.00.1+92', app), 'yes');
+  assert.equal(trackerReleaseOwner('com.acme.wallet@ios@2.00.1+71', app), 'no');
+  assert.equal(trackerReleaseOwner('com.acme.scanner@android.playstore@2.00.1+167', app), 'no');
+  assert.equal(trackerReleaseOwner('2.00.1', app), 'unknown');
+  assert.equal(trackerReleaseOwner(null, app), 'unknown');
+  assert.equal(trackerReleaseOwner('latest', app), 'unknown');
 });

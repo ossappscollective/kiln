@@ -10,6 +10,7 @@ import { buildsOperations } from '../modules/builds/operations.ts';
 import { chatOperations } from '../modules/chat/operations.ts';
 import { ciOperations } from '../modules/ci/operations.ts';
 import { easOperations } from '../modules/eas/operations.ts';
+import { errorTrackerOperations } from '../modules/error-tracker/operations.ts';
 import { experimentsOperations } from '../modules/experiments/operations.ts';
 import { insightsOperations } from '../modules/insights/operations.ts';
 import { lifecycleOperations } from '../modules/lifecycle/operations.ts';
@@ -61,6 +62,7 @@ const drafts: Draft[] = [
   ...timelineOperations,
   ...lifecycleOperations,
   ...releaseLinksOperations,
+  ...errorTrackerOperations,
   ...testflightOperations,
   ...insightsOperations,
   ...ratingsOperations,

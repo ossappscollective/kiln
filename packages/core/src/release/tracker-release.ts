@@ -240,6 +240,26 @@ export function resolveTrackerReleases(input: TrackerResolveInput): TrackerResol
   return out;
 }
 
+/**
+ * Whose release a tracker release name is, for an app: `no` when the name names another app (its bundle id) or another platform (its variant), `yes` when the bundle
+ * id agrees, `unknown` when the name says nothing about whose it is (a bare version, or no bundle id). Used to leave out the issues and releases of other apps that
+ * share one tracker project.
+ */
+export function trackerReleaseOwner(
+  name: string | null,
+  app: { platform: Platform; bundleId: string },
+): 'yes' | 'no' | 'unknown' {
+  if (name === null) return 'unknown';
+  const p = parseTrackerRelease(name);
+  if (!p) return 'unknown';
+  if (p.bundleId !== null && p.bundleId.toLowerCase() !== app.bundleId.toLowerCase()) return 'no';
+  if (p.variant !== null) {
+    const vp = variantPlatform(p.variant);
+    if (vp !== 'unknown' && vp !== app.platform) return 'no';
+  }
+  return p.bundleId !== null ? 'yes' : 'unknown';
+}
+
 /** The store version of each tracker release name that was linked (the name and its other spellings), for splitting a series by version. */
 export function versionByTrackerName(resolution: TrackerResolution): Map<string, string> {
   const map = new Map<string, string>();

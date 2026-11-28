@@ -4,6 +4,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { type AppEnv, parseBody, type Services } from '../http.ts';
 import { coded } from '../i18n/problem.ts';
+import type { TrackerNet } from '../modules/error-tracker/net.ts';
+import { testTrackerSecret } from '../modules/error-tracker/test.ts';
 import { memberRole } from '../services/accounts.ts';
 import {
   type CredentialTesterOptions,
@@ -25,6 +27,8 @@ export type CredentialTestDeps = CredentialTesterOptions & {
    * same SSRF rules as translation (KILN_TRANSLATE_ALLOW_PRIVATE_URLS); these are the seams for it.
    */
   translate?: Pick<TranslationContext, 'allowPrivateUrls' | 'resolve' | 'exchange'>;
+  /** An error tracker credential is tested through the address rules of the tracker module (private addresses only with KILN_TRACKER_ALLOW_PRIVATE_URLS). */
+  tracker?: TrackerNet | undefined;
   /** Defaults to 10 tests per workspace per minute, on the app's clock. */
   limiter?: TestLimiter;
 };
@@ -46,12 +50,14 @@ const ws = (c: Context<AppEnv>) => param(c, 'workspaceId');
  */
 export function credentialTestRoutes(services: Services, deps: CredentialTestDeps = {}) {
   const { db, masterKey, now } = services;
-  const { translate, limiter: _limiter, ...testerOptions } = deps;
+  const { translate, tracker, limiter: _limiter, ...testerOptions } = deps;
   const baseTest = createCredentialTester({ now, ...testerOptions });
   const test = (workspaceId: string, kind: string, secret: string): Promise<TestOutcome> =>
     kind === 'translate_libretranslate'
       ? testLibreTranslateSecret({ db, masterKey, now, ...(translate ?? {}) }, workspaceId, secret)
-      : baseTest(kind, secret);
+      : kind === 'error_tracker'
+        ? testTrackerSecret(tracker, secret)
+        : baseTest(kind, secret);
   const limiter = deps.limiter ?? createTestLimiter({ now });
   const app = new Hono<AppEnv>();
 

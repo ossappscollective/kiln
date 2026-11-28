@@ -40,6 +40,11 @@ import {
 } from './modules/eas/status-sync.ts';
 import { createEasPollHandler, EAS_POLL_QUEUE } from './modules/eas/workflows.ts';
 import {
+  createTrackerSyncHandler,
+  TRACKER_SYNC_QUEUE,
+  trackerIntervalMs,
+} from './modules/error-tracker/index.ts';
+import {
   createListingReadHandler,
   DEFAULT_LISTING_TIMEOUT_MS,
   LISTING_READ_QUEUE,
@@ -233,6 +238,7 @@ const app = createApp({
   aso: { sources: asoSources, limits: asoLimits },
   analytics: { intervalMinutes: config.analyticsIntervalMinutes },
   rollout: { enabled: config.storeRolloutEnabled },
+  errorTracker: { net: { allowPrivateUrls: config.trackerAllowPrivateUrls } },
   eas: {
     updateRollout: { enabled: config.easUpdateRolloutEnabled },
     buildsDownloadEnabled: config.buildsDownloadEnabled,
@@ -323,6 +329,13 @@ const worker = createWorker({
       masterKey: config.masterKey,
       now: Date.now,
     }),
+    // The error tracker sync of connected apps, once a day and on demand (read only toward the tracker; docs/api/error-tracker.md).
+    [TRACKER_SYNC_QUEUE]: createTrackerSyncHandler({
+      db: database,
+      masterKey: config.masterKey,
+      now: Date.now,
+      net: { allowPrivateUrls: config.trackerAllowPrivateUrls },
+    }),
     // Apple Ads reports of linked apps (read only toward Apple; docs/api/apple-ads.md). Queued by the sync plan and by hand, never by a timer.
     [ADS_SYNC_QUEUE]: createAdsSyncHandler({
       db: database,
@@ -390,6 +403,7 @@ const worker = createWorker({
     [LISTING_READ_QUEUE]: 0,
     [REVIEW_SYNC_QUEUE]: 1,
     [EAS_STATUS_QUEUE]: 2,
+    [TRACKER_SYNC_QUEUE]: 3,
     [ANALYTICS_SYNC_QUEUE]: 3,
     [ASO_REFRESH_QUEUE]: 3,
     [COMPETITOR_REVIEWS_QUEUE]: 3,
@@ -411,6 +425,7 @@ const scheduler = createScheduler({
   reviewRetentionDays: config.reviewRetentionDays,
   analyticsIntervalMs: analyticsIntervalMs(config.analyticsIntervalMinutes),
   easStatusIntervalMs: easStatusIntervalMs(config.easStatusIntervalMinutes),
+  trackerIntervalMs: trackerIntervalMs(config.trackerIntervalMinutes),
   asoIntervalMs: asoLimits.intervalMs,
   asoPlayEnabled: config.asoPlayUnofficialEnabled,
   asoRetentionDays: config.asoRetentionDays,
@@ -461,6 +476,11 @@ if (config.worker === 'inline') {
   if (config.easStatusIntervalMinutes > 0) {
     console.log(
       `Scheduled EAS status reads every ${config.easStatusIntervalMinutes} minutes (read-only; only apps linked to an Expo project)`,
+    );
+  }
+  if (config.trackerIntervalMinutes > 0) {
+    console.log(
+      `Scheduled error tracker syncs every ${config.trackerIntervalMinutes} minutes (read-only; only apps connected to a tracker)`,
     );
   }
   if (config.asoIntervalMinutes > 0) {

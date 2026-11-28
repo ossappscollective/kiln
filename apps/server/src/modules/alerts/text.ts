@@ -583,6 +583,7 @@ function credentialKindName(kind: string): string {
     ai_anthropic: 'Anthropic',
     ai_openai: 'OpenAI',
     expo: 'Expo',
+    error_tracker: 'Error tracker',
   };
   return names[kind] ?? kind;
 }

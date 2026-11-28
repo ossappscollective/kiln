@@ -186,6 +186,8 @@ export function createTrackerHttp(options: TrackerHttpOptions): TrackerHttp {
         if (wait > maxWaitMs)
           throw fail('tracker_rate_limited', { retryAfterSeconds: Math.ceil(wait / 1000) });
         await sleep(wait);
+        // The wait is over (the clock moved on by itself in real life; a test's sleep does not move it).
+        pausedUntil = 0;
       }
       const { response, text } = await once(path, maxBytes);
       const status = response.status;

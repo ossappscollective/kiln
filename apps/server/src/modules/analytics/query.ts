@@ -177,6 +177,10 @@ const staticNotes: Record<AnalyticsMetric, CoverageNoteCode[]> = {
   rating_average_total: ['google_monthly_files', 'google_rating_average_only'],
   store_listing_visitors: ['google_monthly_files', 'google_legacy_store_listing'],
   store_listing_acquisitions: ['google_monthly_files', 'google_legacy_store_listing'],
+  // The error tracker's own numbers (docs/adr/0075-error-tracker.md); the notes are the Lifecycle page's.
+  crash_free_users: [],
+  crash_free_sessions: [],
+  crash_events: [],
 };
 
 const aggregate = (values: number[], how: MetricAggregation): number | null =>
@@ -610,6 +614,7 @@ const sourceLabels: Record<AnalyticsSource, string> = {
   apple_subscriptions: 'Subscription reports',
   play_earnings: 'Play Console earnings reports',
   play_subscriptions: 'Play Console subscription statistics',
+  error_tracker: 'Error tracker',
 };
 
 async function hasSeveralPlayCredentials(sql: Sql, workspaceId: string): Promise<boolean> {

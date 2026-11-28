@@ -3305,3 +3305,97 @@ export const ciArtifactMeta = sqliteTable(
     index('ci_artifact_meta_workspace_idx').on(t.workspaceId),
   ],
 );
+
+/**
+ * The error tracker (migration 76, docs/adr/0075-error-tracker.md): which project of the workspace's tracker an app record reads, and what Kiln keeps of it. Ids,
+ * counts, dates and short names only: never a stack trace, an event payload or a user. The token is the credential, not a column.
+ */
+export const appTrackerLinks = sqliteTable(
+  'app_tracker_links',
+  {
+    appId: text('app_id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    credentialId: text('credential_id').notNull(),
+    /** sentry, glitchtip or bugsink. */
+    backend: text('backend').notNull(),
+    /** Null for a backend without organisations (Bugsink). */
+    organization: text('organization'),
+    projectId: text('project_id').notNull(),
+    projectSlug: text('project_slug').notNull(),
+    projectName: text('project_name').notNull(),
+    environment: text('environment'),
+    /** JSON of capability to yes, partial or no, as the probe reported it. */
+    capabilities: text('capabilities').notNull(),
+    trackerVersion: text('tracker_version'),
+    verifiedAt: integer('verified_at').notNull(),
+    linkedBy: text('linked_by').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    lastAttemptAt: integer('last_attempt_at'),
+    lastSuccessAt: integer('last_success_at'),
+    /** A code (never the tracker's text). */
+    lastError: text('last_error'),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    /** The newest day the daily series was read for. */
+    lastSeriesDay: text('last_series_day'),
+    /** crash_free, crash_events or none. */
+    seriesKind: text('series_kind'),
+  },
+  (t) => [index('app_tracker_links_workspace_idx').on(t.workspaceId)],
+);
+
+/** The issues kept per app record (migration 76). `title` is untrusted text, capped at 200 characters before it is stored. */
+export const trackerIssues = sqliteTable(
+  'tracker_issues',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    platform: text('platform').notNull(),
+    trackerIssueId: text('tracker_issue_id').notNull(),
+    shortId: text('short_id'),
+    title: text('title').notNull(),
+    firstRelease: text('first_release'),
+    lastRelease: text('last_release'),
+    firstSeen: integer('first_seen'),
+    lastSeen: integer('last_seen'),
+    /** Null when the backend does not report users. */
+    users: integer('users'),
+    events: integer('events').notNull(),
+    level: text('level').notNull(),
+    status: text('status').notNull(),
+    permalink: text('permalink'),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('tracker_issues_app_issue_idx').on(t.appId, t.trackerIssueId),
+    index('tracker_issues_first_seen_idx').on(t.appId, t.firstSeen),
+    index('tracker_issues_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/** The release names the tracker lists for the project and the store version each is linked to (migration 76); null when none fits. */
+export const trackerReleases = sqliteTable(
+  'tracker_releases',
+  {
+    appId: text('app_id').notNull(),
+    name: text('name').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    createdAt: integer('created_at'),
+    releasedAt: integer('released_at'),
+    storeVersion: text('store_version'),
+    /** high, medium or low: how sure the naming rule was. */
+    confidence: text('confidence'),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.appId, t.name] }),
+    index('tracker_releases_workspace_idx').on(t.workspaceId),
+  ],
+);
