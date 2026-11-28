@@ -743,6 +743,12 @@ export const stagedChangesOperations: Draft[] = [
     description:
       'Only the bytes this server keeps for the app, by git blob id. Same safe image headers as the asset file route; `ETag` is the blob id.',
     risk: 'read',
+    mcp: {
+      tool: 'get_staged_graphic_image',
+      description:
+        'One image staged or fixed in Kiln (not yet sent to a store) as a picture, by its `oid` from get_pending_cart_item. Files over 2 MB are refused.',
+      image: { maxBytes: 2000000, source: 'staged' },
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({

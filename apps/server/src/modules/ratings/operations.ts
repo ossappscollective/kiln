@@ -40,6 +40,15 @@ export const ratingsOperations: Draft[] = [
     description:
       'Reads stored data; asks no store. The stores only say what a rating is now, so Kiln keeps a row per day, store and country from the first day a read saw it (App Store: the iTunes lookup, a few countries per sync; Google Play: the daily and total average of the Cloud Storage reports, no count and no stars). New ratings are the difference between two readings of a country; `newUnknown` is the share whose stars the readings cannot tell. `country` is `all` or a two letter code from `countries`; `granularity` day, week or month; `days` 7 to 730 (default 90). Needs `reviews.read`.',
     risk: 'read',
+    mcp: {
+      tool: 'get_ratings',
+      description:
+        'The store rating of an app over time: average and count per period, new ratings, ratings per country, and the stars of the written reviews Kiln stored.',
+      units:
+        'Days are UTC calendar days, YYYY-MM-DD. The stores keep no history, so rows begin at the first sync (`historyStart`). A period with no reading has `average: null`, never 0; a count may fall; `newRatingsKnown: false` until two days of readings exist. Google Play has no stars histogram (`capabilities.stars: false`).',
+      verbose: ['countries'],
+      limits: { maxArray: 120 },
+    },
     access: { action: 'reviews.read' },
     appScope: { kind: 'param', name: 'appId' },
     query: z.object({
@@ -120,6 +129,14 @@ export const ratingsOperations: Draft[] = [
     description:
       'Reads stored data; asks no store. App Store: crashes per session from App Analytics (opted-in people only; Apple sends crash numbers only for days with at least five crashing users, so a day without them is not a day without crashes); no freeze numbers. Google Play: user-perceived crash and ANR rate from Android vitals (needs the Play Developer Reporting API turned on: see `setup`). `finding` is the one regression rule of docs/api/health.md. Needs `reviews.read`.',
     risk: 'read',
+    mcp: {
+      tool: 'get_app_health',
+      description:
+        'Crashes and freezes of an app by day and by version, with the regression finding (the newest version that crashes clearly more than the one before) and how many reviews mention crashes.',
+      units:
+        "Days are UTC calendar days, YYYY-MM-DD. `unit` says what a rate is: `perSessions` (App Store: crashes per session, opted-in people only) or `share` (Google Play: share of the day's users). `null` is no number: Apple sends crash numbers only for days with at least five crashing users, so a missing day is not a day without crashes. `setup` says when the source is not turned on.",
+      limits: { maxArray: 120 },
+    },
     access: { action: 'reviews.read' },
     appScope: { kind: 'param', name: 'appId' },
     query: z.object({ days: z.number().int().min(7).max(730).optional() }),

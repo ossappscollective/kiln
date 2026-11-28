@@ -43,6 +43,13 @@ export function untrusted(text: string, id: string): string {
   return `<untrusted-data id="${id}">${defuse(text)}</untrusted-data>`;
 }
 
+/**
+ * What an identifier, an enum word, a date, a locale or a version looks like: no white space, no markup, short. A string that is not
+ * this is free text, which `autoUntrusted` wraps whatever its key is.
+ */
+const PLAIN_VALUE = /^[A-Za-z0-9_.:/@#+=-]{1,80}$/;
+export const isFreeText = (text: string): boolean => text.length > 0 && !PLAIN_VALUE.test(text);
+
 export type Cut = {
   path: string;
   omitted: number;
@@ -54,6 +61,10 @@ export type ShapeOptions = {
   untrustedKeys?: ReadonlySet<string>;
   /** Keys to drop, at any depth (fields a tool never needs). */
   dropKeys?: ReadonlySet<string>;
+  /** Keys dropped at any depth, and reported in `omitted` (the long parts of a compact answer). */
+  verboseKeys?: ReadonlySet<string>;
+  /** Every string that looks like free text is wrapped, whatever its key (tools derived from the registry, which cannot list every field). */
+  autoUntrusted?: boolean;
   markerId: string;
   limits?: Partial<Limits>;
 };
@@ -65,9 +76,13 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
  * Walks a JSON value once: drops secrets and unwanted keys, wraps untrusted text, cuts long strings, long arrays and deep nesting.
  * Returns what to show and what was cut.
  */
-export function shapeValue(input: unknown, options: ShapeOptions): { value: unknown; cuts: Cut[] } {
+export function shapeValue(
+  input: unknown,
+  options: ShapeOptions,
+): { value: unknown; cuts: Cut[]; omitted: string[] } {
   const limits = { ...LIMITS, ...options.limits };
   const cuts: Cut[] = [];
+  const omitted = new Set<string>();
   const walk = (value: unknown, path: string, depth: number, wrap: boolean): unknown => {
     if (typeof value === 'string') {
       let text = redactString(value);
@@ -75,7 +90,8 @@ export function shapeValue(input: unknown, options: ShapeOptions): { value: unkn
         cuts.push({ path, omitted: text.length - limits.maxString, kind: 'characters' });
         text = text.slice(0, limits.maxString);
       }
-      return wrap && text.length > 0 ? untrusted(text, options.markerId) : text;
+      const free = options.autoUntrusted === true && isFreeText(text);
+      return (wrap || free) && text.length > 0 ? untrusted(text, options.markerId) : text;
     }
     if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
     if (typeof value !== 'object') return null;
@@ -96,6 +112,10 @@ export function shapeValue(input: unknown, options: ShapeOptions): { value: unkn
       if (SECRET_KEY.test(key) || options.dropKeys?.has(key)) {
         continue;
       }
+      if (options.verboseKeys?.has(key)) {
+        omitted.add(key);
+        continue;
+      }
       out[key] = walk(
         child,
         path ? `${path}.${key}` : key,
@@ -106,7 +126,7 @@ export function shapeValue(input: unknown, options: ShapeOptions): { value: unkn
     // A dropped secret is not reported, not even by name.
     return out;
   };
-  return { value: walk(input, '', 0, false), cuts };
+  return { value: walk(input, '', 0, false), cuts, omitted: [...omitted] };
 }
 
 /** The serialized size of a value. */
@@ -119,7 +139,7 @@ export const sizeOf = (value: unknown): number => JSON.stringify(value)?.length 
 export function fit(
   input: unknown,
   options: ShapeOptions,
-): { value: unknown; cuts: Cut[] } | undefined {
+): { value: unknown; cuts: Cut[]; omitted: string[] } | undefined {
   const limits = { ...LIMITS, ...options.limits };
   let arrayLimit = limits.maxArray;
   let stringLimit = limits.maxString;
@@ -134,6 +154,9 @@ export function fit(
   }
   return undefined;
 }
+
+/** The caps of a tool derived from the registry unless the caller passes `expand: true` (then `LIMITS` apply); a tool's own `limits` win. */
+export const COMPACT_LIMITS: Partial<Limits> = { maxArray: 25, maxString: 500, maxChars: 16_000 };
 
 /** The notice that goes next to any result that holds untrusted text. */
 export const UNTRUSTED_NOTICE =

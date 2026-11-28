@@ -15,6 +15,35 @@ export type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 /** `public`: no sign-in. `user`: any signed-in session. `member`: any member of the workspace. Else: a member whose role allows the action. */
 export type Access = 'public' | 'user' | 'member' | { action: Action };
 
+/**
+ * `mcp`: the operation is also an MCP tool of this name (docs/adr/0070-mcp-full-read-coverage.md). The tool is derived from the
+ * operation, nothing else: its arguments are the path parameters (`id` and `appId` are `appId`) and the query, its permission, app
+ * restriction and token rules are the operation's own. Only a `risk: 'read'` GET with an action that tokens may hold can carry it.
+ */
+export type McpSpec = {
+  /** The tool name, lower case with underscores (`get_app_timeline`). Unique across the catalog. */
+  tool: string;
+  /** Short name for a client's list. Default: the operation's summary. */
+  title?: string;
+  /** What the assistant reads. Default: the summary and description of the operation. */
+  description?: string;
+  /** Units, time zone, coverage or lag the assistant must know to read the answer, in one or two sentences. Added to the description. */
+  units?: string;
+  /**
+   * Names (at any depth) whose strings are third party text even when it is a single word (a keyword, a competitor name). Every other
+   * string that looks like free text (white space, markup, over 80 characters) is wrapped as untrusted data anyway.
+   */
+  untrusted?: readonly string[];
+  /** Names dropped at any depth: fields an assistant never needs. */
+  drop?: readonly string[];
+  /** Names dropped at any depth unless the caller passes `expand: true`: the long parts of an answer. */
+  verbose?: readonly string[];
+  /** Limits of the answer; the compact form is the default, `expand: true` raises it (shape.ts). */
+  limits?: { maxArray?: number; maxString?: number; maxChars?: number };
+  /** The answer is one image (png, jpeg, webp or gif), returned as MCP image content. Largest size in bytes. */
+  image?: { maxBytes: number; source: 'store' | 'repository' | 'competitor' | 'staged' };
+};
+
 export type ResponseSpec = { description: string; schema?: ZodTypeAny; contentType?: string };
 
 export type Operation = {
@@ -44,6 +73,7 @@ export type Operation = {
   bodyOptional?: boolean;
   /** Largest body in bytes (documented only; the limit is enforced by the app). */
   bodyLimit?: number;
+  mcp?: McpSpec;
   /** Success responses by status. Error responses are added by the builder. */
   responses: Record<string, ResponseSpec>;
   /** The operation is described only in part (the response is not fully typed). */
@@ -246,7 +276,7 @@ export const TAG_DESCRIPTIONS: Record<string, string> = {
 const INFO_DESCRIPTION =
   'Every call needs a session cookie or an API token (`Authorization: Bearer kiln_...`), except the few marked public. ' +
   '`x-kiln-risk` says what an operation can do (read, write, destructive); `x-kiln-action` is the permission it needs; ' +
-  '`x-kiln-token-access` says whether an API token may call it. Operations marked `x-kiln-partial` have responses that are ' +
+  '`x-kiln-token-access` says whether an API token may call it; `x-kiln-mcp-tool` names the MCP tool the operation is also offered as. Operations marked `x-kiln-partial` have responses that are ' +
   'described only in part. See docs/api/openapi.md.';
 
 function operationObject(op: Operation): Record<string, unknown> {
@@ -327,6 +357,7 @@ function operationObject(op: Operation): Record<string, unknown> {
     ...(op.appScope ? { 'x-kiln-app-scope': op.appScope.kind } : {}),
     ...(op.bodyLimit ? { 'x-kiln-body-limit': op.bodyLimit } : {}),
     ...(op.partial ? { 'x-kiln-partial': true } : {}),
+    ...(op.mcp ? { 'x-kiln-mcp-tool': op.mcp.tool } : {}),
   };
 }
 
