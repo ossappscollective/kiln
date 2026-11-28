@@ -4,11 +4,16 @@ import {
   type BlobHeadsOptions,
   type BlobReads,
   type CloneSource,
+  type CommitRange,
+  type DatedTagList,
+  datedTagsFromApi,
   GitCloneError,
   GitCloneReader,
   GithubError,
+  type HistoryApi,
   isBlobReads,
   type RepoConnector,
+  rangeFromApi,
   removeClone,
   removeWorkspaceClones,
 } from '@kiln/connectors';
@@ -35,7 +40,9 @@ export type CloneReader = Pick<
   'listFiles' | 'readFile' | 'resolveCommit' | 'defaultBranch' | 'refresh' | 'warm' | 'remove'
 > &
   // Binary reads for the asset index (asset-repo.ts). A stand-in without them cannot serve it.
-  Partial<Pick<GitCloneReader, 'listBlobEntries' | 'readBlobHeads'>>;
+  Partial<Pick<GitCloneReader, 'listBlobEntries' | 'readBlobHeads'>> &
+  // Tags with dates and the commits between two tags (docs/adr/0073-release-identity.md). A stand-in without them cannot serve them.
+  Partial<Pick<GitCloneReader, 'listDatedTags' | 'readCommitRange'>>;
 
 /** One read that went to the API because the clone could not be used. Never carries a message. */
 export type ReadFallback = {
@@ -76,6 +83,14 @@ export type CloneBackedClient = ApiClient & {
   refresh(ref?: string, signal?: AbortSignal): Promise<void>;
   /** Downloads these files in one request so the reads that follow are local. Best effort. */
   warm(paths: readonly string[], ref?: string, signal?: AbortSignal): Promise<void>;
+  /** The tags with their commits and dates, newest version first: from the clone, else the GitHub API (less exact, see git-history.ts). */
+  listDatedTags(options?: { limit?: number; signal?: AbortSignal }): Promise<DatedTagList>;
+  /** The commits between two tags, capped: from the clone, else GitHub's compare (at most 100, no file counts). */
+  readCommitRange(
+    from: string,
+    to: string,
+    options?: { limit?: number; signal?: AbortSignal },
+  ): Promise<CommitRange>;
   /** The abort signal of the request this client serves: aborting it kills a running git. */
   useSignal(signal: AbortSignal): void;
   readonly reads: ReadReport;
@@ -208,6 +223,22 @@ export function withCloneReads(
       // The reads that follow report the real problem; a failed warm-up only costs time.
       await reader.warm(paths, ref, call()).catch(() => undefined);
     },
+    listDatedTags: (opts: { limit?: number; signal?: AbortSignal } = {}) =>
+      run(
+        'listDatedTags',
+        () => cloneHistory().listDatedTags({ ...opts, ...(opts.signal ? {} : call()) }),
+        () => datedTagsFromApi(api as unknown as HistoryApi, opts),
+      ),
+    readCommitRange: (
+      from: string,
+      to: string,
+      opts: { limit?: number; signal?: AbortSignal } = {},
+    ) =>
+      run(
+        'readCommitRange',
+        () => cloneHistory().readCommitRange(from, to, { ...opts, ...(opts.signal ? {} : call()) }),
+        () => rangeFromApi(api as unknown as HistoryApi, from, to, opts),
+      ),
     // Binary reads for the asset index (blobs.ts): the clone's, with the API's as the fall back.
     listBlobEntries: (ref?: string, options: { signal?: AbortSignal } = {}) =>
       run(
@@ -223,6 +254,11 @@ export function withCloneReads(
           cloneBlobs().readBlobHeads(paths, options.signal ? options : { ...options, ...call() }),
         isBlobReads(api) ? () => (api as BlobReads).readBlobHeads(paths, options) : undefined,
       ),
+  };
+  const cloneHistory = (): Required<Pick<CloneReader, 'listDatedTags' | 'readCommitRange'>> => {
+    if (reader.listDatedTags && reader.readCommitRange)
+      return reader as Required<Pick<CloneReader, 'listDatedTags' | 'readCommitRange'>>;
+    throw new GitCloneError('unexpected', 'This reader cannot read tags.', 'not_managed');
   };
   const cloneBlobs = (): BlobReads => {
     if (isBlobReads(reader)) return reader;

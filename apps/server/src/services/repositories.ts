@@ -387,6 +387,8 @@ export const CLONE_READ_PURPOSES: ReadonlySet<string> = new Set([
   'eas.detect',
   // The read of eas.json and the app config of an app (modules/eas/config.ts).
   'eas.config',
+  // The tags and the commits between two tags of a release (modules/release-links, docs/adr/0073-release-identity.md).
+  'release.history',
 ]);
 
 /** The token git authenticates with: the PAT, or the App's installation token as a function. */

@@ -42,14 +42,15 @@ export type RangeCommit = {
 export type CommitRange = {
   from: string;
   to: string;
-  fromSha: string;
-  toSha: string;
+  /** The commits the two tags point to; null when the source did not say (the GitHub API path). */
+  fromSha: string | null;
+  toSha: string | null;
   /** Newest first, at most the limit asked for. */
   commits: RangeCommit[];
   /** All commits of the range (the count is exact; `commits` may be a cut). */
   total: number;
-  /** Distinct author names over the whole range. */
-  authors: number;
+  /** Distinct author names over the whole range; null when only a cut of the range was seen (the GitHub API path). */
+  authors: number | null;
   /** Files that differ between the two tags; null when not worked out. */
   files: number | null;
   truncated: boolean;
@@ -236,4 +237,115 @@ export function parseLog(text: string, cut = false): RangeCommit[] {
     });
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The same two reads through the GitHub API (the fall back when there is no clone). Less exact: GitHub's compare gives at most 100 commits, no
+// file counts and no date for a tag without one more request per tag.
+
+/** What the API connector offers (`GithubRepoConnector`); a test fake implements the same methods. */
+export type HistoryApi = {
+  listTags(options?: {
+    maxPages?: number;
+    signal?: AbortSignal;
+  }): Promise<{ tags: { name: string; sha: string }[]; truncated: boolean }>;
+  getCommit?(
+    ref: string,
+    signal?: AbortSignal,
+  ): Promise<{ committedAt?: number; date?: number } | undefined>;
+  compareCommits(
+    base: string,
+    head: string,
+    options?: { limit?: number; signal?: AbortSignal },
+  ): Promise<{
+    totalCommits: number;
+    truncated: boolean;
+    commits: { sha: string; message: string; author?: string; date?: number }[];
+  }>;
+};
+
+/** How many tags get their date from one `getCommit` each (newest first); the others have a null date. */
+export const API_DATE_LOOKUPS = 40;
+/** The most commits GitHub's compare gives. */
+export const API_RANGE_LIMIT = 100;
+
+export async function datedTagsFromApi(
+  api: HistoryApi,
+  options: { limit?: number; signal?: AbortSignal } = {},
+): Promise<DatedTagList> {
+  const limit = Math.min(
+    Math.max(Math.trunc(options.limit ?? DEFAULT_TAG_LIMIT), 1),
+    MAX_TAG_LIMIT,
+  );
+  const listed = await api.listTags({ ...(options.signal ? { signal: options.signal } : {}) });
+  const safe = listed.tags.filter((t) => isSafeTagName(t.name) && SHA.test(t.sha));
+  const { tags: chosen, truncated } = newestTags(safe, limit);
+  const dated: DatedTag[] = chosen.map((t) => ({
+    name: t.name,
+    sha: t.sha,
+    annotated: false,
+    at: null,
+  }));
+  const lookup = api.getCommit;
+  if (lookup) {
+    const head = dated.slice(0, API_DATE_LOOKUPS);
+    for (let i = 0; i < head.length; i += 4) {
+      await Promise.all(
+        head.slice(i, i + 4).map(async (tag) => {
+          const commit = await lookup.call(api, tag.sha, options.signal).catch(() => undefined);
+          const at = commit?.committedAt ?? commit?.date;
+          tag.at = typeof at === 'number' ? at : null;
+        }),
+      );
+    }
+  }
+  return {
+    tags: dated,
+    truncated: truncated || listed.truncated,
+    skipped: listed.tags.length - safe.length,
+  };
+}
+
+export async function rangeFromApi(
+  api: HistoryApi,
+  from: string,
+  to: string,
+  options: { limit?: number; signal?: AbortSignal } = {},
+): Promise<CommitRange> {
+  checkTagName(from);
+  checkTagName(to);
+  if (from === to) throw new GithubError('invalid_input', 'A range needs two different tags.');
+  const limit = Math.min(
+    Math.max(Math.trunc(options.limit ?? MAX_RANGE_COMMITS), 1),
+    API_RANGE_LIMIT,
+  );
+  const compared = await api.compareCommits(from, to, {
+    limit,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+  const commits: RangeCommit[] = [...compared.commits]
+    .reverse()
+    .slice(0, limit)
+    .map((c) => ({
+      sha: c.sha,
+      author: clip((c.author ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim(), MAX_AUTHOR),
+      at: typeof c.date === 'number' ? c.date : null,
+      subject: clip(
+        (c.message.split('\n')[0] ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim(),
+        MAX_SUBJECT,
+      ),
+      files: null,
+    }));
+  const truncated = compared.truncated || compared.totalCommits > commits.length;
+  return {
+    from,
+    to,
+    fromSha: null,
+    toSha: null,
+    commits,
+    total: compared.totalCommits,
+    authors: truncated ? null : new Set(commits.map((c) => c.author)).size,
+    files: null,
+    truncated,
+  };
 }
