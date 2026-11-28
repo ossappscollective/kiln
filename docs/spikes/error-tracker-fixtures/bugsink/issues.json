@@ -1,0 +1,8 @@
+{ "next": null, "previous": null, "results": [
+  { "id": "a1c0d1e2-0000-4000-8000-000000000001", "friendly_id": "NOTES-1", "project": 3, "digest_order": 1,
+    "first_seen": "2026-10-09T10:15:00Z", "last_seen": "2026-10-20T07:00:00Z", "digested_event_count": 5210, "stored_event_count": 5000,
+    "calculated_type": "EXC_BAD_ACCESS", "calculated_value": "CheckoutSheet.present()", "transaction": "Checkout/CheckoutSheet", "is_resolved": false, "is_muted": false },
+  { "id": "a1c0d1e2-0000-4000-8000-000000000002", "friendly_id": "NOTES-2", "project": 3, "digest_order": 2,
+    "first_seen": "2026-10-11T10:15:00Z", "last_seen": "2026-10-19T07:00:00Z", "digested_event_count": 12, "stored_event_count": 12,
+    "calculated_type": "TypeError", "calculated_value": "undefined is not an object", "transaction": "", "is_resolved": false, "is_muted": false }
+] }

@@ -1,0 +1,6 @@
+{
+  "next": "https://bugsink.example/api/canonical/0/projects/?cursor=CURSOR2", "previous": null,
+  "results": [
+    { "id": 3, "team": "6c0e9f1e-2a45-4f3e-9d3f-0a6c2f1d5b11", "name": "Notes", "slug": "notes", "dsn": "https://x@bugsink.example/3", "digested_event_count": 100, "stored_event_count": 90 }
+  ]
+}

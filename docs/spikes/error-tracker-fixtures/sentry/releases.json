@@ -1,0 +1,4 @@
+[
+  { "version": "com.acme.notes@2.8.0+412", "dateCreated": "2026-10-09T08:00:00Z", "dateReleased": "2026-10-09T09:00:00Z", "projects": [{ "slug": "notes" }] },
+  { "version": "com.acme.notes@2.7.1+405", "dateCreated": "2026-09-20T08:00:00Z", "dateReleased": null, "projects": [{ "slug": "notes" }] }
+]

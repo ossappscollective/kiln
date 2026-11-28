@@ -3,7 +3,7 @@
 Date: 2026-11-28. Feeds [ADR 0075](../adr/0075-error-tracker.md) (Lifecycle phase L3) and [api/error-tracker](../api/error-tracker.md).
 
 **What was read for real:** one self-hosted **GlitchTip 7.0.0** (`GET /api/settings/` says `version: "7.0.0"`, `enabledFeatures: [logs, uptime, mcp, email]`), with a
-read token, project id 3 (`documentscanner`) of one organisation. About 60 `GET` requests, one at a time, no write, no resolve, no delete. The token and the host
+read token, project id 3 (a React Native scanner app) of one organisation. About 60 `GET` requests, one at a time, no write, no resolve, no delete. The token and the host
 name were read from local files inside each command and are in no file of this repository: the host in the fixtures is `tracker.example`, the organisation and the
 app names are renamed (`acme`, `scanner`, `wallet`), emails, IP addresses, user ids, device names and install paths are replaced by `redacted`, stack frames are
 cut to the last six and the source lines around a frame are dropped.

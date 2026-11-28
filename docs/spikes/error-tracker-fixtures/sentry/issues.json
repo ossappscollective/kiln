@@ -1,0 +1,12 @@
+[
+  {
+    "id": "1001", "shortId": "NOTES-1A", "title": "EXC_BAD_ACCESS in CheckoutSheet.present()", "culprit": "CheckoutSheet.present", "level": "fatal",
+    "status": "unresolved", "count": "5210", "userCount": 1940, "firstSeen": "2026-10-09T10:15:00.000Z", "lastSeen": "2026-10-20T07:00:00.000Z",
+    "permalink": "https://sentry.example/organizations/acme/issues/1001/"
+  },
+  {
+    "id": "1002", "shortId": "NOTES-1B", "title": "TypeError: undefined is not an object", "culprit": "SettingsScreen", "level": "error",
+    "status": "unresolved", "count": "12", "userCount": 9, "firstSeen": "2026-10-11T10:15:00.000Z", "lastSeen": "2026-10-19T07:00:00.000Z",
+    "permalink": "https://sentry.example/organizations/acme/issues/1002/"
+  }
+]
