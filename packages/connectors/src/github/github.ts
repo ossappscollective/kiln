@@ -1504,6 +1504,37 @@ export class GithubRepoConnector implements RepoConnector {
     return out;
   }
 
+  /**
+   * The files that differ between two refs, from GitHub's compare (`files` of the same endpoint, 100 per page, at most `maxPages` pages, so at most 300 by
+   * default). `truncated` is true when the last page read was full: GitHub may have more. Names only: no patch, no status, no counts.
+   */
+  async compareFiles(
+    base: string,
+    head: string,
+    options: { maxPages?: number; signal?: AbortSignal } = {},
+  ): Promise<{ files: string[]; truncated: boolean }> {
+    checkBranchName(base);
+    checkBranchName(head);
+    const maxPages = Math.min(Math.max(Math.trunc(options.maxPages ?? 3), 1), 5);
+    const path = this.#repoPath(`/compare/${encPath(base)}...${encPath(head)}`);
+    const files: string[] = [];
+    let truncated = false;
+    for (let page = 1; page <= maxPages; page++) {
+      const reply = await this.#api('GET', path, {
+        query: { per_page: '100', page: String(page) },
+        signal: options.signal,
+      });
+      const listed = isRecord(reply.json) ? records(reply.json.files) : [];
+      for (const f of listed) {
+        const name = text(f.filename);
+        if (name && name.length <= 1000) files.push(name);
+      }
+      if (listed.length < 100) break;
+      if (page === maxPages) truncated = true;
+    }
+    return { files, truncated };
+  }
+
   // -------------------------------------------------------------------------------------------
   // Tags, releases and single commits. Read-only. They let a build number be followed to the
   // tag a release lane creates, and from the tag's commit to the run that made it.

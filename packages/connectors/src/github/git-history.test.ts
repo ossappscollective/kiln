@@ -11,9 +11,13 @@ import {
   compareNatural,
   isSafeTagName,
   newestTags,
+  parentsOfRawCommit,
   parseLog,
+  parseLogWithPaths,
+  parseNameList,
   parseRemoteTags,
   parseTagRefs,
+  rangeFilesFromApi,
 } from './git-history.ts';
 
 const sha = (n: number) => n.toString(16).padStart(40, '0');
@@ -322,4 +326,197 @@ test('readCommitRange: tag names are checked before git runs, and a tag that doe
     (error: unknown) => error instanceof GithubError && error.kind === 'not_found',
   );
   assert.ok(!existsSync('/tmp/kiln-history-injected'));
+});
+
+// ---------------------------------------------------------------------------------------------
+// The files of a range (docs/adr/0076-suspects.md)
+
+test('log with paths: a path per commit, none for a merge or an oldest commit, quoted names are dropped, the cap holds', () => {
+  const rec = (sha: string, parents: string, subject: string, paths: string[]) =>
+    `\x1e${sha}\x1f${parents}\x1fDana\x1f1800000000\x1f${subject}\n\n${paths.join('\n')}\n`;
+  const many = Array.from({ length: 400 }, (_v, i) => `src/f${i}.ts`);
+  const text = [
+    rec(sha(1), sha(2), 'one', [
+      'ios/App/Checkout/CheckoutSheet.swift',
+      '"quoted\\tname"',
+      'ü/日本.ts',
+    ]),
+    rec(sha(3), `${sha(4)} ${sha(5)}`, 'merge', []),
+    rec(sha(6), '', 'oldest', ['a.ts']),
+    rec(sha(7), sha(8), 'big', many),
+  ].join('');
+  const commits = parseLogWithPaths(text);
+  assert.deepEqual(commits[0]?.paths, ['ios/App/Checkout/CheckoutSheet.swift', 'ü/日本.ts']);
+  assert.equal(commits[0]?.files, 3, 'the count still counts the quoted name');
+  assert.equal(commits[1]?.paths, null);
+  assert.equal(commits[2]?.paths, null, 'a commit with no parent read lists nothing it can trust');
+  assert.equal(commits[3]?.paths?.length, 300);
+  assert.equal(commits[3]?.files, 400);
+  assert.equal(parseLogWithPaths(text, true).length, 3, 'a cut output drops the last record');
+});
+
+test('name list: sorted, capped, quoted and empty names dropped; a cut list has no total', () => {
+  assert.deepEqual(parseNameList('b.ts\0a.ts\0\0"x"\0', false), {
+    files: ['a.ts', 'b.ts'],
+    total: 2,
+    truncated: false,
+  });
+  const big = Array.from({ length: 5100 }, (_v, i) => `f${i}.ts`).join('\0');
+  const capped = parseNameList(big, false);
+  assert.equal(capped.files.length, 5000);
+  assert.equal(capped.total, 5100);
+  assert.equal(capped.truncated, true);
+  assert.deepEqual(parseNameList('a.ts\0', true), {
+    files: ['a.ts'],
+    total: null,
+    truncated: true,
+  });
+});
+
+test('raw commit parents: the header only, never a line of the message', () => {
+  const raw = `tree ${sha(1)}\nparent ${sha(2)}\nauthor Dana <d@example.com> 1 +0000\ncommitter Dana <d@example.com> 1 +0000\n\nparent ${sha(3)}\n`;
+  assert.deepEqual(parentsOfRawCommit(raw), [sha(2)]);
+  assert.deepEqual(parentsOfRawCommit(`tree ${sha(1)}\n\nmsg`), []);
+});
+
+/** v1.0.0 <- 3 commits (nested paths, a name with a space and one outside ASCII) <- v2.0.0 <- a merge of a side branch <- v3.0.0. */
+function nestedHistory() {
+  const dir = join(scratch(), 'source');
+  mkdirSync(dir);
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'uploadpack.allowFilter', 'true');
+  git(dir, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+  const commit = (files: Record<string, string>, message: string, author = 'Dana') => {
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), content);
+    }
+    git(dir, 'add', '-A');
+    git(
+      dir,
+      '-c',
+      `user.name=${author}`,
+      'commit',
+      '-q',
+      '--author',
+      `${author} <${author}@example.com>`,
+      '-m',
+      message,
+    );
+    return git(dir, 'rev-parse', 'HEAD');
+  };
+  commit({ 'README.md': 'x\n', 'ios/App/Checkout/CheckoutSheet.swift': 'v1\n' }, 'initial');
+  git(dir, 'tag', 'v1.0.0');
+  const a = commit(
+    { 'ios/App/Checkout/CheckoutSheet.swift': 'v2\n' },
+    'checkout: reuse sheet controller',
+  );
+  const b = commit(
+    { 'app/models/OCRDocument.ts': 'doc\n', 'docs/with space.md': 'a\n' },
+    'models: add document',
+    'Sam',
+  );
+  const c = commit(
+    { 'ü/日本.ts': 'u\n', 'ios/App/Checkout/CheckoutSheet.swift': 'v3\n' },
+    'unicode and checkout again',
+  );
+  git(dir, 'tag', 'v2.0.0');
+  git(dir, 'checkout', '-q', '-b', 'side');
+  commit({ 'side/Side.kt': 's\n' }, 'side work', 'Lee');
+  git(dir, 'checkout', '-q', 'main');
+  commit({ 'main.txt': 'm\n' }, 'main work');
+  git(dir, 'merge', '-q', '--no-ff', '-m', 'merge side', 'side');
+  git(dir, 'tag', 'v3.0.0');
+  return { dir, a, b, c };
+}
+
+test('readRangeFiles: the files that differ, and the files of each commit; the oldest commit is worked out against the previous tag', async () => {
+  const h = nestedHistory();
+  const base = join(scratch(), 'clones');
+  const r = reader(h.dir, base);
+  const range = await r.readRangeFiles('v1.0.0', 'v2.0.0');
+  assert.equal(range.commitPaths, 'git');
+  assert.deepEqual(range.files, [
+    'app/models/OCRDocument.ts',
+    'docs/with space.md',
+    'ios/App/Checkout/CheckoutSheet.swift',
+    'ü/日本.ts',
+  ]);
+  assert.equal(range.filesTotal, 4);
+  assert.equal(range.filesTruncated, false);
+  assert.equal(range.total, 3);
+  assert.deepEqual(
+    range.commits.map((c) => [c.sha, c.paths]),
+    [
+      [h.c, ['ios/App/Checkout/CheckoutSheet.swift', 'ü/日本.ts']],
+      [h.b, ['app/models/OCRDocument.ts', 'docs/with space.md']],
+      [h.a, ['ios/App/Checkout/CheckoutSheet.swift']],
+    ],
+    'the oldest commit of the range lists its file although the shallow range cut its parent',
+  );
+  assert.equal(range.commits[2]?.files, 1);
+  assert.equal(range.commits[0]?.subject, 'unicode and checkout again');
+  assert.deepEqual(
+    readdirSync(base).filter((n) => n.startsWith('.history')),
+    [],
+    'the throwaway repository is gone',
+  );
+});
+
+test('readRangeFiles: a merge commit has no paths (null, not empty), the limit cuts commits but not the files', async () => {
+  const h = nestedHistory();
+  const r = reader(h.dir);
+  const range = await r.readRangeFiles('v2.0.0', 'v3.0.0', { limit: 2 });
+  assert.deepEqual(range.files, ['main.txt', 'side/Side.kt']);
+  assert.equal(range.total, 3);
+  assert.equal(range.commitsTruncated, true);
+  assert.equal(range.commits.length, 2);
+  assert.equal(range.commits[0]?.subject, 'merge side');
+  assert.equal(range.commits[0]?.paths, null);
+  assert.deepEqual(range.commits[1]?.paths, ['main.txt']);
+});
+
+test('readRangeFiles: tag names are checked before git runs; the same tag twice and a missing tag are refused', async () => {
+  const h = nestedHistory();
+  const r = reader(h.dir);
+  for (const bad of ['--upload-pack=touch /tmp/kiln-history-injected2', '-rf', 'a b', '../x'])
+    await assert.rejects(() => r.readRangeFiles(bad, 'v2.0.0'), GithubError);
+  await assert.rejects(() => r.readRangeFiles('v1.0.0', 'v1.0.0'), GithubError);
+  await assert.rejects(
+    () => r.readRangeFiles('v1.0.0', 'v9.9.9'),
+    (error: unknown) => error instanceof GithubError && error.kind === 'not_found',
+  );
+  assert.ok(!existsSync('/tmp/kiln-history-injected2'));
+});
+
+test('rangeFilesFromApi: the files of the compare, no word on which commit changed which; a connector without the files read gives none and says it is a cut', async () => {
+  const api = {
+    async listTags() {
+      return { tags: [], truncated: false };
+    },
+    async compareCommits() {
+      return {
+        totalCommits: 1,
+        truncated: false,
+        commits: [{ sha: sha(1), message: 'checkout: reuse\n\nbody', author: 'Dana', date: 1 }],
+      };
+    },
+    async compareFiles() {
+      return {
+        files: ['ios/App/Checkout/CheckoutSheet.swift', '"quoted"', 'a.ts'],
+        truncated: true,
+      };
+    },
+  };
+  const range = await rangeFilesFromApi(api, 'v1', 'v2');
+  assert.equal(range.commitPaths, 'none');
+  assert.deepEqual(range.files, ['a.ts', 'ios/App/Checkout/CheckoutSheet.swift']);
+  assert.equal(range.filesTruncated, true);
+  assert.equal(range.filesTotal, null);
+  assert.equal(range.commits[0]?.paths, null);
+  const { compareFiles: _c, ...noFiles } = api;
+  const bare = await rangeFilesFromApi(noFiles, 'v1', 'v2');
+  assert.deepEqual(bare.files, []);
+  assert.equal(bare.filesTruncated, true, 'an unknown file list is a cut, never "no file changed"');
+  assert.equal(bare.filesTotal, null);
 });

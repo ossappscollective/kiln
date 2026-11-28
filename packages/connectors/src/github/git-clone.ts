@@ -30,13 +30,19 @@ import {
   type DatedTagList,
   DEFAULT_TAG_LIMIT,
   LOG_FORMAT,
+  MAX_BOUNDARY_COMMITS,
+  MAX_COMMIT_PATHS,
   MAX_RANGE_COMMITS,
   MAX_RANGE_SCAN,
   MAX_TAG_LIMIT,
   newestTags,
+  parentsOfRawCommit,
   parseLog,
+  parseLogWithPaths,
+  parseNameList,
   parseRemoteTags,
   parseTagRefs,
+  type RangeFiles,
   TAG_REF_FORMAT,
 } from './git-history.ts';
 
@@ -1260,14 +1266,202 @@ export class GitCloneReader implements RepoReader {
     to: string,
     options: CloneCallOptions & { limit?: number } = {},
   ): Promise<CommitRange> {
-    checkTagName(from);
-    checkTagName(to);
-    if (from === to) throw new GithubError('invalid_input', 'A range needs two different tags.');
     const limit = Math.min(
       Math.max(Math.trunc(options.limit ?? MAX_RANGE_COMMITS), 1),
       MAX_RANGE_COMMITS,
     );
-    const signal = options.signal;
+    return this.#inRange(from, to, options.signal, async ({ read, fromSha, toSha }) => {
+      const counted = await read(
+        ['rev-list', '--count', 'refs/kiln/range', '--not', 'refs/kiln/base'],
+        1024,
+      );
+      const total = Number(counted.stdout.toString('utf8').trim());
+      if (counted.code !== 0 || !Number.isSafeInteger(total))
+        throw new GitCloneError('unexpected', 'The range could not be counted.', 'git_failed');
+      const log = await read([
+        '-c',
+        'log.showRoot=false',
+        'log',
+        `--max-count=${limit}`,
+        `--format=${LOG_FORMAT}`,
+        '--name-only',
+        '--no-renames',
+        '--no-color',
+        '--no-show-signature',
+        '--no-ext-diff',
+        '--no-textconv',
+        'refs/kiln/range',
+        '--not',
+        'refs/kiln/base',
+      ]);
+      if (log.code !== 0)
+        throw new GitCloneError('unexpected', 'The commits could not be read.', 'git_failed');
+      const commits = parseLog(log.stdout.toString('utf8'), log.stdout.length >= 4 * MIB);
+      const names = await read(
+        [
+          'log',
+          `--max-count=${MAX_RANGE_SCAN}`,
+          '--format=%an',
+          'refs/kiln/range',
+          '--not',
+          'refs/kiln/base',
+        ],
+        2 * MIB,
+      );
+      const authors = new Set(
+        names.stdout
+          .toString('utf8')
+          .split('\n')
+          .filter((n) => n !== ''),
+      ).size;
+      // The files that differ between the two tags; unknown (null) when git cannot say or the list was cut.
+      const diff = await read(
+        ['diff', '--name-only', '--no-renames', '-z', 'refs/kiln/base', 'refs/kiln/range'],
+        4 * MIB,
+      );
+      const files =
+        diff.code === 0 && diff.stdout.length < 4 * MIB
+          ? diff.stdout
+              .toString('utf8')
+              .split('\0')
+              .filter((n) => n !== '').length
+          : null;
+      return {
+        from,
+        to,
+        fromSha,
+        toSha,
+        commits,
+        total,
+        authors,
+        files,
+        truncated: total > commits.length,
+      };
+    });
+  }
+
+  /**
+   * The files a release changed and the commit that changed each (docs/adr/0076-suspects.md): the paths that differ between two tags (`git diff --name-only`,
+   * at most 5,000) and, for the newest `limit` commits of the range (default and most 200), the paths each changed (at most 300 per commit). Read in the same
+   * throwaway repository as `readCommitRange`, nothing is kept. A commit git cannot list (a merge) has `paths: null`; a commit whose parent the range cuts off
+   * (the oldest ones) is worked out against the previous tag when that tag is its parent (at most 5 such commits), else it stays `null`. Never a guess.
+   */
+  async readRangeFiles(
+    from: string,
+    to: string,
+    options: CloneCallOptions & { limit?: number } = {},
+  ): Promise<RangeFiles> {
+    const limit = Math.min(
+      Math.max(Math.trunc(options.limit ?? MAX_RANGE_COMMITS), 1),
+      MAX_RANGE_COMMITS,
+    );
+    return this.#inRange(from, to, options.signal, async ({ read, fromSha, toSha }) => {
+      const counted = await read(
+        ['rev-list', '--count', 'refs/kiln/range', '--not', 'refs/kiln/base'],
+        1024,
+      );
+      const total = Number(counted.stdout.toString('utf8').trim());
+      if (counted.code !== 0 || !Number.isSafeInteger(total))
+        throw new GitCloneError('unexpected', 'The range could not be counted.', 'git_failed');
+      const log = await read([
+        '-c',
+        'core.quotePath=false',
+        '-c',
+        'log.showRoot=false',
+        'log',
+        `--max-count=${limit}`,
+        `--format=${LOG_FORMAT}`,
+        '--name-only',
+        '--no-renames',
+        '--no-color',
+        '--no-show-signature',
+        '--no-ext-diff',
+        '--no-textconv',
+        'refs/kiln/range',
+        '--not',
+        'refs/kiln/base',
+      ]);
+      if (log.code !== 0)
+        throw new GitCloneError('unexpected', 'The commits could not be read.', 'git_failed');
+      const commits = parseLogWithPaths(log.stdout.toString('utf8'), log.stdout.length >= 4 * MIB);
+      const diff = await read(
+        [
+          '-c',
+          'core.quotePath=false',
+          'diff',
+          '--name-only',
+          '--no-renames',
+          '-z',
+          'refs/kiln/base',
+          'refs/kiln/range',
+        ],
+        4 * MIB,
+      );
+      if (diff.code !== 0)
+        throw new GitCloneError('unexpected', 'The files could not be read.', 'git_failed');
+      const names = parseNameList(diff.stdout.toString('utf8'), diff.stdout.length >= 4 * MIB);
+      // A commit the shallow range cut off from its parent lists no files; when its parent is the previous tag, the diff against it says them.
+      let worked = 0;
+      for (const commit of commits) {
+        if (commit.paths !== null || commit.files !== null || worked >= MAX_BOUNDARY_COMMITS)
+          continue;
+        const raw = await read(['cat-file', 'commit', commit.sha], 64 * 1024);
+        if (raw.code !== 0) continue;
+        const parents = parentsOfRawCommit(raw.stdout.toString('utf8'));
+        if (parents.length !== 1 || parents[0] !== fromSha) continue;
+        worked += 1;
+        const own = await read(
+          [
+            '-c',
+            'core.quotePath=false',
+            'diff',
+            '--name-only',
+            '--no-renames',
+            '-z',
+            fromSha,
+            commit.sha,
+          ],
+          1 * MIB,
+        );
+        if (own.code !== 0) continue;
+        const listed = parseNameList(own.stdout.toString('utf8'), own.stdout.length >= 1 * MIB);
+        if (listed.truncated) continue;
+        commit.paths = listed.files.slice(0, MAX_COMMIT_PATHS);
+        commit.files = listed.files.length;
+      }
+      return {
+        from,
+        to,
+        fromSha,
+        toSha,
+        files: names.files,
+        filesTotal: names.total,
+        filesTruncated: names.truncated,
+        commits,
+        total,
+        commitsTruncated: total > commits.length,
+        commitPaths: 'git' as const,
+      };
+    });
+  }
+
+  /**
+   * The shared start of the two range reads: a throwaway bare repository under the base directory with `from` fetched at depth 1 and `to` with
+   * `--shallow-exclude` `from`, removed at the end. `work` reads it through `read` (a git command in that repository, output capped).
+   */
+  async #inRange<T>(
+    from: string,
+    to: string,
+    signal: AbortSignal | undefined,
+    work: (r: {
+      read: (args: string[], cap?: number) => Promise<RunResult>;
+      fromSha: string;
+      toSha: string;
+    }) => Promise<T>,
+  ): Promise<T> {
+    checkTagName(from);
+    checkTagName(to);
+    if (from === to) throw new GithubError('invalid_input', 'A range needs two different tags.');
     this.#touch();
     return raceAbort(
       (async () => {
@@ -1275,14 +1469,18 @@ export class GitCloneReader implements RepoReader {
         await mkdir(this.#baseDir, { recursive: true, mode: 0o700 });
         await this.#sweepHistory();
         const gitDir = await mkdtemp(join(this.#baseDir, `${HISTORY_DIR}-`));
-        const read = (args: string[], cap = 4 * MIB) =>
-          this.#git(args, {
+        const read = (args: string[], cap = 4 * MIB) => {
+          // The command's name for a timeout message: the first word that is not a `-c key=value` pair.
+          let at = 0;
+          while (args[at] === '-c') at += 2;
+          return this.#git(args, {
             gitDir,
             maxStdout: cap,
             truncate: true,
             signal,
-            what: args[0] ?? 'git',
+            what: args[at] ?? 'git',
           });
+        };
         try {
           await this.#gitOk(['init', '--bare', '--quiet', '--template=', gitDir], {
             init: true,
@@ -1321,72 +1519,7 @@ export class GitCloneReader implements RepoReader {
           };
           const fromSha = await sha('refs/kiln/base');
           const toSha = await sha('refs/kiln/range');
-          const counted = await read(
-            ['rev-list', '--count', 'refs/kiln/range', '--not', 'refs/kiln/base'],
-            1024,
-          );
-          const total = Number(counted.stdout.toString('utf8').trim());
-          if (counted.code !== 0 || !Number.isSafeInteger(total))
-            throw new GitCloneError('unexpected', 'The range could not be counted.', 'git_failed');
-          const log = await read([
-            '-c',
-            'log.showRoot=false',
-            'log',
-            `--max-count=${limit}`,
-            `--format=${LOG_FORMAT}`,
-            '--name-only',
-            '--no-renames',
-            '--no-color',
-            '--no-show-signature',
-            '--no-ext-diff',
-            '--no-textconv',
-            'refs/kiln/range',
-            '--not',
-            'refs/kiln/base',
-          ]);
-          if (log.code !== 0)
-            throw new GitCloneError('unexpected', 'The commits could not be read.', 'git_failed');
-          const commits = parseLog(log.stdout.toString('utf8'), log.stdout.length >= 4 * MIB);
-          const names = await read(
-            [
-              'log',
-              `--max-count=${MAX_RANGE_SCAN}`,
-              '--format=%an',
-              'refs/kiln/range',
-              '--not',
-              'refs/kiln/base',
-            ],
-            2 * MIB,
-          );
-          const authors = new Set(
-            names.stdout
-              .toString('utf8')
-              .split('\n')
-              .filter((n) => n !== ''),
-          ).size;
-          // The files that differ between the two tags; unknown (null) when git cannot say or the list was cut.
-          const diff = await read(
-            ['diff', '--name-only', '--no-renames', '-z', 'refs/kiln/base', 'refs/kiln/range'],
-            4 * MIB,
-          );
-          const files =
-            diff.code === 0 && diff.stdout.length < 4 * MIB
-              ? diff.stdout
-                  .toString('utf8')
-                  .split('\0')
-                  .filter((n) => n !== '').length
-              : null;
-          return {
-            from,
-            to,
-            fromSha,
-            toSha,
-            commits,
-            total,
-            authors,
-            files,
-            truncated: total > commits.length,
-          };
+          return await work({ read, fromSha, toSha });
         } finally {
           await rm(gitDir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
         }

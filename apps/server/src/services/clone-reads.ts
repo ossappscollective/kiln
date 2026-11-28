@@ -12,7 +12,9 @@ import {
   GithubError,
   type HistoryApi,
   isBlobReads,
+  type RangeFiles,
   type RepoConnector,
+  rangeFilesFromApi,
   rangeFromApi,
   removeClone,
   removeWorkspaceClones,
@@ -42,7 +44,7 @@ export type CloneReader = Pick<
   // Binary reads for the asset index (asset-repo.ts). A stand-in without them cannot serve it.
   Partial<Pick<GitCloneReader, 'listBlobEntries' | 'readBlobHeads'>> &
   // Tags with dates and the commits between two tags (docs/adr/0073-release-identity.md). A stand-in without them cannot serve them.
-  Partial<Pick<GitCloneReader, 'listDatedTags' | 'readCommitRange'>>;
+  Partial<Pick<GitCloneReader, 'listDatedTags' | 'readCommitRange' | 'readRangeFiles'>>;
 
 /** One read that went to the API because the clone could not be used. Never carries a message. */
 export type ReadFallback = {
@@ -91,6 +93,12 @@ export type CloneBackedClient = ApiClient & {
     to: string,
     options?: { limit?: number; signal?: AbortSignal },
   ): Promise<CommitRange>;
+  /** The files a release changed and the commit that changed each (docs/adr/0076-suspects.md): from the clone, else GitHub's compare (at most 300 files, no per commit files). */
+  readRangeFiles(
+    from: string,
+    to: string,
+    options?: { limit?: number; signal?: AbortSignal },
+  ): Promise<RangeFiles>;
   /** The abort signal of the request this client serves: aborting it kills a running git. */
   useSignal(signal: AbortSignal): void;
   readonly reads: ReadReport;
@@ -239,6 +247,16 @@ export function withCloneReads(
         () => cloneHistory().readCommitRange(from, to, { ...opts, ...(opts.signal ? {} : call()) }),
         () => rangeFromApi(api as unknown as HistoryApi, from, to, opts),
       ),
+    readRangeFiles: (
+      from: string,
+      to: string,
+      opts: { limit?: number; signal?: AbortSignal } = {},
+    ) =>
+      run(
+        'readRangeFiles',
+        () => cloneHistory().readRangeFiles(from, to, { ...opts, ...(opts.signal ? {} : call()) }),
+        () => rangeFilesFromApi(api as unknown as HistoryApi, from, to, opts),
+      ),
     // Binary reads for the asset index (blobs.ts): the clone's, with the API's as the fall back.
     listBlobEntries: (ref?: string, options: { signal?: AbortSignal } = {}) =>
       run(
@@ -255,9 +273,13 @@ export function withCloneReads(
         isBlobReads(api) ? () => (api as BlobReads).readBlobHeads(paths, options) : undefined,
       ),
   };
-  const cloneHistory = (): Required<Pick<CloneReader, 'listDatedTags' | 'readCommitRange'>> => {
-    if (reader.listDatedTags && reader.readCommitRange)
-      return reader as Required<Pick<CloneReader, 'listDatedTags' | 'readCommitRange'>>;
+  const cloneHistory = (): Required<
+    Pick<CloneReader, 'listDatedTags' | 'readCommitRange' | 'readRangeFiles'>
+  > => {
+    if (reader.listDatedTags && reader.readCommitRange && reader.readRangeFiles)
+      return reader as Required<
+        Pick<CloneReader, 'listDatedTags' | 'readCommitRange' | 'readRangeFiles'>
+      >;
     throw new GitCloneError('unexpected', 'This reader cannot read tags.', 'not_managed');
   };
   const cloneBlobs = (): BlobReads => {

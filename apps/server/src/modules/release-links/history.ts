@@ -3,6 +3,8 @@ import {
   type DatedTagList,
   datedTagsFromApi,
   type HistoryApi,
+  type RangeFiles,
+  rangeFilesFromApi,
   rangeFromApi,
 } from '@kiln/connectors';
 import type { ActorType } from '@kiln/core';
@@ -57,9 +59,19 @@ const rangeCache = timedCache<{ source: HistorySource; range: CommitRange }>(
   ),
 );
 
+const filesCache = timedCache<{ source: HistorySource; range: RangeFiles }>(
+  RANGE_TTL_MS,
+  100,
+  hostRead(
+    'range_files',
+    'The files and per commit paths between two tags keyed by repository, tag names and the commits they pointed to: the content does not change. In memory only, never stored (docs/adr/0076-suspects.md).',
+  ),
+);
+
 export function clearHistoryCaches(): void {
   tagsCache.clear();
   rangeCache.clear();
+  filesCache.clear();
 }
 
 /** The two reads, whichever way the repository is opened (a clone-backed client, an API connector or a test fake). */
@@ -70,6 +82,11 @@ type HistoryClient = {
     to: string,
     options: { limit?: number; signal?: AbortSignal },
   ) => Promise<CommitRange>;
+  readRangeFiles?: (
+    from: string,
+    to: string,
+    options: { limit?: number; signal?: AbortSignal },
+  ) => Promise<RangeFiles>;
 };
 
 async function open(
@@ -176,5 +193,48 @@ export async function readRange(
     range: read.value,
   };
   rangeCache.set(key, value, ctx.now());
+  return { ok: true, ...value };
+}
+
+/**
+ * The files a release changed and the commit that changed each (docs/adr/0076-suspects.md): the clone's `git diff --name-only` and `git log --name-only`, else
+ * GitHub's compare (at most 300 files, the newest 100 commits, no word on which commit changed which file: `commitPaths: 'none'`). Read when asked, kept in memory
+ * for ten minutes (two fixed commits do not change), never stored.
+ */
+export async function readRangeFiles(
+  ctx: RepoContext,
+  workspaceId: string,
+  repository: Repository,
+  actor: Actor,
+  input: { from: { name: string; sha: string }; to: { name: string; sha: string }; limit: number },
+): Promise<Outcome<{ source: HistorySource; range: RangeFiles }>> {
+  const key = [
+    workspaceId,
+    repository.id,
+    input.from.name,
+    input.from.sha,
+    input.to.name,
+    input.to.sha,
+    input.limit,
+  ].join('|');
+  const hit = filesCache.get(key, ctx.now());
+  if (hit) return { ok: true, ...hit };
+  const opened = await open(ctx, workspaceId, repository, actor);
+  if (!opened.ok) return opened;
+  const { client } = opened;
+  const read = await guarded(ctx, opened.secret, (signal) =>
+    client.readRangeFiles
+      ? client.readRangeFiles(input.from.name, input.to.name, { limit: input.limit, signal })
+      : rangeFilesFromApi(client as HistoryApi, input.from.name, input.to.name, {
+          limit: input.limit,
+          signal,
+        }),
+  );
+  if (!read.ok) return read;
+  const value = {
+    source: opened.viaClone() ? ('clone' as const) : ('github' as const),
+    range: read.value,
+  };
+  filesCache.set(key, value, ctx.now());
   return { ok: true, ...value };
 }

@@ -612,6 +612,86 @@ function previousOf(
 
 type End = { version: string; tag: string; sha: string };
 
+/** Why a release has no range to read, or the two tags that bound it. */
+export type ReleaseEnds =
+  | {
+      kind: 'state';
+      state: Exclude<CommitsState, 'ok'>;
+      repository: { connected: boolean; name: string | null };
+    }
+  | { kind: 'failure'; failure: Failure }
+  | {
+      kind: 'ok';
+      repository: Repository;
+      repoInfo: { connected: boolean; name: string | null };
+      confirmed: boolean;
+      from: { version: string; tag: string; sha: string };
+      to: { version: string; tag: string; sha: string };
+    };
+
+/**
+ * The two tags that bound the commits of a release (the tag of the version and the tag of the release before it) or the reason there are none. Shared by the
+ * commits of a release and the suspects (docs/adr/0076-suspects.md): one rule for "the range of a release".
+ */
+export async function releaseEnds(
+  ctx: ReleaseLinksContext,
+  workspaceId: string,
+  app: ManagedApp,
+  version: string,
+  actor: Actor,
+): Promise<ReleaseEnds> {
+  const r = await resolve(ctx, workspaceId, app, actor);
+  if (r.repo.state === 'not_connected')
+    return { kind: 'state', state: 'no_repository', repository: { connected: false, name: null } };
+  if (r.repo.state === 'unreadable')
+    return {
+      kind: 'failure',
+      failure: failure(502, 'repository_unreadable', undefined, coded('releaseLinks.unreadable')),
+    };
+  const { repository, read } = r.repo;
+  const repoInfo = { connected: true, name: repository.name };
+  const state = (s: Exclude<CommitsState, 'ok'>): ReleaseEnds => ({
+    kind: 'state',
+    state: s,
+    repository: repoInfo,
+  });
+  const tagOf = (name: string) => read.tags.find((t) => t.name === name);
+
+  // The tagged releases: stored links first, a rule's proposal for the versions that have none.
+  type Tagged = { version: string; gitTag: string; tagAt: number | null; confirmed: boolean };
+  const tagged: Tagged[] = [];
+  for (const l of r.stored)
+    if (l.gitTag)
+      tagged.push({
+        version: l.version,
+        gitTag: l.gitTag,
+        tagAt: tagOf(l.gitTag)?.at ?? l.tagAt,
+        confirmed: true,
+      });
+  const have = new Set(tagged.map((t) => t.version));
+  for (const p of r.proposals.values())
+    if (!have.has(p.version))
+      tagged.push({ version: p.version, gitTag: p.gitTag, tagAt: p.tagAt, confirmed: false });
+
+  const current = tagged.find((t) => t.version === version);
+  if (!current) return state('release_not_linked');
+  const toTag = tagOf(current.gitTag);
+  if (!toTag) return state('tag_missing');
+  const previous = previousOf({ version: current.version, tagAt: toTag.at }, tagged);
+  if (!previous) return state('no_previous_release');
+  const fromTag = tagOf(previous.gitTag);
+  if (!fromTag) return state('tag_missing');
+  if (fromTag.sha === toTag.sha) return state('no_previous_release');
+  return {
+    kind: 'ok',
+    repository,
+    repoInfo,
+    confirmed: current.confirmed,
+    from: { version: previous.version, tag: fromTag.name, sha: fromTag.sha },
+    to: { version: current.version, tag: toTag.name, sha: toTag.sha },
+  };
+}
+
 export async function readReleaseCommits(
   ctx: ReleaseLinksContext,
   input: { workspaceId: string; appId: string; version: string; limit: number; actor: Actor },
@@ -640,44 +720,13 @@ export async function readReleaseCommits(
       commits: [] as RangeCommit[],
     },
   });
-  const r = await resolve(ctx, input.workspaceId, app, input.actor);
-  if (r.repo.state === 'not_connected')
-    return none('no_repository', { connected: false, name: null });
-  if (r.repo.state === 'unreadable')
-    return failure(502, 'repository_unreadable', undefined, coded('releaseLinks.unreadable'));
-  const { repository, read } = r.repo;
-  const repoInfo = { connected: true, name: repository.name };
-  const tagOf = (name: string) => read.tags.find((t) => t.name === name);
+  const ends = await releaseEnds(ctx, input.workspaceId, app, input.version, input.actor);
+  if (ends.kind === 'failure') return ends.failure;
+  if (ends.kind === 'state') return none(ends.state, ends.repository);
 
-  // The tagged releases: stored links first, a rule's proposal for the versions that have none.
-  type Tagged = { version: string; gitTag: string; tagAt: number | null; confirmed: boolean };
-  const tagged: Tagged[] = [];
-  for (const l of r.stored)
-    if (l.gitTag)
-      tagged.push({
-        version: l.version,
-        gitTag: l.gitTag,
-        tagAt: tagOf(l.gitTag)?.at ?? l.tagAt,
-        confirmed: true,
-      });
-  const have = new Set(tagged.map((t) => t.version));
-  for (const p of r.proposals.values())
-    if (!have.has(p.version))
-      tagged.push({ version: p.version, gitTag: p.gitTag, tagAt: p.tagAt, confirmed: false });
-
-  const current = tagged.find((t) => t.version === input.version);
-  if (!current) return none('release_not_linked', repoInfo);
-  const toTag = tagOf(current.gitTag);
-  if (!toTag) return none('tag_missing', repoInfo);
-  const previous = previousOf({ version: current.version, tagAt: toTag.at }, tagged);
-  if (!previous) return none('no_previous_release', repoInfo);
-  const fromTag = tagOf(previous.gitTag);
-  if (!fromTag) return none('tag_missing', repoInfo);
-  if (fromTag.sha === toTag.sha) return none('no_previous_release', repoInfo);
-
-  const read2 = await readRange(ctx.repo, input.workspaceId, repository, input.actor, {
-    from: { name: fromTag.name, sha: fromTag.sha },
-    to: { name: toTag.name, sha: toTag.sha },
+  const read2 = await readRange(ctx.repo, input.workspaceId, ends.repository, input.actor, {
+    from: { name: ends.from.tag, sha: ends.from.sha },
+    to: { name: ends.to.tag, sha: ends.to.sha },
     limit: input.limit,
   });
   if (!read2.ok) return read2;
@@ -687,11 +736,11 @@ export async function readReleaseCommits(
     view: {
       ...head,
       state: 'ok' as CommitsState,
-      repository: repoInfo,
+      repository: ends.repoInfo,
       source: read2.source as HistorySource | null,
-      link: (current.confirmed ? 'confirmed' : 'proposal') as 'confirmed' | 'proposal' | null,
-      from: { version: previous.version, tag: fromTag.name, sha: fromTag.sha } as End | null,
-      to: { version: current.version, tag: toTag.name, sha: toTag.sha } as End | null,
+      link: (ends.confirmed ? 'confirmed' : 'proposal') as 'confirmed' | 'proposal' | null,
+      from: ends.from as End | null,
+      to: ends.to as End | null,
       total: range.total as number | null,
       authors: range.authors,
       files: range.files,

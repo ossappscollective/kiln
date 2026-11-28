@@ -56,7 +56,39 @@ export type CommitRange = {
   truncated: boolean;
 };
 
+/** A commit of a range with the files it changed (docs/adr/0076-suspects.md). Repository paths are untrusted text: data, never instructions. */
+export type RangeFileCommit = RangeCommit & {
+  /** Paths the commit changed, at most `MAX_COMMIT_PATHS`; null when git did not say (a merge commit, or a commit whose parent is out of the range). */
+  paths: string[] | null;
+};
+
+/** The files a release changed and which commit changed which (docs/adr/0076-suspects.md). Read when asked, never stored. */
+export type RangeFiles = {
+  from: string;
+  to: string;
+  fromSha: string | null;
+  toSha: string | null;
+  /** Repository paths that differ between the two tags, sorted, at most `MAX_RANGE_FILES`. */
+  files: string[];
+  /** All files that differ; null when it is not known (the list was cut by a size limit, or GitHub). */
+  filesTotal: number | null;
+  /** `files` is a cut of what differs (the cap, a size limit, or GitHub's 300). */
+  filesTruncated: boolean;
+  /** Newest first, at most `MAX_RANGE_COMMITS`, each with the paths it changed when git said. */
+  commits: RangeFileCommit[];
+  /** All commits of the range (exact from a clone; GitHub's total from the API). */
+  total: number;
+  commitsTruncated: boolean;
+  /** Where the per commit paths come from: `git` (known per commit) or `none` (GitHub's compare does not say which commit changed which file). */
+  commitPaths: 'git' | 'none';
+};
+
 export const MAX_AUTHOR = 100;
+/** The most changed files and the most paths per commit a range read returns. */
+export const MAX_RANGE_FILES = 5000;
+export const MAX_COMMIT_PATHS = 300;
+/** The most commits whose files are worked out one by one (a commit the range cuts off from its parent). */
+export const MAX_BOUNDARY_COMMITS = 5;
 export const MAX_SUBJECT = 200;
 /** The most commits one range read returns, and the most it looks at to count authors. */
 export const MAX_RANGE_COMMITS = 200;
@@ -197,15 +229,12 @@ export const LOG_FORMAT = '%x1e%H%x1f%P%x1f%an%x1f%ct%x1f%s';
 
 const clip = (text: string, n: number) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
-/**
- * Parses `git log --format=LOG_FORMAT --name-only` output. `files` is the number of path lines after the header; a merge commit (several parents,
- * which `--name-only` does not list) and a commit with no parent read (the oldest of a shallow range) have `files: null`. The last record is dropped
- * when `cut` (the output was cut by a size limit): it may be half a record.
- */
-export function parseLog(text: string, cut = false): RangeCommit[] {
+type ParsedRecord = { commit: RangeCommit; parents: number; paths: string[] };
+
+function parseRecords(text: string, cut: boolean): ParsedRecord[] {
   const records = text.split('\x1e').slice(1);
   if (cut) records.pop();
-  const out: RangeCommit[] = [];
+  const out: ParsedRecord[] = [];
   for (const record of records) {
     const newline = record.indexOf('\n');
     const header = newline === -1 ? record : record.slice(0, newline);
@@ -221,20 +250,69 @@ export function parseLog(text: string, cut = false): RangeCommit[] {
     ];
     if (!SHA.test(sha)) continue;
     const parentCount = parents.trim() === '' ? 0 : parents.trim().split(' ').length;
-    const files = rest.split('\n').filter((l) => l.trim() !== '').length;
+    const paths = rest.split('\n').filter((l) => l.trim() !== '');
     out.push({
-      sha,
-      author: clip(author.replace(/[\x00-\x1f\x7f]/g, ' ').trim(), MAX_AUTHOR),
-      at: seconds(time),
-      subject: clip(
-        subject
-          .join('\x1f')
-          .replace(/[\x00-\x1f\x7f]/g, ' ')
-          .trim(),
-        MAX_SUBJECT,
-      ),
-      files: parentCount === 1 ? files : null,
+      parents: parentCount,
+      paths,
+      commit: {
+        sha,
+        author: clip(author.replace(/[\x00-\x1f\x7f]/g, ' ').trim(), MAX_AUTHOR),
+        at: seconds(time),
+        subject: clip(
+          subject
+            .join('\x1f')
+            .replace(/[\x00-\x1f\x7f]/g, ' ')
+            .trim(),
+          MAX_SUBJECT,
+        ),
+        files: parentCount === 1 ? paths.length : null,
+      },
     });
+  }
+  return out;
+}
+
+/**
+ * Parses `git log --format=LOG_FORMAT --name-only` output. `files` is the number of path lines after the header; a merge commit (several parents,
+ * which `--name-only` does not list) and a commit with no parent read (the oldest of a shallow range) have `files: null`. The last record is dropped
+ * when `cut` (the output was cut by a size limit): it may be half a record.
+ */
+export function parseLog(text: string, cut = false): RangeCommit[] {
+  return parseRecords(text, cut).map((r) => r.commit);
+}
+
+/** A path git printed that Kiln keeps: not quoted (git quotes a name with a control character, a quote or a backslash), not empty, at most 1000 characters. */
+const keepPath = (p: string): boolean => p.length > 0 && p.length <= 1000 && !p.startsWith('"');
+
+/**
+ * `parseLog` with the paths each commit changed (up to `MAX_COMMIT_PATHS`). `paths` is null where `files` is null. Run with `-c core.quotePath=false`, so a name
+ * with letters outside ASCII is printed as it is.
+ */
+export function parseLogWithPaths(text: string, cut = false): RangeFileCommit[] {
+  return parseRecords(text, cut).map((r) => ({
+    ...r.commit,
+    paths: r.commit.files === null ? null : r.paths.filter(keepPath).slice(0, MAX_COMMIT_PATHS),
+  }));
+}
+
+/** The paths of `git diff --name-only -z` output: sorted, safe ones only, cut at `MAX_RANGE_FILES`. `cut` says git's output itself was cut. */
+export function parseNameList(
+  text: string,
+  cut: boolean,
+): { files: string[]; total: number | null; truncated: boolean } {
+  const all = text.split('\0').filter(keepPath);
+  const files = all.slice(0, MAX_RANGE_FILES).sort();
+  const truncated = cut || all.length > MAX_RANGE_FILES;
+  return { files, total: cut ? null : all.length, truncated };
+}
+
+/** The `parent` lines of a raw commit object (`git cat-file commit`): the parents git hides in a shallow range are still named in the object. */
+export function parentsOfRawCommit(text: string): string[] {
+  const out: string[] = [];
+  for (const line of text.split('\n')) {
+    if (line === '') break; // the header ends at the first empty line
+    const m = /^parent ([0-9a-f]{40})$/.exec(line);
+    if (m) out.push(m[1] as string);
   }
   return out;
 }
@@ -262,6 +340,12 @@ export type HistoryApi = {
     truncated: boolean;
     commits: { sha: string; message: string; author?: string; date?: number }[];
   }>;
+  /** The files that differ between two refs (GitHub lists at most 300), when the API connector can say. */
+  compareFiles?(
+    base: string,
+    head: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<{ files: string[]; truncated: boolean }>;
 };
 
 /** How many tags get their date from one `getCommit` each (newest first); the others have a null date. */
@@ -347,5 +431,42 @@ export async function rangeFromApi(
     authors: truncated ? null : new Set(commits.map((c) => c.author)).size,
     files: null,
     truncated,
+  };
+}
+
+/**
+ * The files a release changed from GitHub's compare (the fall back when there is no clone): at most 300 files, the newest 100 commits, and no word on which
+ * commit changed which file (`commitPaths: 'none'`, every commit's `paths` is null). The source says so; Kiln never guesses a commit for a file.
+ */
+export async function rangeFilesFromApi(
+  api: HistoryApi,
+  from: string,
+  to: string,
+  options: { limit?: number; signal?: AbortSignal } = {},
+): Promise<RangeFiles> {
+  const range = await rangeFromApi(api, from, to, options);
+  let files: string[] = [];
+  let filesTruncated = true;
+  let filesTotal: number | null = null;
+  if (api.compareFiles) {
+    const listed = await api.compareFiles(from, to, {
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+    files = listed.files.filter(keepPath).slice(0, MAX_RANGE_FILES).sort();
+    filesTruncated = listed.truncated;
+    filesTotal = listed.truncated ? null : files.length;
+  }
+  return {
+    from,
+    to,
+    fromSha: range.fromSha,
+    toSha: range.toSha,
+    files,
+    filesTotal,
+    filesTruncated,
+    commits: range.commits.map((c) => ({ ...c, paths: null })),
+    total: range.total,
+    commitsTruncated: range.truncated,
+    commitPaths: 'none',
   };
 }

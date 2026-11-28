@@ -252,12 +252,13 @@ export async function openLocalConnector(input: LocalOpenInput): Promise<LocalOp
     return inner;
   };
   const history = () => {
-    const { listDatedTags, readCommitRange } = inner;
-    if (!listDatedTags || !readCommitRange)
+    const { listDatedTags, readCommitRange, readRangeFiles } = inner;
+    if (!listDatedTags || !readCommitRange || !readRangeFiles)
       throw new GitCloneError('unexpected', 'This reader cannot read tags.', 'not_managed');
     return {
       listDatedTags: listDatedTags.bind(inner),
       readCommitRange: readCommitRange.bind(inner),
+      readRangeFiles: readRangeFiles.bind(inner),
     };
   };
   const reader: CloneReader = {
@@ -281,6 +282,7 @@ export async function openLocalConnector(input: LocalOpenInput): Promise<LocalOp
     listDatedTags: (options) => guard(() => history().listDatedTags(options)),
     readCommitRange: (from, to, options) =>
       guard(() => history().readCommitRange(from, to, options)),
+    readRangeFiles: (from, to, options) => guard(() => history().readRangeFiles(from, to, options)),
     listBlobEntries: (ref, options) => guard(() => blobs().listBlobEntries(map(ref), options)),
     readBlobHeads: (paths, options) =>
       guard(() =>
