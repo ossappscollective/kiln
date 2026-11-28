@@ -329,8 +329,14 @@ export type MoveView = {
 export function moveFromImpact(impact: Impact, worse: 'up' | 'down' | null): MoveView {
   const clear = impact.verdict === 'higher' || impact.verdict === 'lower';
   const change = impact.change;
+  // A rate that moved a point is a tiny relative change, so the way it moved is read from its sign whenever the maths had something to compare; only "no clear
+  // difference" (a full window that could not tell the two apart) and a missing number are flat. `clear` says whether the maths dared to call it.
   const direction: MoveDirection =
-    change === null || Math.abs(change) < 0.02 ? 'flat' : change > 0 ? 'higher' : 'lower';
+    change === null || change === 0 || impact.verdict === 'no_clear_difference'
+      ? 'flat'
+      : change > 0
+        ? 'higher'
+        : 'lower';
   const bad =
     direction === 'flat' || worse === null
       ? null

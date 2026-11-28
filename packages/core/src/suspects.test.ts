@@ -310,6 +310,14 @@ test('a move: direction from the change, bad from which way is worse, clear from
   assert.deepEqual([flat.direction, flat.bad, flat.clear], ['flat', null, false]);
   const unknown = moveFromImpact(impact({ change: null, verdict: 'too_early' }), 'down');
   assert.deepEqual([unknown.direction, unknown.clear], ['flat', false]);
+  // A level (a rating, a crash-free rate) is compared, not tested: it still moved, the maths just does not call it.
+  const level = moveFromImpact(
+    impact({ change: -0.0158, verdict: 'not_tested', confidence: null }),
+    'down',
+  );
+  assert.deepEqual([level.direction, level.bad, level.clear], ['lower', true, false]);
+  const early = moveFromImpact(impact({ change: 0.4, verdict: 'too_early' }), 'up');
+  assert.deepEqual([early.direction, early.bad, early.clear], ['higher', true, false]);
 });
 
 test('the move ends at the window or at the newest final day', () => {

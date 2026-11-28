@@ -167,6 +167,18 @@ export function createTrackerFetch(world: DemoWorld): typeof fetch {
     };
   };
 
+  // The in-app frame of each Notes issue, by the path the build wrote. The files are the demo repository's (apps/server/src/demo/repo.ts, `readRangeFiles`): the first two are changed
+  // in the release's range (a long and a short path ending), the third is not, the fourth is a sync file that has no new issue.
+  const notesFrame = (id: string) => {
+    const frames: Record<string, { filename: string; function: string; lineNo: number }> = {
+      '1001': { filename: 'DemoNotes/Notes/NoteListView.swift', function: 'NoteListView.reload()', lineNo: 88 },
+      '1002': { filename: 'Notes/SharedFolderView.swift', function: 'SharedFolderView.body', lineNo: 41 },
+      '1003': { filename: 'Notes/NoteCell.swift', function: 'NoteCell.configure(_:)', lineNo: 17 },
+      '1004': { filename: 'Sync/SyncClient.swift', function: 'SyncClient.fetch()', lineNo: 203 },
+    };
+    return { ...(frames[id] ?? frames['1001']), inApp: true };
+  };
+
   const issueJson = (host: 'sentry' | 'glitchtip', i: Issue, perm: string) => ({
     id: i.id,
     shortId: i.shortId,
@@ -243,12 +255,7 @@ export function createTrackerFetch(world: DemoWorld): typeof fetch {
                     stacktrace: {
                       frames: [
                         { filename: 'UIKitCore', function: 'UITableView.reloadData', inApp: false },
-                        {
-                          filename: 'Notes/NoteListView.swift',
-                          function: 'NoteListView.reload()',
-                          lineNo: 88,
-                          inApp: true,
-                        },
+                        notesFrame(issue.id),
                       ],
                     },
                   },

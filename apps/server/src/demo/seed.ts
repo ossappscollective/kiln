@@ -399,6 +399,27 @@ export async function seedDemo(input: {
       } as never);
     }
     log('error trackers');
+
+    // Release links (docs/adr/0073-release-identity.md): the demo's releases are tagged `v<version>` (repo.ts), so the story has a commit range to look at. A person's link
+    // for 3.3.0 (the store lists only the live version) gives 3.4.0 a release before it, and the confirmed links date both releases by their tags, the day the tracker says
+    // the new release went live. The suspects panel (docs/adr/0076-suspects.md) then has a range whose files match the stack frames of the simulated tracker.
+    const notesLinked = apps['notes:ios'];
+    if (notesLinked) {
+      await soft(
+        'release link notes 3.3.0',
+        call('PUT', `/apps/${notesLinked}/release-links/3.3.0`, { gitTag: 'v3.3.0' }),
+      );
+      await soft(
+        'release link notes 3.4.0',
+        call('POST', `/apps/${notesLinked}/release-links/3.4.0/confirm`),
+      );
+    }
+    const weatherLinked = apps['weather:ios'];
+    if (weatherLinked)
+      await soft(
+        'release link weather 2.8.1',
+        call('POST', `/apps/${weatherLinked}/release-links/2.8.1/confirm`),
+      );
   }
 
   // ---- CI: read the runs so they are stored; the in-progress and the stalled one come from the repository fake --------------------

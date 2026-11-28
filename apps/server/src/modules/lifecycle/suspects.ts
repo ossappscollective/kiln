@@ -428,7 +428,8 @@ export async function readSuspects(
   }
 
   // The other events of the app inside the look back.
-  const kinds = new Set<string>(['release', 'tracker_issue', 'tracker_release']);
+  // A competitor's change is context, not a change of this app (the page starts that kind off): it is not a lead.
+  const kinds = new Set<string>(['release', 'tracker_issue', 'tracker_release', 'competitor_change']);
   const others = g.all
     .filter((e: TimelineEvent) => !kinds.has(e.kind) && e.day >= from && lagOf(e.day) >= -days)
     .sort((a, b) => Math.abs(lagOf(a.day)) - Math.abs(lagOf(b.day)))

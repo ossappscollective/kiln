@@ -8,8 +8,11 @@ import type {
   CiRunPage,
   CiWorkflow,
   DispatchResult,
+  HistoryApi,
   ListWorkflowRunsOptions,
+  RangeFiles,
 } from '@kiln/connectors';
+import { rangeFilesFromApi } from '@kiln/connectors';
 import { FakeCi } from '../modules/ci/test-helpers.ts';
 import { BlobRepo } from '../modules/publish/test-helpers.ts';
 import { type ArtifactKind, artifactZip, sha256Hex } from './artifacts.ts';
@@ -704,6 +707,58 @@ export class DemoRepo extends BlobRepo {
   listReleases = (options?: { maxPages?: number; signal?: AbortSignal }) =>
     this.ci.listReleases(options);
   compareCommits = (base: string, head: string) => this.ci.compareCommits(base, head);
+  compareFiles = (base: string, head: string) => this.ci.compareFiles(base, head);
+
+  /**
+   * The files a release changed and which commit changed each (docs/adr/0076-suspects.md), as a local clone would answer, for the demo's range v3.3.0 to v3.4.0 of Demo
+   * Notes: the commits touch `NoteListView.swift` and `SharedFolderView.swift`, the files the simulated tracker's stack frames name, so the suspects panel has file
+   * matches to show (the third issue's file, `NoteCell.swift`, is not in the range: a lead with no file match). Any other range answers as GitHub's compare would.
+   */
+  async readRangeFiles(
+    from: string,
+    to: string,
+    options: { limit?: number; signal?: AbortSignal } = {},
+  ): Promise<RangeFiles> {
+    if (from !== 'v3.3.0' || to !== 'v3.4.0')
+      return rangeFilesFromApi(this as unknown as HistoryApi, from, to, options);
+    const t0 = this.world.seededAt;
+    const commit = (n: number, daysAgo: number, author: string, subject: string, paths: string[]) => ({
+      sha: SHA(n),
+      author,
+      at: t0 - daysAgo * DAY,
+      subject,
+      files: paths.length,
+      paths,
+    });
+    const commits = [
+      commit(34, 21, 'Ada Demo', 'NoteListView: reuse the list controller', [
+        'ios/DemoNotes/Notes/NoteListView.swift',
+        'ios/DemoNotes/Notes/NoteListViewModel.swift',
+      ]),
+      commit(33, 22, 'Grace Demo', 'Notes: shared folders and invitation links', [
+        'ios/DemoNotes/Notes/NoteStore.swift',
+        'ios/DemoNotes/Notes/SharedFolderView.swift',
+      ]),
+      commit(32, 24, 'Sam Demo', 'Settings: dark icon variants', [
+        'ios/DemoNotes/Settings/IconPicker.swift',
+        'ios/DemoNotes/Settings/Assets.xcassets/DarkIcon.imageset/Contents.json',
+      ]),
+    ];
+    const files = [...new Set(commits.flatMap((c) => c.paths))].sort();
+    return {
+      from,
+      to,
+      fromSha: SHA(21),
+      toSha: SHA(22),
+      files,
+      filesTotal: files.length,
+      filesTruncated: false,
+      commits,
+      total: commits.length,
+      commitsTruncated: false,
+      commitPaths: 'git',
+    };
+  }
 
   // ---- persistence -------------------------------------------------------------------------------------------------------
 

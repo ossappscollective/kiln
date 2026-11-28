@@ -303,7 +303,11 @@ test('titles: a release, a split, an issue (the SDK’s title as it is), an even
 test('the move: direction, numbers in the unit of the vital, bad or good in words, and a move that is not clear says so', () => {
   const a = api();
   assert.match(moveHeadline(a), /went higher after Oct 9, 2026/);
-  assert.match(moveHeadline(a), /0\.20% → 0\.80% \(\+0\.60 pt\)/, 'a ratio shows percentage points');
+  assert.match(
+    moveHeadline(a),
+    /0\.20% → 0\.80% \(\+0\.60 pt\)/,
+    'a ratio shows percentage points',
+  );
   assert.deepEqual(moveTone(a), { tone: 'bad', text: 'Bad news' });
   assert.deepEqual(moveTone(api({ move: { ...a.move, bad: false } })), {
     tone: 'ok',
@@ -314,7 +318,22 @@ test('the move: direction, numbers in the unit of the vital, bad or good in word
     text: '',
   });
   assert.equal(moveCaveat(a), '');
-  assert.match(moveCaveat(api({ move: { ...a.move, clear: false } })), /not clear/);
+  assert.match(
+    moveCaveat(api({ move: { ...a.move, clear: false, verdict: 'too_early' } })),
+    /too early/,
+  );
+  assert.match(
+    moveCaveat(api({ move: { ...a.move, clear: false, verdict: 'not_tested' } })),
+    /compared, not tested/,
+  );
+  assert.match(
+    moveCaveat(api({ move: { ...a.move, clear: false, verdict: 'no_clear_difference' } })),
+    /no clear difference/,
+  );
+  assert.match(
+    moveCaveat(api({ move: { ...a.move, clear: false, verdict: 'no_data' } })),
+    /not clear/,
+  );
   assert.match(moveHeadline(api({ move: { ...a.move, direction: 'flat' } })), /did not move/);
   assert.match(
     moveHeadline(api({ move: { ...a.move, before: { ...a.move.before, value: null } } })),

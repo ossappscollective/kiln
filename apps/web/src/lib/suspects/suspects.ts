@@ -376,9 +376,14 @@ export function moveTone(api: Pick<SuspectsApi, 'move'>): {
   return { tone: 'neutral', text: '' };
 }
 
-/** When the move is not clear, the panel says so before the list: the leads are still listed, but the move itself may be noise. */
-export const moveCaveat = (api: Pick<SuspectsApi, 'move'>): string =>
-  api.move.clear ? '' : t('suspects:move.notClear');
+/** When the move is not clear the panel says why before the list: the leads are still listed, but the move itself may be noise. */
+export function moveCaveat(api: Pick<SuspectsApi, 'move'>): string {
+  if (api.move.clear) return '';
+  if (api.move.verdict === 'too_early') return t('suspects:move.tooEarly');
+  if (api.move.verdict === 'not_tested') return t('suspects:move.notTested');
+  if (api.move.verdict === 'no_clear_difference') return t('suspects:move.noClearDifference');
+  return t('suspects:move.notClear');
+}
 
 // ---------------------------------------------------------------------------------------------
 // The tracker issue card
