@@ -3081,6 +3081,44 @@ export const timelineEvents = sqliteTable(
   ],
 );
 
+/**
+ * Which store version, build, git tag and commit are one release (migration 75, docs/adr/0073-release-identity.md). Ids, names and shas only:
+ * never a commit message, an author or a diff. `source` is `auto` (a rule proposed it, a person confirmed it) or `person`; `confidence` is
+ * `high`, `medium`, `low` or `person`. `tagAt` is when the tag was made (epoch milliseconds), so a release the store has no date for can be dated.
+ */
+export const releaseLinks = sqliteTable(
+  'release_links',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    platform: text('platform').notNull(),
+    /** The store version, as the store writes it. */
+    version: text('version').notNull(),
+    buildNumber: text('build_number'),
+    gitTag: text('git_tag'),
+    /** The commit the tag points to (a full sha). */
+    commitSha: text('commit_sha'),
+    tagAt: integer('tag_at'),
+    /** The release name of an error tracker; unused until that phase. */
+    trackerRelease: text('tracker_release'),
+    source: text('source').notNull(),
+    /** The id of the naming rule that proposed the link; null for a person. */
+    rule: text('rule'),
+    confidence: text('confidence').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('release_links_app_version_idx').on(t.appId, t.platform, t.version),
+    uniqueIndex('release_links_app_tag_idx').on(t.appId, t.platform, t.gitTag),
+    index('release_links_workspace_idx').on(t.workspaceId),
+  ],
+);
+
 /** Insights cards a person dismissed for an app (migration 55, docs/adr/0051-insights.md): the card stays hidden while its fingerprint is the dismissed one. */
 export const insightDismissals = sqliteTable(
   'insight_dismissals',

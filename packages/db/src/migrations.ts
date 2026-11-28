@@ -23,6 +23,7 @@ import { publishLivenessMigrations } from './migrations-publish-liveness.ts';
 import { publishProgressMigrations } from './migrations-publish-progress.ts';
 import { publishRunsMigrations } from './migrations-publish-runs.ts';
 import { ratingsMigrations } from './migrations-ratings.ts';
+import { releaseLinksMigrations } from './migrations-release-links.ts';
 import { revenueCatMigrations } from './migrations-revenuecat.ts';
 import { revenueCatMetricsMigrations } from './migrations-revenuecat-metrics.ts';
 import { reviewControlMigrations } from './migrations-review-controls.ts';
@@ -1874,4 +1875,5 @@ export const migrations: Migration[] = [
   ...publishRunsMigrations,
   ...ciArtifactOriginMigrations,
   ...publishLivenessMigrations,
+  ...releaseLinksMigrations,
 ];
