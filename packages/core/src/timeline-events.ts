@@ -3,6 +3,7 @@
 // The timeline's vocabulary: events, the metrics a chart can show, and how events from Kiln and from people are merged
 // (docs/adr/0053-timeline-and-reports.md). Pure; ES2017.
 import { addDays } from './analytics.ts';
+import type { DateSource } from './release/release-identity.ts';
 import type { DayValues, ImpactKind } from './timeline-impact.ts';
 
 export const kilnEventKinds = [
@@ -56,6 +57,8 @@ export type TimelineEvent = {
   liveDay: string | null;
   /** True for a change that reaches an App Store listing only with a version (`liveDay` is null until that version is out). */
   waitsForRelease: boolean;
+  /** Release events only: where `day` came from (`releaseDate`). `first_seen` is the day Kiln noticed the version, an approximate date. */
+  dateSource?: DateSource;
 };
 
 const kindRank: Record<TimelineEventKind, number> = {

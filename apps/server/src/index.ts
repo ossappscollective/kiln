@@ -70,6 +70,7 @@ import {
   APP_SYNC_QUEUE,
   createAppSyncHandler,
   DEFAULT_SYNC_TIMEOUT_MS,
+  defaultCurrentVersionLookup,
   defaultStoreConnectorFactory,
 } from './services/apps.ts';
 import { checkGit, setUpReads } from './services/clone-reads.ts';
@@ -223,7 +224,11 @@ const app = createApp({
   db: database,
   eventStreams,
   webhooks: { allowPrivate: config.webhooksAllowPrivate },
-  appSync: { limiter: syncLimiter, intervalMinutes: config.syncIntervalMinutes },
+  appSync: {
+    limiter: syncLimiter,
+    intervalMinutes: config.syncIntervalMinutes,
+    currentVersionLookup: defaultCurrentVersionLookup,
+  },
   listing: { intervalMs: listingIntervalMs(config.listingIntervalMinutes) },
   reviews: {
     limiter: syncLimiter,
@@ -288,6 +293,7 @@ const worker = createWorker({
       now: Date.now,
       connectorFactory: defaultStoreConnectorFactory,
       timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
+      currentVersionLookup: defaultCurrentVersionLookup,
     }),
     // Scheduled reads of the store listing (queued by the scheduler when KILN_LISTING_INTERVAL_MINUTES is set).
     [LISTING_READ_QUEUE]: createListingReadHandler({

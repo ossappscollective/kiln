@@ -59,6 +59,7 @@ import { tokenRoutes } from './routes/tokens.ts';
 import { type WebhookRoutesContext, webhookRoutes } from './routes/webhooks.ts';
 import { workspaceRoutes } from './routes/workspaces.ts';
 import {
+  type CurrentVersionLookup,
   DEFAULT_SYNC_TIMEOUT_MS,
   defaultStoreConnectorFactory,
   type StoreConnectorFactory,
@@ -173,6 +174,8 @@ export type AppDeps = {
     connectorFactory?: StoreConnectorFactory;
     timeoutMs?: number;
     limiter?: TestLimiter;
+    /** The public iTunes lookup that dates the current App Store version (docs/adr/0074-release-dating.md). Omitted or null: off (tests). */
+    currentVersionLookup?: CurrentVersionLookup | null;
     /** KILN_SYNC_INTERVAL_MINUTES (the scheduler is built in index.ts): only told to the Settings screen. 0 is off; default 30. */
     intervalMinutes?: number;
   };
@@ -429,6 +432,7 @@ export function createApp(deps: AppDeps) {
     now: services.now,
     connectorFactory: deps.appSync?.connectorFactory ?? defaultStoreConnectorFactory,
     timeoutMs: deps.appSync?.timeoutMs ?? DEFAULT_SYNC_TIMEOUT_MS,
+    currentVersionLookup: deps.appSync?.currentVersionLookup ?? null,
   };
   // CI: workflows, dispatch and runs of a repository, and the builds of an app linked to them.
   const ciContext = createCiContext(

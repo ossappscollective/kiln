@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  type DateSource,
   dateToDay,
   isIsoDate,
   isManualEventKind,
@@ -7,6 +8,7 @@ import {
   type ManualEventKind,
   manualEventKinds,
   TIMELINE_NOTE_MAX_CHARS as NOTE_MAX,
+  releaseDay,
   SECTION_LOCALE,
   type TimelineEvent,
   type TimelineEventKind,
@@ -14,6 +16,7 @@ import {
 import type { Sql } from '@kiln/db';
 import { z } from 'zod';
 import { listAppReleases, type ManagedApp } from '../../services/apps.ts';
+import { datedLinks } from '../release-links/store.ts';
 
 export { MAX_EVENTS_PER_APP, NOTE_MAX };
 
@@ -79,25 +82,33 @@ export async function kilnEvents(
   const out: TimelineEvent[] = [];
   const params = [app.id, workspaceId];
 
-  // Versions that came out (or began a staged rollout): the day the tool first saw them in that state.
+  // Versions that came out (or began a staged rollout), dated by `releaseDay`: the store's own release date when it gave one, else the date of
+  // the linked git tag, else the day the tool first saw them in that state (`dateSource` says which; the last is approximate).
   // Through `listAppReleases`: a Google Play release sent from here in the last days is "in review" (the one overlay), not out yet.
   const releases = (await listAppReleases(sql, workspaceId, app.id))
     .filter((r) => r.status === 'live' || r.status === 'rolling_out')
     .sort((a, b) => b.syncedAt - a.syncedAt)
     .slice(0, KIND_LIMIT);
+  const tagAt = new Map(
+    (await datedLinks(sql, workspaceId, app.id, app.platform)).map((l) => [l.version, l.tagAt]),
+  );
   for (const r of releases) {
-    const since = r.statusSince ?? r.syncedAt;
     const version = clip(r.version, 40);
+    const dated = releaseDay({
+      storeAt: r.releasedAt,
+      tagAt: tagAt.get(r.version) ?? null,
+      firstSeenAt: r.statusSince ?? r.syncedAt,
+    }) as { day: string; source: DateSource };
     out.push(
       base(
         `k:release:${r.id}`,
-        dateToDay(since),
+        dated.day,
         'release',
         {
           code: r.status === 'rolling_out' ? 'releaseRollingOut' : 'release',
           params: { version, ...(r.track ? { track: clip(r.track, 40) } : {}) },
         },
-        { version },
+        { version, dateSource: dated.source },
       ),
     );
   }

@@ -162,6 +162,7 @@ test('buildsFromReleases: iOS builds per version, Android version codes per trac
     versionCodes: null,
     storeUpdatedAt: null,
     statusSince: null,
+    releasedAt: null,
     syncedAt: 1,
     ...over,
   });

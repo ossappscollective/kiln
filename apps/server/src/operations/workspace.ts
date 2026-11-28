@@ -173,7 +173,14 @@ const releaseSchema = z.object({
   storeUpdatedAt: timestamp.nullable(),
   statusSince: timestamp
     .nullable()
-    .describe('When this server first saw the release in its current state.'),
+    .describe(
+      'When this server first saw the release in its current state: when a sync noticed it, NOT when it went out. Use `releasedAt` for that.',
+    ),
+  releasedAt: timestamp
+    .nullable()
+    .describe(
+      'A real release date the store API gave (an App Store phased release start; the public lookup date of the current App Store version). Null when the store gave none: Google Play never does.',
+    ),
   sentForReviewAt: timestamp
     .nullable()
     .optional()

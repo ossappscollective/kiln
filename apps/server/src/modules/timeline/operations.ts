@@ -1,4 +1,10 @@
-import { manualEventKinds, PLATFORMS, reportKinds, timelineEventKinds } from '@kiln/core';
+import {
+  DATE_SOURCES,
+  manualEventKinds,
+  PLATFORMS,
+  reportKinds,
+  timelineEventKinds,
+} from '@kiln/core';
 import { z } from 'zod';
 import { type Draft, W } from '../../operations/shared.ts';
 import { NOTE_MAX, TITLE_MAX } from './events.ts';
@@ -31,6 +37,12 @@ const eventSchema = z.object({
     .nullable()
     .describe('The day the change reached the store; null while it waits for a release.'),
   waitsForRelease: z.boolean(),
+  dateSource: z
+    .enum(DATE_SOURCES)
+    .optional()
+    .describe(
+      'Release events only: where the day came from: `store` (a real release date the store gave), `tag` (the date of the linked git tag) or `first_seen` (the day Kiln first saw the version live: approximate).',
+    ),
 });
 
 const windowSchema = z.object({

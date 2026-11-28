@@ -410,15 +410,21 @@ dbTest(
 // ---- the dating rule on the Lifecycle page ------------------------------------------------------
 
 dbTest(
-  'a release the store has no date for is dated by its git tag on the Lifecycle page; the store date wins when there is one',
+  'a release is dated by the store, else its git tag, else the day Kiln first saw it, and the Lifecycle page says which',
   async (db) => {
     const { t, appId } = await boot(db);
     const today = Date.now();
-    // 2.8.0 is live in the store (seen first at synced_at 5, status_since 5: a day in 1970); its tag is from 20 days ago.
-    await db.execute(
-      "UPDATE app_releases SET status_since = ? WHERE app_id = ? AND version = '2.8.0'",
-      [today - 40 * DAY, appId],
-    );
+    const set = (version: string, seenAt: number, releasedAt: number | null) =>
+      db.execute(
+        'UPDATE app_releases SET status_since = ?, released_at = ? WHERE app_id = ? AND version = ?',
+        [seenAt, releasedAt, appId, version],
+      );
+    // 2.8.0: the store gave a date (50 days ago); Kiln saw it 40 days ago; the tag is from 20 days ago: the store wins.
+    await set('2.8.0', today - 40 * DAY, today - 50 * DAY);
+    // 2.7.1: first seen today (a long-lived release Kiln just met), tagged 25 days ago: the tag beats the first-seen day.
+    await set('2.7.1', today, null);
+    // 2.6.0: first seen 10 days ago, no link: the first-seen day, marked approximate.
+    await set('2.6.0', today - 10 * DAY, null);
     const link = (version: string, tagAt: number) =>
       db.execute(
         `INSERT INTO release_links (id, workspace_id, app_id, platform, version, git_tag, commit_sha, tag_at, source, confidence, created_by, created_at, updated_at)
@@ -426,26 +432,49 @@ dbTest(
         [`l-${version}`, t.workspaceId, appId, version, `v${version}`, SHA_1, tagAt],
       );
     await link('2.8.0', today - 20 * DAY);
+    await link('2.7.1', today - 25 * DAY);
     await link('2.1.0', today - 30 * DAY); // the store never listed 2.1.0
     const res = await t.call(t.owner, 'GET', `/apps/${appId}/lifecycle`);
     assert.equal(res.status, 200, res.text);
     const releases = res.body.events.filter((e: { kind: string }) => e.kind === 'release');
     const of = (v: string) => releases.filter((e: { version: string }) => e.version === v);
-    assert.equal(
-      of('2.8.0').length,
-      1,
-      'one event for a release the store dated: the tag does not add a second',
-    );
+    for (const v of ['2.8.0', '2.7.1', '2.6.0', '2.1.0'])
+      assert.equal(of(v).length, 1, `one event for ${v}: a tag does not add a second`);
     assert.equal(of('2.8.0')[0].dateSource, 'store');
-    assert.equal(of('2.8.0')[0].day, dateToDay(today - 40 * DAY), 'the store day, not the tag day');
-    assert.equal(of('2.1.0').length, 1);
-    assert.equal(of('2.1.0')[0].dateSource, 'git_tag');
+    assert.equal(of('2.8.0')[0].approximate, false);
+    assert.equal(of('2.8.0')[0].day, dateToDay(today - 50 * DAY), 'the store day, not the tag day');
+    assert.equal(of('2.7.1')[0].dateSource, 'tag');
+    assert.equal(of('2.7.1')[0].approximate, false);
+    assert.equal(
+      of('2.7.1')[0].day,
+      dateToDay(today - 25 * DAY),
+      'the tag, not the day it was first seen',
+    );
+    assert.equal(of('2.6.0')[0].dateSource, 'first_seen');
+    assert.equal(of('2.6.0')[0].approximate, true);
+    assert.equal(of('2.6.0')[0].day, dateToDay(today - 10 * DAY));
+    assert.equal(of('2.1.0')[0].dateSource, 'tag');
     assert.equal(of('2.1.0')[0].day, dateToDay(today - 30 * DAY));
     assert.match(of('2.1.0')[0].id, /^k:tag:/);
-    assert.equal(
-      res.body.events.find((e: { kind: string }) => e.kind !== 'release')?.dateSource ?? null,
-      null,
-    );
+    const other = res.body.events.find((e: { kind: string }) => e.kind !== 'release');
+    assert.equal(other?.dateSource ?? null, null);
+    assert.equal(other?.approximate ?? false, false);
+
+    // The Release links list says the same, per version.
+    const list = await t.call(t.owner, 'GET', linksPath(appId));
+    const date = (v: string) =>
+      list.body.releases.find((r: { version: string }) => r.version === v).date;
+    assert.deepEqual(date('2.8.0'), {
+      day: dateToDay(today - 50 * DAY),
+      source: 'store',
+      approximate: false,
+    });
+    assert.equal(date('2.7.1').source, 'tag');
+    assert.deepEqual(date('2.6.0'), {
+      day: dateToDay(today - 10 * DAY),
+      source: 'first_seen',
+      approximate: true,
+    });
   },
 );
 

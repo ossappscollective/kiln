@@ -1,6 +1,7 @@
 import {
   analyticsSources,
   coverageNoteCodes,
+  DATE_SOURCES,
   lifecycleMetricIds,
   lifecycleNoteCodes,
   lifecycleSetupCodes,
@@ -136,10 +137,15 @@ const eventSchema = z.object({
     .describe('The day the change reached the store; null while it waits for a release.'),
   waitsForRelease: z.boolean(),
   dateSource: z
-    .enum(['store', 'git_tag'])
+    .enum(DATE_SOURCES)
     .nullable()
     .describe(
-      'Release events only: where the day came from. The store’s day (the day Kiln first saw the version live) wins; the day of the git tag dates a release only when the store has none for that version (docs/api/release-links.md).',
+      'Release events only: where the day came from, in this order: `store` (a real release date the store API gave), `tag` (the date of the linked git tag), `first_seen` (the day Kiln first saw the version live: a lower bound, NOT a release date). docs/api/release-links.md.',
+    ),
+  approximate: z
+    .boolean()
+    .describe(
+      'True when the day is only the day Kiln first saw the version live (`dateSource` is `first_seen`): the release may be older.',
     ),
   impact: z
     .record(z.string(), impactSchema.nullable())

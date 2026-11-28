@@ -2,6 +2,7 @@ import { compareNatural, type DatedTag, type RangeCommit } from '@kiln/connector
 import {
   type ActorType,
   compilePatterns,
+  type DateSource,
   type IdentityRelease,
   isCommitSha,
   isTagName,
@@ -64,26 +65,34 @@ export type StoreRelease = {
   version: string;
   /** The build number (Apple) or version codes joined by a comma (Google Play). */
   build: string | null;
-  /** When Kiln first saw the release live (epoch milliseconds): the store's date for it. Null when it was never seen live. */
+  /** A real release date the store API gave (epoch milliseconds), the earliest over the rows of the version. Null when the store gave none. */
   storeAt: number | null;
+  /** When Kiln first saw the release live (epoch milliseconds): a lower bound, not a release date. Null when it was never seen live. */
+  firstSeenAt: number | null;
 };
 
-/** The released versions of an app record (live, rolling out or halted), one per version, with the store's date when there is one. */
+/** The released versions of an app record (live, rolling out or halted), one per version, with the store's release date and the day it was first seen live. */
 export async function storeReleases(
   db: Database,
   workspaceId: string,
   appId: string,
 ): Promise<StoreRelease[]> {
   const rows = await listAppReleases(db, workspaceId, appId);
-  const byVersion = new Map<string, { builds: string[]; storeAt: number | null }>();
+  const byVersion = new Map<
+    string,
+    { builds: string[]; storeAt: number | null; firstSeenAt: number | null }
+  >();
   for (const r of rows) {
     if (r.status === null || !SOURCE_VERSIONS.has(r.status)) continue;
-    const entry = byVersion.get(r.version) ?? { builds: [], storeAt: null };
+    const entry = byVersion.get(r.version) ?? { builds: [], storeAt: null, firstSeenAt: null };
     for (const b of r.versionCodes ?? (r.build ? [r.build] : []))
       if (b !== '' && entry.builds.indexOf(b) === -1) entry.builds.push(b);
     if (r.status === 'live' || r.status === 'rolling_out') {
-      const at = r.statusSince ?? r.syncedAt;
-      entry.storeAt = entry.storeAt === null ? at : Math.min(entry.storeAt, at);
+      const seen = r.statusSince ?? r.syncedAt;
+      entry.firstSeenAt = entry.firstSeenAt === null ? seen : Math.min(entry.firstSeenAt, seen);
+      if (r.releasedAt !== null)
+        entry.storeAt =
+          entry.storeAt === null ? r.releasedAt : Math.min(entry.storeAt, r.releasedAt);
     }
     byVersion.set(r.version, entry);
   }
@@ -92,6 +101,7 @@ export async function storeReleases(
       version,
       build: e.builds.length > 0 ? e.builds.join(',') : null,
       storeAt: e.storeAt,
+      firstSeenAt: e.firstSeenAt,
     }))
     .sort((a, b) => compareNatural(b.version, a.version));
 }
@@ -231,9 +241,16 @@ export type ReleaseRow = {
     reason: Unmatched['reason'] | 'no_repository' | 'unreadable';
     tags: string[];
   } | null;
-  /** The day of the release and where it came from: the store when it has one, else the git tag. */
-  date: { day: string; source: 'store' | 'git_tag' } | null;
+  /**
+   * The day of the release and where it came from, in this order: the store's own release date, the git tag, the day Kiln first saw the version live
+   * (`first_seen`, `approximate`: a lower bound, never shown as a real date). Null when nothing dates it.
+   */
+  date: { day: string; source: DateSource; approximate: boolean } | null;
 };
+
+/** A release day with the flag that says it is approximate: only the day Kiln first saw a version is. */
+const dated = (day: { day: string; source: DateSource } | null): ReleaseRow['date'] =>
+  day ? { ...day, approximate: day.source === 'first_seen' } : null;
 
 export async function listReleaseLinks(
   ctx: ReleaseLinksContext,
@@ -252,11 +269,18 @@ export async function listReleaseLinks(
       version: x.version,
       build: x.build,
       storeAt: x.storeAt,
+      firstSeenAt: x.firstSeenAt,
       inStore: true,
     })),
     ...r.stored
       .filter((l) => !inStore.has(l.version))
-      .map((l) => ({ version: l.version, build: l.buildNumber, storeAt: null, inStore: false })),
+      .map((l) => ({
+        version: l.version,
+        build: l.buildNumber,
+        storeAt: null,
+        firstSeenAt: null,
+        inStore: false,
+      })),
   ].sort((a, b) => compareNatural(b.version, a.version));
 
   const rows: ReleaseRow[] = versions.slice(0, MAX_ROWS).map((v) => {
@@ -311,7 +335,13 @@ export async function listReleaseLinks(
                     : (unmatched?.reason ?? 'no_tag'),
               tags: unmatched?.tags ?? [],
             },
-      date: releaseDay({ storeAt: v.storeAt, tagAt: stored?.tagAt ?? shown?.tagAt ?? null }),
+      date: dated(
+        releaseDay({
+          storeAt: v.storeAt,
+          tagAt: stored?.tagAt ?? shown?.tagAt ?? null,
+          firstSeenAt: v.firstSeenAt,
+        }),
+      ),
     };
   });
 
@@ -675,9 +705,10 @@ export async function readReleaseCommits(
 // The dating rule for the Lifecycle page
 
 /**
- * Release events for the versions the STORE HAS NO DATE FOR but a stored link dates through its git tag (`releaseDay`: the store's live date wins, the
- * tag's date only fills a gap). The events of versions the store dated are the timeline's own and are not repeated. Read from the database only: no
- * git is run. The id is `k:tag:<link id>`.
+ * Release events for the versions Kiln never saw live (an old release, a version from before Kiln was connected) that a stored link dates through
+ * its git tag: the date of a tag is the best date there is for them. The versions Kiln did see live have their event from the timeline
+ * (`kilnEvents`), which already applies the whole rule (store date, tag, first seen). Read from the database only: no git is run. The id is
+ * `k:tag:<link id>`, `dateSource` is `tag`.
  */
 export async function tagDatedReleaseEvents(
   db: Database,
@@ -688,11 +719,13 @@ export async function tagDatedReleaseEvents(
     datedLinks(db, workspaceId, app.id, app.platform),
     storeReleases(db, workspaceId, app.id),
   ]);
+  const seen = new Set(releases.filter((r) => r.firstSeenAt !== null).map((r) => r.version));
   const storeAt = new Map(releases.map((r) => [r.version, r.storeAt]));
   const out: TimelineEvent[] = [];
   for (const link of links) {
+    if (seen.has(link.version)) continue;
     const dated = releaseDay({ storeAt: storeAt.get(link.version) ?? null, tagAt: link.tagAt });
-    if (dated?.source !== 'git_tag') continue;
+    if (!dated) continue;
     out.push({
       id: `k:tag:${link.id}`,
       day: dated.day,
@@ -704,6 +737,7 @@ export async function tagDatedReleaseEvents(
       version: link.version.slice(0, 40),
       liveDay: null,
       waitsForRelease: false,
+      dateSource: dated.source,
     });
   }
   return out;
