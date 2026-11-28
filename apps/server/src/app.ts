@@ -30,6 +30,7 @@ import type { PriceDeps } from './modules/monetization/price-shared.ts';
 import { planningModule } from './modules/planning/index.ts';
 import { type PublishDeps, publishModule } from './modules/publish/index.ts';
 import { ratingsModule } from './modules/ratings/index.ts';
+import { releaseLinksModule } from './modules/release-links/index.ts';
 import { type RevenueCatDeps, revenuecatModule } from './modules/revenuecat/index.ts';
 import { type ReviewsDeps, reviewsModule } from './modules/reviews/index.ts';
 import { defaultReplyConnectorFactory } from './modules/reviews/replies.ts';
@@ -518,6 +519,7 @@ export function createApp(deps: AppDeps) {
   experimentsModule.mount(app, services, deps.experiments, shared);
   timelineModule.mount(app, services, undefined, shared);
   lifecycleModule.mount(app, services, undefined, shared);
+  releaseLinksModule.mount(app, services, undefined, shared);
   testflightModule.mount(app, services, deps.testflight, shared);
   insightsModule.mount(app, services, undefined, shared);
   ratingsModule.mount(app, services, undefined, shared);

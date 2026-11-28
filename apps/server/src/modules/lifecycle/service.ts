@@ -27,6 +27,7 @@ import { type Failure, failure } from '../../services/repositories.ts';
 import { MAX_OVERVIEW_DAYS, type Overview } from '../analytics/query.ts';
 import { ratingBuckets } from '../ratings/history.ts';
 import { readRatingDays } from '../ratings/store.ts';
+import { tagDatedReleaseEvents } from '../release-links/service.ts';
 import { kilnEvents, manualEvents } from '../timeline/events.ts';
 import { addOverviewRange, impactFor, latestFinal } from '../timeline/service.ts';
 import { derivedEvents } from './events.ts';
@@ -184,6 +185,8 @@ export async function buildLifecycle(
     await kilnEvents(ctx.db, input.workspaceId, app),
     await manualEvents(ctx.db, input.workspaceId, app.id),
     await derivedEvents(ctx.db, input.workspaceId, app.id, { from, through }),
+    // A release the store has no date for but a stored link dates through its git tag (the store's date always wins).
+    await tagDatedReleaseEvents(ctx.db, input.workspaceId, app),
   ]);
   const releaseDays = all.filter((e) => e.kind === 'release').map((e) => e.day);
   const chosen = (input.query.impact ?? lifecycleMetricDefs.map((d) => d.id)).filter((id) =>
@@ -196,7 +199,7 @@ export async function buildLifecycle(
       const impact: Record<string, ImpactView | null> = {};
       for (const m of metrics)
         if (chosen.includes(m.id)) impact[m.id] = impactFor(m, e, liveDay, all, latestOf(m), days);
-      return { ...e, liveDay, impact };
+      return { ...e, liveDay, dateSource: releaseDateSource(e), impact };
     });
 
   return {
@@ -237,5 +240,9 @@ async function appleRatingDays(
       values.set(b.start, b.average);
   return { values };
 }
+
+/** Where the day of a release event came from: the store, or the git tag of a release the store has no date for. Other events have no such source. */
+const releaseDateSource = (e: TimelineEvent): 'store' | 'git_tag' | null =>
+  e.kind !== 'release' ? null : e.id.startsWith('k:tag:') ? 'git_tag' : 'store';
 
 export { isLifecycleMetricId };

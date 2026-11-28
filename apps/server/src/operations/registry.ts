@@ -18,6 +18,7 @@ import { monetizationOperations } from '../modules/monetization/operations.ts';
 import { planningOperations } from '../modules/planning/operations.ts';
 import { publishOperations } from '../modules/publish/operations.ts';
 import { ratingsOperations } from '../modules/ratings/operations.ts';
+import { releaseLinksOperations } from '../modules/release-links/operations.ts';
 import { revenueCatOperations } from '../modules/revenuecat/operations.ts';
 import { reviewsOperations } from '../modules/reviews/operations.ts';
 import { testflightOperations } from '../modules/testflight/operations.ts';
@@ -59,6 +60,7 @@ const drafts: Draft[] = [
   ...experimentsOperations,
   ...timelineOperations,
   ...lifecycleOperations,
+  ...releaseLinksOperations,
   ...testflightOperations,
   ...insightsOperations,
   ...ratingsOperations,

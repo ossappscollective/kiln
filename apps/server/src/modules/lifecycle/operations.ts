@@ -135,6 +135,12 @@ const eventSchema = z.object({
     .nullable()
     .describe('The day the change reached the store; null while it waits for a release.'),
   waitsForRelease: z.boolean(),
+  dateSource: z
+    .enum(['store', 'git_tag'])
+    .nullable()
+    .describe(
+      'Release events only: where the day came from. The store’s day (the day Kiln first saw the version live) wins; the day of the git tag dates a release only when the store has none for that version (docs/api/release-links.md).',
+    ),
   impact: z
     .record(z.string(), impactSchema.nullable())
     .describe(

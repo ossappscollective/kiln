@@ -583,6 +583,11 @@ export async function deleteApp(
       input.id,
       input.workspaceId,
     ]);
+    // Which tag, build and commit are one release of the app (modules/release-links): ids and shas only.
+    await tx.execute('DELETE FROM release_links WHERE app_id = ? AND workspace_id = ?', [
+      input.id,
+      input.workspaceId,
+    ]);
     // Insights cards the app's people dismissed (modules/insights).
     await tx.execute('DELETE FROM insight_dismissals WHERE app_id = ? AND workspace_id = ?', [
       input.id,
