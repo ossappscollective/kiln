@@ -1400,3 +1400,33 @@ test('every tool a prompt or the guide names exists in the catalog', () => {
   // The prompts that need a picture or a series name tools of the right kind.
   assert.ok(tools.some((t) => t.name === 'get_store_graphic_image' && t.image));
 });
+
+dbTest(
+  'every derived tool that needs only an app answers through the real routes with data or a fixed code, never a server error, and leaks no secret',
+  async (db) => {
+    const t = await boot(db, ALL_ON);
+    const ios = await t.addApp('ios', 'Alpha');
+    const android = await t.addApp('android', 'Beta');
+    const token = await t.mint({ actions: READ_ONLY });
+    const seen: Record<string, string> = {};
+    for (const tool of tools.filter((x) => x.autoUntrusted && !x.image)) {
+      const required = Object.entries(tool.input.shape).filter(
+        ([, schema]) => !schema.isOptional(),
+      );
+      if (required.some(([key]) => key !== 'appId')) continue;
+      for (const app of [ios, android]) {
+        const r = await t.tool(token, tool.name, { appId: app });
+        const code = r.isError ? r.content.error : 'ok';
+        seen[`${tool.name}:${app === ios ? 'ios' : 'android'}`] = code;
+        assert.notEqual(code, 'unavailable', `${tool.name}: ${r.text.slice(0, 200)}`);
+        // A refusal of the route (not_google_play_app, ads_not_linked ...) carries its own code; our own argument check does not.
+        if (code === 'invalid_input')
+          assert.ok(r.content.upstream, `${tool.name}: ${r.text.slice(0, 200)}`);
+        for (const leak of ['PRIVATE KEY', 'ABC123DEFG', 'issuer-1', 'client_email', 'kiln_'])
+          assert.ok(!r.text.includes(leak), `${tool.name} leaked ${leak}`);
+      }
+    }
+    assert.ok(Object.keys(seen).length > 40, `${Object.keys(seen).length} calls`);
+    assert.ok(Object.values(seen).includes('ok'));
+  },
+);
