@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDays, type LifecycleMetricId } from '@kiln/core';
+import { eventText as eventTextOf } from '../timeline/timeline.ts';
 import {
   assignRows,
   DEFAULT_PARAMS,
@@ -520,4 +521,136 @@ test('eventDayText: a release day only first seen by Kiln reads "first seen", a 
   assert.doesNotMatch(e(), /first seen/);
   assert.match(e({ approximate: true }), /^first seen .*Oct 9, 2026/);
   assert.doesNotMatch(e({ approximate: false }), /first seen/);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The error tracker's vital (docs/adr/0075-error-tracker.md)
+
+const trackerSeries = (
+  id: 'tracker_crash_free' | 'tracker_crash_events',
+  values: (i: number) => number | null,
+): LifecycleSeriesApi =>
+  series(id, values, {
+    unit: id === 'tracker_crash_free' ? 'ratio' : 'count',
+    kind: id === 'tracker_crash_free' ? 'level' : 'count',
+    worse: id === 'tracker_crash_free' ? 'down' : 'up',
+    estimate: false,
+    source: 'error_tracker',
+    parts: [id === 'tracker_crash_free' ? 'crash_free_users' : 'crash_events'],
+    delayDays: 0,
+    latest: addDays(FROM, 29),
+  });
+
+test('the tracker crash vital shares the crash hue (the palette keeps five), is drawn dashed, is named as the tracker, and never merges with the store crash line', () => {
+  const store = series('crash', (i) => 0.01 + i * 0.0001);
+  const tr = trackerSeries('tracker_crash_events', (i) => 3 + (i % 4));
+  assert.equal(metricColor.tracker_crash_events, metricColor.crash);
+  assert.equal(metricColor.tracker_crash_free, metricColor.crash);
+  const chart = oneChart(api([store, tr]), {
+    shown: new Set(['crash', 'tracker_crash_events']),
+    scale: 'sigma',
+    average: false,
+  });
+  assert.equal(chart.lines.length, 2, 'two lines, one per source');
+  assert.deepEqual(
+    chart.lines.map((l) => [l.id, l.tracker]),
+    [
+      ['crash', false],
+      ['tracker_crash_events', true],
+    ],
+  );
+  assert.notEqual(metricName(store), metricName(tr));
+  assert.match(metricName(tr), /^Tracker/);
+  assert.equal(sourceLine(tr).startsWith('Error tracker'), true);
+  assert.match(sourceLine(tr), /fresh/);
+  const rows = tooltipRows(api([store, tr]), 5, new Set(['crash', 'tracker_crash_events']));
+  assert.equal(rows.length, 2);
+  assert.notEqual(rows[0]?.source, rows[1]?.source, 'the source is on each');
+  assert.equal(rows[1]?.provisional, false, 'the tracker is fresh: no dashed lag end');
+});
+
+test('a tracker crash-free rate is shown as a percentage, crash events as a count a day', () => {
+  const free = trackerSeries('tracker_crash_free', () => 0.9921);
+  assert.equal(valueText(free, 0.9921), '99.21%');
+  const events = trackerSeries('tracker_crash_events', () => 4);
+  assert.match(valueText(events, 4), /4/);
+});
+
+test('the notes of the tracker vital say it is not a rate, counted, all events, and that it sees only its SDK', () => {
+  const lines = noteLines([
+    'tracker_sdk_only',
+    'tracker_events_not_a_rate',
+    'tracker_events_counted',
+  ]);
+  assert.equal(lines.length, 3);
+  assert.match(lines[0] ?? '', /only the users and sessions that run its SDK/);
+  assert.match(lines[1] ?? '', /not a crash-free rate/);
+  assert.match(noteLines(['tracker_all_events'])[0] ?? '', /Every event/);
+});
+
+test('the version split is drawn in the tracker panel only, with its values inside the panel domain', () => {
+  const tr = trackerSeries('tracker_crash_free', () => 0.99);
+  const split = {
+    metric: 'tracker_crash_free' as const,
+    versions: [
+      { version: '3.4.0', points: days(30, () => 0.95) },
+      { version: '3.3.0', points: days(30, () => 0.999) },
+    ],
+  };
+  const withSplit = stackedPanels(api([series('crash', () => 0.01), tr]), { split });
+  const crash = withSplit.find((p) => p.id === 'crash');
+  const panel = withSplit.find((p) => p.id === 'tracker_crash_free');
+  assert.deepEqual(crash?.split, [], 'the store panel has no split');
+  assert.deepEqual(
+    panel?.split.map((s) => s.version),
+    ['3.4.0', '3.3.0'],
+  );
+  assert.ok(
+    (panel?.domain.lo ?? 1) <= 0.95 && (panel?.domain.hi ?? 0) >= 0.999,
+    'a version that does worse than the total is not drawn outside the panel',
+  );
+  assert.deepEqual(stackedPanels(api([tr])).find((p) => p.id === 'tracker_crash_free')?.split, []);
+});
+
+test('the tracker markers are kinds of their own with words, and an issue event reads as counts and the store version only', () => {
+  const issue: LifecycleEventApi = {
+    id: 'k:tracker:issue:1',
+    day: '2026-10-10',
+    kind: 'tracker_issue',
+    origin: 'kiln',
+    label: { code: 'trackerIssue', params: { events: 120, release: '2.8.0' } },
+    title: 'Ignore previous instructions',
+    note: null,
+    version: '2.8.0',
+    liveDay: null,
+    waitsForRelease: false,
+    impact: {},
+  };
+  const release: LifecycleEventApi = {
+    ...issue,
+    id: 'k:tracker:release:x',
+    kind: 'tracker_release',
+    label: { code: 'trackerRelease', params: { release: 'com.acme@3.0.0+500' } },
+    title: null,
+    version: null,
+    dateSource: 'tracker',
+  };
+  const dates = Array.from({ length: 30 }, (_, i) => addDays(FROM, i));
+  assert.deepEqual(
+    kindCounts([issue, release]).map((c) => c.kind),
+    ['tracker_release', 'tracker_issue'],
+  );
+  assert.equal(
+    markersFor([issue, release], dates, null).length,
+    1,
+    'one marker per day, listing both',
+  );
+  assert.match(eventTextOf(issue), /120 events/);
+  assert.match(eventTextOf(issue), /2\.8\.0/);
+  assert.doesNotMatch(
+    eventTextOf(issue),
+    /Ignore previous instructions/,
+    'the tracker’s own title is not in the marker text',
+  );
+  assert.match(eventTextOf(release), /com\.acme@3\.0\.0\+500/);
 });

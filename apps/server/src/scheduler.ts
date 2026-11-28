@@ -15,6 +15,7 @@ import {
 import { ACTIVE_STATUSES, purgeOrphans } from './modules/ci/runs.ts';
 import { DEFAULT_POLL_MAX_MS, enqueueCiPoll } from './modules/ci/service.ts';
 import { type EasStatusQueueSummary, queueEasStatusSyncs } from './modules/eas/status-sync.ts';
+import { queueTrackerSyncs, type TrackerQueueSummary } from './modules/error-tracker/sync.ts';
 import { type ListingQueueSummary, queueListingReads } from './modules/listing/schedule.ts';
 import { type ReminderSummary, sendPlanReminders } from './modules/planning/plan-reminders.ts';
 import { type ReleaseWatchSummary, sendReleaseWatch } from './modules/planning/release-watch.ts';
@@ -151,6 +152,8 @@ export type SchedulerOptions = {
    * `limiter`; a record with a build still running is read again after `activeIntervalMs` (default three minutes).
    */
   easStatusIntervalMs?: number;
+  /** Milliseconds between the scheduled syncs of an error tracker connected to an app; 0 or absent is off (KILN_TRACKER_INTERVAL_MINUTES, default once a day). They queue `error_tracker.sync` jobs (modules/error-tracker/sync.ts). */
+  trackerIntervalMs?: number;
   easStatus?: {
     perTick?: number;
     perWorkspace?: number;
@@ -206,6 +209,7 @@ export type TickSummary = {
   analytics?: AnalyticsQueueSummary;
   /** What the scheduled EAS status reads queued; absent when they are off. */
   easStatus?: EasStatusQueueSummary;
+  errorTracker?: TrackerQueueSummary;
   /** What the analytics upkeep deleted; set only in a tick where it ran. */
   analyticsUpkeep?: AnalyticsUpkeepSummary;
   /** What a clone sweep returned; set only in a tick where one ran. */
@@ -291,6 +295,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   let lastAnalyticsUpkeepAt: number | undefined;
   const analyticsInterval = options.analyticsIntervalMs ?? 0;
   const easStatusInterval = options.easStatusIntervalMs ?? 0;
+  const trackerInterval = options.trackerIntervalMs ?? 0;
   /** When the reminders last ran in this process. Other instances have their own; the unique key keeps them apart. */
   let lastReminderAt: number | undefined;
 
@@ -554,6 +559,17 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
         });
       } catch (error) {
         report('scheduled EAS status reads failed', error);
+      }
+    }
+    if (trackerInterval > 0) {
+      // Tracker syncs are optional work: a failure here must not stop syncs or polls.
+      try {
+        summary.errorTracker = await queueTrackerSyncs(db, {
+          now: at,
+          intervalMs: trackerInterval,
+        });
+      } catch (error) {
+        report('scheduled error tracker syncs failed', error);
       }
     }
     const sweep = options.cloneSweep;

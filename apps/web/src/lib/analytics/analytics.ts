@@ -616,6 +616,7 @@ const sourceKeys: Record<string, string> = {
   play_earnings: k('analytics:source.playEarnings'),
   apple_subscriptions: k('analytics:source.appleSubscriptions'),
   play_subscriptions: k('analytics:source.playSubscriptions'),
+  error_tracker: k('analytics:source.errorTracker'),
 };
 
 export const sourceLabel = (source: string): string => {
@@ -643,6 +644,8 @@ export function lagText(source: string, delayDays: number): string {
       return t('analytics:lag.appleSubscriptions', { count });
     case 'play_subscriptions':
       return t('analytics:lag.playSubscriptions', { count });
+    case 'error_tracker':
+      return t('analytics:lag.errorTracker');
     default:
       return t('analytics:lag.other', { count });
   }

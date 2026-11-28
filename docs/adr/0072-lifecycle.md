@@ -1,6 +1,6 @@
 # ADR 0072: Lifecycle, the store vitals with everything that changed
 
-Status: phase L1 implemented and tested against fakes and fixtures (2026-11-28); phase L2 (release identity and git) is [ADR 0073](0073-release-identity.md). Later phases (L3 to L5) are decided in direction only. L1 added no migration.
+Status: phase L1 implemented and tested against fakes and fixtures (2026-11-28); phase L2 (release identity and git) is [ADR 0073](0073-release-identity.md); phase L3 (the error tracker) is [ADR 0075](0075-error-tracker.md). Later phases (L3 to L5) are decided in direction only. L1 added no migration.
 API: [api/lifecycle](../api/lifecycle.md). Builds on [ADR 0017](0017-analytics-foundation.md) (daily facts), [ADR 0052](0052-ratings-health.md) (ratings, health, the 30-sample rule)
 and [ADR 0053](0053-timeline-and-reports.md) (events and the before and after). The plan this follows was written in the session that proposed it (a mock-up
 with one-chart and stacked modes); this file keeps the decision and what L1 holds.

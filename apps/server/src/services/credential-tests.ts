@@ -39,6 +39,9 @@ const verifierNames: Record<CredentialKind, string> = {
   revenuecat: 'verifyRevenueCatCredential',
   // Signs in (token) and asks which ad accounts the key may read (`GET /v1/acls`), reads only: packages/connectors/src/apple/ads-verify.ts.
   apple_ads: 'verifyAppleAdsCredential',
+  // The address is chosen by a person, so a test through this generic route (plain fetch) would be a request to any address. The credentials route checks it through
+  // modules/error-tracker/test.ts instead (the same SSRF rules as every address a person chooses). This name does not exist, so the generic test says "not available".
+  error_tracker: 'verifyErrorTrackerCredential',
 };
 
 /**

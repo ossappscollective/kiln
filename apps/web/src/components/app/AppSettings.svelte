@@ -24,6 +24,7 @@
   import AnalyticsSection from './settings/AnalyticsSection.svelte';
   import DefaultsSection from './settings/DefaultsSection.svelte';
   import AdsSettingsSection from '../ads/AdsSettingsSection.svelte';
+  import ErrorTrackerSection from '../error-tracker/ErrorTrackerSection.svelte';
   import ExpoProjectSection from '../eas/ExpoProjectSection.svelte';
   import RevenueCatSection from '../revenuecat/RevenueCatSection.svelte';
   import AppearanceSection from './settings/AppearanceSection.svelte';
@@ -95,7 +96,7 @@
     {:else if current === ids.listing}
       <ListingSettingsSection {api} {workspaceId} {role} {members} />
     {:else if current === ids.integrations}
-      <div class="part"><ExpoProjectSection {api} {workspaceId} {role} {members} {now} /></div><div class="part"><AdsSettingsSection {api} {workspaceId} {role} {members} {now} /></div><div class="part"><RevenueCatSection {api} {workspaceId} {role} {members} {now} /></div>
+      <div class="part"><ExpoProjectSection {api} {workspaceId} {role} {members} {now} /></div><div class="part"><AdsSettingsSection {api} {workspaceId} {role} {members} {now} /></div><div class="part"><RevenueCatSection {api} {workspaceId} {role} {members} {now} /></div><div class="part"><ErrorTrackerSection {api} {workspaceId} {role} {members} {now} /></div>
       <p class="none muted">{t('app:settings.integrationsNone')}</p>
     {:else if current === ids.defaults}
       <DefaultsSection {api} {workspaceId} {role} {members} />

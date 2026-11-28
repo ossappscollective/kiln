@@ -46,6 +46,9 @@ Web UI · Tauri shell · CLI and webhooks
 - **Store experiments.** `modules/experiments/` reads Apple's Product Page Optimization experiments and custom product pages into a stored
   snapshot (capability `storeExperimentsApi`; read only) and keeps a manual tracker for what no API exposes (Google Play)
   ([ADR 0048](adr/0048-store-experiments.md), [api/experiments](api/experiments.md), [spike](spikes/store-experiments.md)).
+- **Error tracker.** `modules/error-tracker/` links an app to a project of a Sentry, GlitchTip or Bugsink (one workspace credential: address and read token; capability `errorTrackerApi`), syncs its
+  releases, daily crash numbers (into `analytics_daily`, source `error_tracker`) and issues once a day and on demand, and feeds the Lifecycle page; adapters and the capability probe are in
+  `packages/connectors/src/error-tracker/` ([ADR 0075](adr/0075-error-tracker.md), [api/error-tracker](api/error-tracker.md), [spike](spikes/error-tracker-glitchtip.md)).
 - **TestFlight feedback.** `modules/testflight/` reads Apple's beta feedback and crash reports into a stored copy (capability
   `testflightFeedbackApi`; read only), groups crashes by signature, triages them like reviews and raises `testflight.feedback` and
   `testflight.crash` alerts; the read rides on the review job ([ADR 0049](adr/0049-testflight-feedback.md),

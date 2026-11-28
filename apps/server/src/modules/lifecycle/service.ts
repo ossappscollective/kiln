@@ -9,6 +9,7 @@ import {
   type ImpactVerdict,
   isIsoDate,
   isLifecycleMetricId,
+  isTrackerMetricId,
   type LifecycleMetric,
   type LifecycleMetricId,
   type LifecycleSetupCode,
@@ -25,6 +26,7 @@ import { coded } from '../../i18n/problem.ts';
 import { getApp, type ManagedApp } from '../../services/apps.ts';
 import { type Failure, failure } from '../../services/repositories.ts';
 import { MAX_OVERVIEW_DAYS, type Overview } from '../analytics/query.ts';
+import { readTrackerForLifecycle } from '../error-tracker/lifecycle.ts';
 import { ratingBuckets } from '../ratings/history.ts';
 import { readRatingDays } from '../ratings/store.ts';
 import { tagDatedReleaseEvents } from '../release-links/service.ts';
@@ -111,10 +113,19 @@ export async function buildLifecycle(
     family === 'apple'
       ? await appleRatingDays(ctx, input.workspaceId, app, readFrom, to)
       : undefined;
+  // The error tracker's crash vital is its own measure from its own source: read from its stored days, never merged with the store's crash rate.
+  const tracker = await readTrackerForLifecycle(ctx.db, {
+    workspaceId: input.workspaceId,
+    appId: app.id,
+    platform: app.platform,
+    from: readFrom,
+    to,
+  });
   const metrics = lifecycleMetricsFrom({
     family,
     series: read.series as SeriesLike[],
     ...(rating ? { rating: rating.values } : {}),
+    ...(tracker.input ? { tracker: tracker.input } : {}),
   });
 
   const delayOf = (m: LifecycleMetric): number =>
@@ -138,10 +149,11 @@ export async function buildLifecycle(
       kind: m.kind,
       worse: m.worse,
       estimate: m.estimate,
-      source: (m.parts.length > 0 ? sourceOf(read.series, m.parts) : 'rating_history') as
-        | AnalyticsSource
-        | 'rating_history'
-        | null,
+      source: (isTrackerMetricId(m.id)
+        ? 'error_tracker'
+        : m.parts.length > 0
+          ? sourceOf(read.series, m.parts)
+          : 'rating_history') as AnalyticsSource | 'rating_history' | null,
       parts: m.parts,
       delayDays: m.parts.length > 0 ? delayOf(m) : 0,
       latest: latestOf(m),
@@ -153,7 +165,8 @@ export async function buildLifecycle(
 
   const have = new Set(metrics.map((m) => m.id));
   const missing = lifecycleMetricDefs
-    .filter((d) => !have.has(d.id))
+    // The tracker's vitals are not a gap of the store data: whether a tracker is connected is `tracker.state`.
+    .filter((d) => !have.has(d.id) && !isTrackerMetricId(d.id))
     .map((d) => {
       const part = d.parts[family];
       const ids = part ? [part.num, ...(part.den ? [part.den] : [])] : [];
@@ -185,6 +198,7 @@ export async function buildLifecycle(
     await kilnEvents(ctx.db, input.workspaceId, app),
     await manualEvents(ctx.db, input.workspaceId, app.id),
     await derivedEvents(ctx.db, input.workspaceId, app.id, { from, through }),
+    tracker.events,
     // A release Kiln never saw live but a stored link dates through its git tag (the others are dated in `kilnEvents`).
     await tagDatedReleaseEvents(ctx.db, input.workspaceId, app),
   ]);
@@ -202,9 +216,16 @@ export async function buildLifecycle(
       return {
         ...e,
         liveDay,
-        dateSource: e.kind === 'release' ? (e.dateSource ?? null) : null,
+        dateSource:
+          e.kind === 'tracker_release'
+            ? ('tracker' as const)
+            : e.kind === 'release'
+              ? (e.dateSource ?? null)
+              : null,
         approximate: e.dateSource === 'first_seen',
         impact,
+        // The detail of a tracker issue marker (ids, counts, dates, the tracker's own release name): the drawer shows it.
+        tracker: tracker.details.get(e.id) ?? null,
       };
     });
 
@@ -224,6 +245,7 @@ export async function buildLifecycle(
       missing,
       setup,
       events,
+      tracker: tracker.view,
     },
   };
 }

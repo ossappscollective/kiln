@@ -1,0 +1,18 @@
+{
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": "3b8e2f10-7d9a-4c11-8a0e-5f6d1c2b9a01",
+      "project": 3,
+      "version": "com.acme.notes@2.8.0+412",
+      "date_released": "2026-10-09T09:00:00Z"
+    },
+    {
+      "id": "3b8e2f10-7d9a-4c11-8a0e-5f6d1c2b9a02",
+      "project": 3,
+      "version": "2.7.1",
+      "date_released": "2026-09-20T08:00:00Z"
+    }
+  ]
+}

@@ -10,9 +10,10 @@
   Props: event (selected or null), api, win, onselect (another event of the same weeks), onclear, workspaceId and client (to read commits).
 -->
 <script lang="ts">
-  import type { TimelineEventKind } from '@kiln/core';
+  import { dateToDay, type TimelineEventKind } from '@kiln/core';
   import type { Api } from '../../lib/api.ts';
   import { formatDay } from '../../lib/analytics/analytics.ts';
+  import { safeLink } from '../../lib/error-tracker/error-tracker.ts';
   import { dateNoteText } from '../../lib/release-links/release-links.ts';
   import { t } from '../../lib/i18n/t.ts';
   import {
@@ -60,6 +61,10 @@
     rows.reduce<string[]>((all, r) => all.concat(r.caveats.filter((c) => all.indexOf(c) < 0)), []),
   );
   const href = $derived(event ? eventHref({ ...event, appId: api.app.id, platform: api.app.platform }) : null);
+  /** The issue behind a tracker marker: ids and counts; its title (event.title) and the release names are the tracker's text, shown as plain text. */
+  const issue = $derived(event?.kind === 'tracker_issue' ? (event.tracker ?? null) : null);
+  const issueLink = $derived(safeLink(issue?.permalink));
+  const trackerRelease = $derived(event?.kind === 'tracker_release' ? String(event.label?.params.release ?? '') : '');
   const worseOf = (id: ImpactRow['id']) => worseMark(api.series.find((s) => s.id === id)?.worse ?? null);
 </script>
 
@@ -80,12 +85,46 @@
       {:else if event.liveDay && event.liveDay !== event.day}
         <p class="muted small">{t('lifecycle:drawer.liveOn', { date: formatDay(event.liveDay, true) })}</p>
       {/if}
-      {#if dateNoteText(event.dateSource)}<p class="muted small">{dateNoteText(event.dateSource)}</p>{/if}
+      {#if event.dateSource === 'tracker'}
+        <p class="muted small">{t('lifecycle:drawer.tracker.dateFromTracker')}</p>
+      {:else if dateNoteText(event.dateSource)}<p class="muted small">{dateNoteText(event.dateSource)}</p>{/if}
       <div class="row actions">
         {#if href}<a href={href}>{t('lifecycle:drawer.open')}</a>{/if}
         <Button variant="ghost" size="sm" onclick={onclear}>{t('lifecycle:drawer.clear')}</Button>
       </div>
     </div>
+
+    {#if issue}
+      <section class="tracker" aria-label={t('lifecycle:drawer.tracker.issue')} data-testid="lifecycle-tracker-issue">
+        <p class="eyebrow">{t('lifecycle:drawer.tracker.issue')}</p>
+        <!-- The title is third-party text: plain text only, never markup. -->
+        {#if event.title}<p class="issue-title">{event.title}</p>{/if}
+        <dl class="facts">
+          <dt>{t('lifecycle:drawer.tracker.events')}</dt>
+          <dd class="tabular">{issue.events}</dd>
+          <dt>{t('lifecycle:drawer.tracker.users')}</dt>
+          <dd class="tabular">{issue.users === null ? t('lifecycle:drawer.tracker.usersNone') : issue.users}</dd>
+          {#if issue.firstSeen !== null}
+            <dt>{t('lifecycle:drawer.tracker.firstSeen')}</dt>
+            <dd class="tabular">{formatDay(dateToDay(issue.firstSeen), true)}</dd>
+          {/if}
+          {#if issue.firstRelease}
+            <dt>{t('lifecycle:drawer.tracker.release')}</dt>
+            <dd>{issue.firstReleaseVersion ?? issue.firstRelease}</dd>
+          {/if}
+          <dt>{t('lifecycle:drawer.tracker.level')}</dt>
+          <dd>{issue.level}</dd>
+        </dl>
+        {#if issueLink}<a href={issueLink} target="_blank" rel="noopener noreferrer">{t('lifecycle:drawer.tracker.open')}</a>{/if}
+        <p class="muted small">{t('lifecycle:drawer.tracker.hint')}</p>
+      </section>
+    {:else if event.kind === 'tracker_release'}
+      <section class="tracker" aria-label={t('lifecycle:drawer.tracker.release')}>
+        <p class="eyebrow">{t('lifecycle:drawer.tracker.release')}</p>
+        <p class="issue-title">{trackerRelease}</p>
+        <p class="muted small">{t('lifecycle:drawer.tracker.releaseHint')}</p>
+      </section>
+    {/if}
 
     <section aria-label={t('lifecycle:drawer.impact', { days: win })}>
       <p class="eyebrow">{t('lifecycle:drawer.impact', { days: win })}</p>
@@ -185,6 +224,28 @@
   .small {
     margin: var(--space-1) 0 0;
     font-size: var(--text-sm);
+  }
+
+  .issue-title {
+    margin: 0 0 var(--space-2);
+    overflow-wrap: anywhere;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--space-1) var(--space-3);
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .facts dt {
+    color: var(--muted);
+  }
+
+  .facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .actions {

@@ -365,7 +365,7 @@ export const proposalNote = (c: Pick<ReleaseCommitsApi, 'link' | 'to'>): string 
   c.link === 'proposal' && c.to ? t('release-links:commits.proposal', { tag: c.to.tag }) : null;
 
 /** What a release event of the Lifecycle drawer says about its day when the store did not date it: from the git tag, or only the day Kiln first saw it. */
-export const dateNoteText = (dateSource: ReleaseDateSource | null | undefined): string | null =>
+export const dateNoteText = (dateSource: ReleaseDateSource | 'tracker' | null | undefined): string | null =>
   dateSource === 'tag'
     ? t('release-links:dateFromTag')
     : dateSource === 'first_seen'

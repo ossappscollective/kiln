@@ -35,6 +35,11 @@ const payloads: Record<string, string> = {
   ai_openai_compatible: JSON.stringify({ apiKey: 'SECRETKEY0123456789' }),
   expo: 'EXPOSECRETTOKEN0123456789',
   revenuecat: 'sk_REVENUECATSECRET0123456789',
+  error_tracker: JSON.stringify({
+    baseUrl: 'https://glitchtip.example.com',
+    token: 'TRACKERSECRETTOKEN0123456789',
+    backend: 'glitchtip',
+  }),
   apple_ads: JSON.stringify({
     clientId: 'SEARCHADS.aeb3ef5f-0c5a-4f2a-99c8',
     teamId: 'SEARCHADS.hgw3ef3p-0w7a-8a2n-77c8',
@@ -52,6 +57,7 @@ const SECRET_NEEDLES = [
   'SECRETKEY',
   'EXPOSECRETTOKEN',
   'REVENUECATSECRET',
+  'TRACKERSECRETTOKEN',
   'private_key"',
   'privateKey',
   'apiKey',
@@ -93,6 +99,10 @@ test('the allow-listed identifiers are returned, nothing else', () => {
     ['clientId', 'SEARCHADS.aeb3ef5f-0c5a-4f2a-99c8'],
     ['teamId', 'SEARCHADS.hgw3ef3p-0w7a-8a2n-77c8'],
     ['keyId', 'a273d0d3-4d9e-458c-a173-0db8619ca7d7'],
+  ]);
+  assert.deepEqual(pick('error_tracker'), [
+    ['baseUrl', 'https://glitchtip.example.com'],
+    ['backend', 'glitchtip'],
   ]);
   for (const kind of ['expo', 'revenuecat', 'ai_openai', 'ai_anthropic', 'translate_deepl'])
     assert.deepEqual(pick(kind), []);

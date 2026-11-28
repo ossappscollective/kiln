@@ -40,6 +40,7 @@ import { COMPETITORS, DEMO_APPS, KEYWORDS, LANGS, type Platform, REVIEW_LINES } 
 import { dailySeries, rng } from './data.ts';
 import { failing } from './failures.ts';
 import { iconPng } from './images.ts';
+import { createTrackerFetch } from './tracker.ts';
 import type { DemoWorld, Side } from './world.ts';
 
 const DAY = 86_400_000;
@@ -228,6 +229,8 @@ export function createSeams(world: DemoWorld) {
     /** Google Play internal app sharing (the builds `internalSharingConnectorFactory`). */
     sharingFactory: (input: { packageName: string }): InternalSharingConnector =>
       store('google_play', new DemoPlayShare(input.packageName)),
+    /** The simulated Sentry and GlitchTip of the Lifecycle demo (tracker.ts). */
+    trackerFetch: createTrackerFetch(world),
     ratingFetcher: null,
     analytics: createAnalytics(world),
     aso: createAsoSources(world),

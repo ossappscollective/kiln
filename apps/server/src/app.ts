@@ -20,6 +20,7 @@ import { type ChatDeps, chatModule } from './modules/chat/index.ts';
 import { ciModule } from './modules/ci/index.ts';
 import { type CiContext, createCiContext } from './modules/ci/service.ts';
 import { type EasDeps, easModule } from './modules/eas/index.ts';
+import { type ErrorTrackerDeps, errorTrackerModule } from './modules/error-tracker/index.ts';
 import { type ExperimentsDeps, experimentsModule } from './modules/experiments/index.ts';
 import { insightsModule } from './modules/insights/index.ts';
 import { lifecycleModule } from './modules/lifecycle/index.ts';
@@ -232,6 +233,8 @@ export type AppDeps = {
   reviews?: ReviewsDeps | undefined;
   /** Expo Application Services (docs/adr/0033-eas-integration.md): see `EasDeps` in modules/eas. */
   eas?: EasDeps | undefined;
+  /** The error tracker (docs/adr/0075-error-tracker.md): see `ErrorTrackerDeps` in modules/error-tracker. */
+  errorTracker?: ErrorTrackerDeps | undefined;
   /** In-app purchases and subscriptions (docs/adr/0034-in-app-products.md): see `MonetizationDeps` in modules/monetization. */
   monetization?: MonetizationDeps | undefined;
   /** Price changes of in-app products (docs/adr/0062-price-writes.md): OFF unless `enabled` (KILN_PRICE_WRITES_ENABLED). Shared by the products routes and the cart. */
@@ -384,7 +387,11 @@ export function createApp(deps: AppDeps) {
   };
   app.route(
     '/api/workspaces',
-    credentialTestRoutes(services, { ...deps.credentialTests, translate: translationSeams }),
+    credentialTestRoutes(services, {
+      ...deps.credentialTests,
+      translate: translationSeams,
+      tracker: deps.errorTracker?.net,
+    }),
   );
   app.route('/api/workspaces', workspaceRoutes(services));
   app.route('/api/workspaces', memberRoutes(services));
@@ -524,6 +531,7 @@ export function createApp(deps: AppDeps) {
   timelineModule.mount(app, services, undefined, shared);
   lifecycleModule.mount(app, services, undefined, shared);
   releaseLinksModule.mount(app, services, undefined, shared);
+  errorTrackerModule.mount(app, services, deps.errorTracker, shared);
   testflightModule.mount(app, services, deps.testflight, shared);
   insightsModule.mount(app, services, undefined, shared);
   ratingsModule.mount(app, services, undefined, shared);

@@ -15,6 +15,7 @@ import { easMigrations } from './migrations-eas.ts';
 import { easArtifactMigrations } from './migrations-eas-artifact.ts';
 import { easStatusMigrations } from './migrations-eas-status.ts';
 import { easUpdatesMigrations } from './migrations-eas-updates.ts';
+import { errorTrackerMigrations } from './migrations-error-tracker.ts';
 import { insightsMigrations } from './migrations-insights.ts';
 import { keywordSignalsMigrations } from './migrations-keyword-signals.ts';
 import { monetizationMigrations } from './migrations-monetization.ts';
@@ -1878,4 +1879,5 @@ export const migrations: Migration[] = [
   ...publishLivenessMigrations,
   ...releaseLinksMigrations,
   ...releaseDatesMigrations,
+  ...errorTrackerMigrations,
 ];

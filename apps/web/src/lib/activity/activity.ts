@@ -44,6 +44,7 @@ const kindKeys: Record<string, string> = {
   eas_status: k('shell:activity.kind.easStatus'),
   eas_poll: k('shell:activity.kind.easPoll'),
   ci_poll: k('shell:activity.kind.ciPoll'),
+  error_tracker_sync: k('shell:activity.kind.errorTrackerSync'),
 };
 
 export const kindLabel = (kind: string): string =>
@@ -60,6 +61,11 @@ const stepKeys: Record<string, string> = {
   play_earnings: k('shell:activity.step.playEarnings'),
   play_subscriptions: k('shell:activity.step.playSubscriptions'),
   play_reports: k('shell:activity.step.playReports'),
+  // The error tracker sync (docs/adr/0075-error-tracker.md): four steps.
+  projects: k('shell:activity.step.trackerProjects'),
+  releases: k('shell:activity.step.trackerReleases'),
+  series: k('shell:activity.step.trackerSeries'),
+  issues: k('shell:activity.step.trackerIssues'),
 };
 
 /** The step that runs now in words, or null for a step this version has no words for (it is then left out, never shown as a code). */
@@ -78,6 +84,12 @@ const errorKeys: Record<string, string> = {
   store_unavailable: k('shell:activity.error.storeUnavailable'),
   timeout: k('shell:activity.error.storeUnavailable'),
   rate_limited: k('shell:activity.error.rateLimited'),
+  tracker_auth: k('shell:activity.error.trackerAuth'),
+  tracker_forbidden: k('shell:activity.error.trackerAuth'),
+  tracker_rate_limited: k('shell:activity.error.rateLimited'),
+  tracker_unreachable: k('shell:activity.error.trackerUnreachable'),
+  tracker_unavailable: k('shell:activity.error.trackerUnreachable'),
+  tracker_not_found: k('shell:activity.error.trackerNotFound'),
 };
 
 /** Why a run failed, in words: a code the panel knows, else the analytics vocabulary, else a plain "failed". */

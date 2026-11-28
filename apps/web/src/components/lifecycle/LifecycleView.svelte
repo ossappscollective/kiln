@@ -14,6 +14,8 @@
 <script lang="ts">
   import { type LifecycleMetricId, type Role, type TimelineEventKind, can, dateToDay } from '@kiln/core';
   import { untrack } from 'svelte';
+  import { appAddress } from '../../lib/app-scope.ts';
+  import { backendName, crashText, errorText } from '../../lib/error-tracker/error-tracker.ts';
   import { address, replaceHash } from '../../lib/address.svelte.ts';
   import { type RangeChoice, resolveRange } from '../../lib/analytics/analytics.ts';
   import { type Api, ApiError } from '../../lib/api.ts';
@@ -23,6 +25,7 @@
     WINDOWS,
     datesOf,
     fitRange,
+    isTrackerMetric,
     kindCounts,
     laggingSeries,
     lifecycleRange,
@@ -108,6 +111,21 @@
   // (its chip is there, with its count, one press away).
   let kindsOff = $state<ReadonlySet<TimelineEventKind>>(new Set<TimelineEventKind>(['competitor_change']));
   let average = $state(true);
+  // The tracker's vital is a sixth line next to the store's five: the palette keeps its five hues (it shares the crash hue, dashed), so with all five store vitals drawn its chip
+  // starts OFF, one press away. With fewer it starts on. A choice the person made stays across reads.
+  let seededFor = '';
+  $effect(() => {
+    const d = data;
+    if (!d || seededFor === app.id) return;
+    seededFor = app.id;
+    untrack(() => {
+      const store = d.series.filter((x) => !isTrackerMetric(x.id)).length;
+      const tracker = d.series.filter((x) => isTrackerMetric(x.id)).map((x) => x.id);
+      if (store >= 5 && tracker.length > 0) off = new Set([...off, ...tracker]);
+    });
+  });
+  let splitOn = $state(false);
+  const split = $derived(params.layout === 'stacked' && splitOn ? (data?.tracker?.versionSplit ?? null) : null);
   let selectedId = $state<string | null>(null);
   let showTable = $state(false);
   let noteOpen = $state(false);
@@ -198,12 +216,14 @@
           {#if params.layout === 'one'}
             <Seg items={scaleItems} value={params.scale} label={t('lifecycle:scale.label')} onchange={(id) => setParams({ scale: id === 'index' ? 'index' : 'sigma' })} />
             <button type="button" class="bare chip" aria-pressed={average} onclick={() => (average = !average)}>{t('lifecycle:average')}</button>
+          {:else if data.tracker?.versionSplit}
+            <button type="button" class="bare chip" aria-pressed={splitOn} title={t('lifecycle:tracker.splitTitle')} onclick={() => (splitOn = !splitOn)}>{t('lifecycle:tracker.split')}</button>
           {/if}
           <span class="spacer"></span>
           <div class="chips" role="group" aria-label={t('lifecycle:series.label')}>
             {#each data.series as s (s.id)}
               <button type="button" class="bare chip" aria-pressed={shown.has(s.id)} onclick={() => toggleSeries(s.id)}>
-                <i class="key" style="background: {metricColor[s.id]}"></i>{metricBase(s.id)}{#if s.estimate}<span class="muted"> {t('lifecycle:estimateShort')}</span>{/if}{#if worseMark(s.worse)}<span class="mark">{worseMark(s.worse)}</span>{/if}
+                <i class="key" class:dashed={isTrackerMetric(s.id)} style="--c: {metricColor[s.id]}"></i>{metricBase(s.id)}{#if s.estimate}<span class="muted"> {t('lifecycle:estimateShort')}</span>{/if}{#if worseMark(s.worse)}<span class="mark">{worseMark(s.worse)}</span>{/if}
               </button>
             {/each}
           </div>
@@ -211,7 +231,7 @@
 
         <div class="body">
           <div class="plot">
-            <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {markers} {selected} win={params.window} onselect={(e) => (selectedId = e ? e.id : null)} />
+            <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {markers} {selected} win={params.window} {split} onselect={(e) => (selectedId = e ? e.id : null)} />
           </div>
           <EventDrawer event={selected} api={data} {workspaceId} client={api} win={params.window} kinds={kindsOn} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
         </div>
@@ -233,6 +253,28 @@
         </div>
       </section>
 
+      {#if data.tracker}
+        {@const tr = data.tracker}
+        <section class="tracker no-print" aria-label={t('lifecycle:tracker.label')} data-testid="lifecycle-tracker">
+          {#if tr.state === 'not_connected'}
+            <Alert tone="info">
+              {t('lifecycle:tracker.notConnected')}
+              <a href="{appAddress(app.id, 'settings', app.platform)}?section=integrations">{t('lifecycle:tracker.connect')}</a>
+            </Alert>
+          {:else if tr.state === 'waiting'}
+            <Alert tone="info">{t('lifecycle:tracker.waiting', { backend: tr.backend ? backendName(tr.backend) : '' })}</Alert>
+          {:else if tr.state === 'error'}
+            <Alert tone="warn">{t('lifecycle:tracker.error', { reason: errorText(tr.lastError ?? '') })}</Alert>
+          {:else}
+            <p class="muted small">
+              {t('lifecycle:tracker.ready', { backend: tr.backend ? backendName(tr.backend) : '', project: tr.projectName ?? '' })}
+              {crashText(tr.crashKind ?? 'none')}
+              {#if tr.lastError}<span>{t('lifecycle:tracker.lastSyncFailed', { reason: errorText(tr.lastError) })}</span>{/if}
+            </p>
+          {/if}
+        </section>
+      {/if}
+
       {#if pageStatus === 'partial' || data.setup.length > 0}
         <ul class="setup" data-testid="lifecycle-missing">
           {#each data.missing as m (m.id)}<li>{missingLine(m)}</li>{/each}
@@ -246,7 +288,7 @@
         <ul class="about">
           {#each data.series as s (s.id)}
             <li>
-              <span class="head"><i class="key" style="background: {metricColor[s.id]}"></i><strong>{metricBase(s.id)}</strong>{#if s.estimate}<span class="muted"> {t('lifecycle:estimateShort')}</span>{/if}</span>
+              <span class="head"><i class="key" class:dashed={isTrackerMetric(s.id)} style="--c: {metricColor[s.id]}"></i><strong>{metricBase(s.id)}</strong>{#if s.estimate}<span class="muted"> {t('lifecycle:estimateShort')}</span>{/if}</span>
               <span class="muted small">{metricDetail(s)} · {sourceLine(s)}</span>
               <span class="muted small">{t('lifecycle:about.days', { days: s.days, gaps: s.gapDays })}</span>
               {#each noteLines(s.notes) as line (line)}<span class="muted small">{line}</span>{/each}
@@ -337,7 +379,16 @@
     display: inline-block;
     width: 10px;
     height: 10px;
+    background: var(--c);
     border-radius: 50%;
+  }
+
+  /* The tracker's line is dashed in the chart: its key is a dash, so the chip and the line read as the same thing without a sixth hue. */
+  .key.dashed {
+    width: 16px;
+    height: 3px;
+    background: repeating-linear-gradient(90deg, var(--c) 0 5px, transparent 5px 8px);
+    border-radius: 0;
   }
 
   .mark {

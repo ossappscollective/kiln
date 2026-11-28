@@ -29,6 +29,7 @@ export * from './aso-common.ts';
 export * from './blobs.ts';
 export * from './delimited.ts';
 export * from './detect.ts';
+export * from './error-tracker/index.ts';
 export * from './errors.ts';
 export * from './expo/eas-config.ts';
 export * from './expo/index.ts';

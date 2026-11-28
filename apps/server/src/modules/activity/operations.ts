@@ -10,7 +10,7 @@ const activity = z.object({
   kind: z
     .string()
     .describe(
-      'What runs, as a code: `app_sync`, `listing_read`, `review_sync`, `testflight_sync`, `analytics_sync`, `aso_refresh`, `competitor_reviews`, `ads_sync`, `eas_status`, `eas_poll`, `ci_poll`. New kinds can appear.',
+      'What runs, as a code: `app_sync`, `listing_read`, `review_sync`, `testflight_sync`, `analytics_sync`, `aso_refresh`, `competitor_reviews`, `ads_sync`, `eas_status`, `error_tracker_sync`, `eas_poll`, `ci_poll`. New kinds can appear.',
     ),
   appId: z.string().nullable().describe('Null for work that belongs to the workspace (a CI poll).'),
   platform: z.enum(['ios', 'android', 'macos']).nullable(),

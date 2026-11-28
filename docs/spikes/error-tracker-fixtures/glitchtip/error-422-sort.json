@@ -1,0 +1,12 @@
+{
+  "detail": [
+    {
+      "type": "literal_error",
+      "loc": ["query", "sort"],
+      "msg": "Input should be 'last_seen', 'first_seen', 'count', 'priority', '-last_seen', '-first_seen', '-count' or '-priority'",
+      "ctx": {
+        "expected": "'last_seen', 'first_seen', 'count', 'priority', '-last_seen', '-first_seen', '-count' or '-priority'"
+      }
+    }
+  ]
+}

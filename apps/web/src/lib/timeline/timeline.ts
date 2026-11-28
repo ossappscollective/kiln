@@ -39,6 +39,8 @@ export const kindLabelKeys: Record<TimelineEventKind, string> = {
   competitor_change: k('timeline:kind.competitorChange'),
   review_spike: k('timeline:kind.reviewSpike'),
   rating_shift: k('timeline:kind.ratingShift'),
+  tracker_release: k('timeline:kind.trackerRelease'),
+  tracker_issue: k('timeline:kind.trackerIssue'),
   ad_campaign: k('timeline:kind.adCampaign'),
   price_change: k('timeline:kind.priceChange'),
   press: k('timeline:kind.press'),
@@ -60,6 +62,8 @@ export const kindIcons: Record<TimelineEventKind, IconName> = {
   competitor_change: 'eye',
   review_spike: 'inbox',
   rating_shift: 'star',
+  tracker_release: 'rocket',
+  tracker_issue: 'alert',
   ad_campaign: 'trending-up',
   price_change: 'tag',
   press: 'message',
@@ -82,6 +86,9 @@ const labelKeys = {
   competitorChange: k('timeline:event.competitorChange'),
   reviewSpike: k('timeline:event.reviewSpike'),
   ratingShift: k('timeline:event.ratingShift'),
+  trackerIssue: k('timeline:event.trackerIssue'),
+  trackerIssueRelease: k('timeline:event.trackerIssueRelease'),
+  trackerRelease: k('timeline:event.trackerRelease'),
 };
 
 /** The words for the kinds of change of a competitor listing (the codes the server sends in `kinds`, separated by commas). */
@@ -146,6 +153,16 @@ export function eventText(e: Pick<TimelineEvent, 'kind' | 'origin' | 'title' | '
         after: Number(p.after ?? 0),
         count,
       });
+    // The tracker's markers (docs/adr/0075-error-tracker.md): counts and the store version only; the issue's own title is shown in the drawer, as untrusted text.
+    case 'trackerIssue':
+      return p.release
+        ? t(labelKeys.trackerIssueRelease, {
+            events: Number(p.events ?? 0),
+            release: String(p.release),
+          })
+        : t(labelKeys.trackerIssue, { events: Number(p.events ?? 0) });
+    case 'trackerRelease':
+      return t(labelKeys.trackerRelease, { release: String(p.release ?? '') });
     default:
       return t(kindLabelKeys[e.kind]);
   }
