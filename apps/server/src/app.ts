@@ -21,6 +21,7 @@ import { type CiContext, createCiContext } from './modules/ci/service.ts';
 import { type EasDeps, easModule } from './modules/eas/index.ts';
 import { type ExperimentsDeps, experimentsModule } from './modules/experiments/index.ts';
 import { insightsModule } from './modules/insights/index.ts';
+import { lifecycleModule } from './modules/lifecycle/index.ts';
 import { type ListingDeps, listingModule } from './modules/listing/index.ts';
 import type { ModuleShared } from './modules/module.ts';
 import { type MonetizationDeps, monetizationModule } from './modules/monetization/index.ts';
@@ -514,6 +515,7 @@ export function createApp(deps: AppDeps) {
   );
   experimentsModule.mount(app, services, deps.experiments, shared);
   timelineModule.mount(app, services, undefined, shared);
+  lifecycleModule.mount(app, services, undefined, shared);
   testflightModule.mount(app, services, deps.testflight, shared);
   insightsModule.mount(app, services, undefined, shared);
   ratingsModule.mount(app, services, undefined, shared);
