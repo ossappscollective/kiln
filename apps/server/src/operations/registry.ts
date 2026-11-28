@@ -1,3 +1,4 @@
+import { activityOperations } from '../modules/activity/operations.ts';
 import { adsOperations } from '../modules/ads/operations.ts';
 import { aiOperations } from '../modules/ai/operations.ts';
 import { alertOperations } from '../modules/alerts/operations.ts';
@@ -67,6 +68,7 @@ const drafts: Draft[] = [
   ...aiOperations,
   ...analyticsOperations,
   ...alertOperations,
+  ...activityOperations,
   ...chatOperations,
   ...stepUpOperations,
   ...twoFactorOperations,

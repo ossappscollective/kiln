@@ -42,13 +42,15 @@ import { getApp, type ManagedApp } from '../../services/apps.ts';
 import { recordAudit } from '../../services/audit.ts';
 import { useCredentialSecret } from '../../services/credentials.ts';
 import { emitEvent } from '../../services/events.ts';
-import { type Failure, failure } from '../../services/repositories.ts';
 import {
-  credentialLane,
-  mapPool,
-  pipelineSettings,
-  syncActivity,
-} from '../../services/sync-pipeline.ts';
+  jobProgress,
+  reportAdvance,
+  reportFailure,
+  reportStep,
+  reportTotal,
+} from '../../services/job-progress.ts';
+import { type Failure, failure } from '../../services/repositories.ts';
+import { credentialLane, mapPool, pipelineSettings } from '../../services/sync-pipeline.ts';
 import { getSettings } from '../../services/workspace-settings.ts';
 import {
   capProductPoints,
@@ -972,15 +974,30 @@ export async function syncAnalytics(
     };
   }
   running.add(app.id);
-  const endActivity = syncActivity.begin(input.workspaceId, app.id, 'analytics', ctx.now());
   try {
-    return await run(ctx, app, input.workspaceId, actor, options, settings);
+    return await jobProgress.track(
+      {
+        workspaceId: input.workspaceId,
+        kind: 'analytics_sync',
+        appId: app.id,
+        source: options.trigger === 'schedule' ? 'scheduled' : 'manual',
+        now: ctx.now,
+      },
+      async () => {
+        const result = await run(ctx, app, input.workspaceId, actor, options, settings);
+        const failed = result.ok
+          ? result.sync.sources.find((r) => r.status === 'failed')
+          : undefined;
+        if (!result.ok) reportFailure(String(result.body.error));
+        else if (failed?.status === 'failed') reportFailure(failed.errorCode);
+        return result;
+      },
+    );
   } catch {
     // Nothing may escape: a bug here must not stop the scheduler or the worker.
     return { ...failure(502, 'sync_failed', analyticsErrorMessages.sync_failed), transient: false };
   } finally {
     running.delete(app.id);
-    endActivity();
   }
 }
 
@@ -1044,7 +1061,10 @@ async function run(
   );
   const stateOf = (source: AnalyticsSource) => states.find((r) => String(r.source) === source);
 
+  // One step per source, in the order they start (three at a time): the panel shows the count and the latest one.
+  reportTotal(wanted.length);
   const readSource = async (source: AnalyticsSource): Promise<void> => {
+    reportStep(source);
     const startedAt = ctx.now();
     const base = {
       workspaceId,
@@ -1172,6 +1192,7 @@ async function run(
       results.push({ source, status: 'failed', errorCode: c.code, transient: c.transient });
     } finally {
       clearTimeout(timer);
+      reportAdvance();
     }
   };
   // The sources are independent feeds: each keeps its own run record and state, and one failing never stops another.

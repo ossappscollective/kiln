@@ -509,3 +509,11 @@ new flags; whether Google Play "changes not sent for review" works for the conne
   the address (`#/reviews?apps=id1,id2`, combinable with rating, store, status, response, search and the rest), is sent to the server as `appIds` (already validated per workspace
   and per visible app; see [api/reviews](api/reviews.md)), works with "Show more" paging, and an id of the address that is not a visible app is dropped. A line under the toolbar
   says what is filtered ("Reviews of Alpha and Beta, with 2 more filters.", with an All apps link); with no match the empty state names the apps and offers All apps and Clear filters.
+
+## Background activity button (2026-11-28, [ADR 0070](adr/0070-job-progress.md))
+
+- **Where.** The top bar, left of the alert bell and with the same size, popover, focus return, Escape and click-outside behaviour. Shown to anyone who can read apps. The badge is the number of runs
+  running now ("9+" past nine), in the accent colour (running is not an alarm); the button's name says the count ("Background activity, 2 running").
+- **Panel.** Running first, each with a bar: a bar of steps with "2 of 4 · Android vitals" when the run counts its steps, the browser's indeterminate bar and "In progress" when it cannot (never a made-up
+  percentage). Then Waiting, then Recently finished (the last 20): done and failed with the reason in words, and **Try again** for a failed run of an app whose kind the sync plan already queues
+  (only for a role that may sync). Empty state: "Nothing is running in the background." It is a poll (3 s while something runs or the panel is open, 20 s otherwise, visible page only).
