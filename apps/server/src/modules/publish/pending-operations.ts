@@ -708,6 +708,14 @@ export const pendingOperations: Draft[] = [
     description:
       'Read-only, stored state only (no store or repository is read), same right as `getAppPendingCart` (`listing.read`). `id` is the id of an item of that cart (`listing:\u2026`, `graphics:\u2026`, `release:\u2026`, `review_reply:\u2026`; a `price:\u2026` item carries no extra: its before and after per territory are in the cart). A listing text carries the staged text and the text last known in the store (`before`, null when none is stored), a release field its staged value (`before` is null: the store is not read), a graphics set the images the last remembered store read held (`before`, null when there was no read) and the staged files, as same origin image addresses of Kiln\u2019s own routes, a reply the draft and the review it answers. A text over 8000 characters is cut (`truncated`); at most 30 images per side. The item must be in this app\u2019s cart (404 otherwise, also for another workspace\u2019s id). `version` is the item\u2019s version in the cart.',
     risk: 'read',
+    mcp: {
+      tool: 'get_pending_cart_item',
+      description:
+        'One item of the pending cart (id from get_pending_cart) with its full before and after: a staged listing text next to the text last known in the store, a staged release field, the images of a graphics set (with `oid`s for get_staged_graphic_image), or a reply draft with its review. Read only: nothing is sent.',
+      units:
+        '`before` is null when the store was never read for it, not empty. Texts are as staged, in characters.',
+      untrusted: ['value', 'before', 'after', 'text', 'summary', 'title', 'excerpt', 'message'],
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({
@@ -769,6 +777,13 @@ export const pendingOperations: Draft[] = [
     description:
       'Read-only, stored state only (no store is contacted), same right as `getAppPending` (`listing.read`). `kind` and `id` are the `kind` and `id` of an item of `getAppPending`; the staged kinds (`listing_text`, `asset_set`, `release_field`) are cart items, read with `getAppPendingCartDetail` (`listing:<ref id>`, `graphics:<id>`, `release:<id>`). A pushed draft lists what the push wrote (locale and field of each text, locale, slot and file count of each set, the draft release of Google Play): never a text, a file or a hash. A draft release carries track and version codes, a version in review or approved its version, track and status as of the last sync, a due rollout step the plan version, percent and planned time. At most 200 texts and 200 sets (`truncated`). `404` when the item is not in this app\u2019s pending view now (also for another workspace\u2019s app), `400` for a missing or unknown `kind` or a missing `id`.',
     risk: 'read',
+    mcp: {
+      tool: 'get_pending_item',
+      description:
+        'What one pending item that is not a staged change contains: a pushed draft (what the push wrote), a draft release, a version in review or approved, or a due rollout step. Use `kind` and `id` from get_pending_changes.',
+      units: 'Read only, stored state: no store is contacted, so state is as of the last sync.',
+      untrusted: ['message', 'detail', 'title', 'label'],
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({
@@ -936,6 +951,13 @@ export const pendingOperations: Draft[] = [
     description:
       'What `publishStoreBatch` did, kept on the server so a failure survives a reload and shows in another browser: per step the error code, the HTTP status, the outcome, the server\u2019s sentence and what the store said (its reason code and sentence), sanitised and cut. The newest five runs of an app are kept; they are deleted with the app.',
     risk: 'read',
+    mcp: {
+      tool: 'list_publish_runs',
+      description:
+        'The latest batch publishes of an app (the newest five): per step the outcome, the error code and what the store said when a step failed. The history of what was sent, not what blocks a submit now (get_publish_readiness).',
+      units: "Times are epoch milliseconds (UTC). The store's sentence is third party text.",
+      untrusted: ['message', 'detail', 'title', 'reason'],
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     responses: {

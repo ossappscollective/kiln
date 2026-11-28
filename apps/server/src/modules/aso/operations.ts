@@ -449,6 +449,14 @@ export const asoOperations: Draft[] = [
     description:
       "Reads what Kiln stored from Apple's public customer-reviews feed (no store is called). `days` 1 to 90, default 28. A Google Play competitor is listed with `state: unavailable`: Google Play has no official way to read the reviews of an app you do not own, and Kiln does not scrape it. `own` (the same figures for this app, from its stored reviews) is null without `reviews.read`. Docs: docs/api/competitor-reviews.md.",
     risk: 'read',
+    mcp: {
+      tool: 'get_competitor_review_stats',
+      description:
+        "The reviews of the followed App Store competitors: average rating, trend and latest reviews, with this app's own figures beside them.",
+      units:
+        "`days` 1 to 90 (default 28). Read from Apple's public customer-reviews feed and stored; a Google Play competitor is `state: unavailable`. `own` is null without the reviews right.",
+      untrusted: ['name', 'title', 'body', 'text', 'author', 'authorName'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     responses: {
@@ -661,6 +669,14 @@ export const asoOperations: Draft[] = [
       asoNote +
       "Newest first, paged with `before` (the `detectedAt` of the last change you have) and `limit` (1 to 50, default 10). Reads what Kiln stored: no store is called. History starts when the competitor was followed (`watching.since`); a Google Play competitor is `watching.state: not_watched` because Kiln does not read Google Play pages. Kept 180 days and 200 changes per competitor. Each change has `before` and `after` (image addresses of Apple's CDN and short texts, all public); show images through `getAsoCompetitorImage` with the refs `c.<id>.<b|a>.<icon|p|i>.<n>`. Docs: docs/api/aso.md.",
     risk: 'read',
+    mcp: {
+      tool: 'list_competitor_changes',
+      description:
+        'The listing changes Kiln found on a followed App Store competitor, newest first: what the title, subtitle, description, icon and screenshots were before and after. Images are shown with get_competitor_graphic_image using the refs the change carries.',
+      units:
+        '`detectedAt` is epoch milliseconds (UTC). History starts when the competitor was followed (`watching.since`) and is kept 180 days; a Google Play competitor is not watched. Page with `before` (the `detectedAt` of the last change you have).',
+      untrusted: ['before', 'after', 'name', 'title', 'subtitle', 'description', 'text'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({
@@ -731,6 +747,12 @@ export const asoOperations: Draft[] = [
     description:
       'The client sends a `ref` into what Kiln stored (`icon`, `s.p.<n>` iPhone and `s.i.<n>` iPad of the latest read, `c.<changeId>.<b|a>.<icon|p|i>.<n>` of a change), never an address. Fetches from `mzstatic.com` only (https, redirects checked, resolved addresses checked, 2 MiB cap, type sniffed from the bytes, per workspace limit) and serves it with the safe image headers, `Cache-Control: private` with `ETag` and stale-while-revalidate. `404` for a ref that names nothing stored.',
     risk: 'read',
+    mcp: {
+      tool: 'get_competitor_graphic_image',
+      description:
+        'One stored competitor screenshot or icon as a picture, by `competitorId` (from list_aso_competitors) and a `ref`: `icon`, `s.p.<n>` (iPhone screenshot n of the latest read), `s.i.<n>` (iPad) or `c.<changeId>.<b|a>.<icon|p|i>.<n>` from list_competitor_changes. `size` is the long side: 96, 160 (default), 320 or 640.',
+      image: { maxBytes: 1500000, source: 'competitor' },
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     rateLimited: true,
@@ -771,6 +793,15 @@ export const asoOperations: Draft[] = [
       asoNote +
       'Newest first. A snapshot is stored on the first look, when something changed, and as a heartbeat. `diff` is the newest snapshot that recorded changes, with the one before it.',
     risk: 'read',
+    mcp: {
+      tool: 'get_competitor_history',
+      description:
+        'The stored snapshots of one followed competitor (its listing as Kiln saw it over time) and its latest change.',
+      units:
+        'Newest first. A snapshot is stored on the first look, when something changed, and as a heartbeat, so a missing day is not a gap in the listing. Snapshots are left out of the compact form: pass expand: true.',
+      untrusted: ['name', 'latest', 'diff', 'snapshots'],
+      verbose: ['snapshots'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({ limit: z.number().int().min(1).max(500).optional() }),
@@ -864,6 +895,14 @@ export const asoOperations: Draft[] = [
       asoNote +
       'Per locale of the tracked keywords, against the stored live listing (sync the app first). `status` is strong, covered, partial, description_only (iOS: only in the description, which the store may not search) or missing. `indexedFields` and `assumptions` say which fields count: these are UNVERIFIED against the stores’ own documentation. For iOS the hidden keyword field is measured against its 100 byte budget (`keywordField`).',
     risk: 'read',
+    mcp: {
+      tool: 'get_aso_fit',
+      description:
+        'How well the live listing covers the tracked keywords, per locale: each keyword is strong, covered, partial, description_only (iOS: only in the description, which the store may not search) or missing. The base for deciding what to put in the title, subtitle and keyword field.',
+      units:
+        '`indexedFields` and `assumptions` say which fields count; they are not verified against the store. Reads the stored live listing: sync the app first.',
+      untrusted: ['term', 'keyword'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({ locale: z.string().optional() }),
@@ -907,6 +946,13 @@ export const asoOperations: Draft[] = [
       asoNote +
       'Phrases that occur often in those stored texts and are not tracked yet. `localScore` is a frequency in the texts, NOT a search volume or a popularity: no free store source publishes one. Suggestions only; nothing is tracked until a person adds it.',
     risk: 'read',
+    mcp: {
+      tool: 'get_aso_ideas',
+      description:
+        "Keyword ideas mined from the app's own listing and the followed competitors' listings, for one locale.",
+      units: 'Ideas are suggestions from text mining, not search volumes.',
+      untrusted: ['term', 'terms', 'from', 'apps', 'name'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     query: asoLocaleQuery,
@@ -967,6 +1013,13 @@ export const asoOperations: Draft[] = [
       asoNote +
       'From the stored top results of the latest check of each keyword, per country, without the own app and the ones already followed. Nothing is followed until a person calls `addAsoCompetitor`.',
     risk: 'read',
+    mcp: {
+      tool: 'get_aso_competitor_suggestions',
+      description:
+        'Apps that rank for several of the tracked keywords: competitors worth following.',
+      units: '`minKeywords` is how many of your keywords an app must rank for (default 2).',
+      untrusted: ['name', 'term', 'terms', 'apps'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({
@@ -1005,6 +1058,22 @@ export const asoOperations: Draft[] = [
       asoNote +
       'The copy of the listing the last sync stored, per locale (the live copy when there is one): App Store name, subtitle and keyword field, or Google Play title, short and full description (`title`, `subtitle`, `keywords`, `shortDescription`, `description`; the App Store description is left out because the store does not search it). No store is contacted. `readAt` is when the listing was last read from the store. Google Play has no hidden keyword field: the web extracts terms from the text and says so.',
     risk: 'read',
+    mcp: {
+      tool: 'get_aso_listing_keywords',
+      description:
+        'The stored listing text of every locale, to read which keywords it sets: App Store name, subtitle and keyword field, or Google Play title, short and full description.',
+      units:
+        'From the last sync of the store (the live copy when there is one), not the staged text. Lengths are in characters; the App Store keyword field counts bytes in the store. The App Store description is left out.',
+      untrusted: [
+        'title',
+        'subtitle',
+        'keywords',
+        'shortDescription',
+        'description',
+        'text',
+        'name',
+      ],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     partial: true,
@@ -1028,6 +1097,14 @@ export const asoOperations: Draft[] = [
     summary: 'The same term in each tracked country and locale as one row',
     description: asoNote,
     risk: 'read',
+    mcp: {
+      tool: 'get_aso_markets',
+      description:
+        'The same tracked term in each country and locale as one row: where a keyword ranks well and where it does not.',
+      units:
+        'Ranks are positions in the store search (1 is best); null is not ranked or not checked, never 0.',
+      untrusted: ['term'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     partial: true,

@@ -195,6 +195,15 @@ export const timelineOperations: Draft[] = [
     description:
       'Read-only, from what is stored (no store is contacted). `metric` is one of the `metrics` of the answer (only those with data; default first-time downloads). `from` and `to` default to the last 90 days up to yesterday; the range plus `days` is at most 400 days. Events come from Kiln (versions released or rolling out, phased rollout steps, texts and graphics pushed to a store draft, changes seen in the live listing, experiments) and from people (`ad_campaign`, `price_change`, `press`, `other`). `impact` compares the metric’s `days` days before the day the change reached the store with the days after it: a rate by a two-proportion z-test, a count by a Poisson approximation, an amount not at all (`not_tested`). A verdict needs a whole week of days after the change; below that it says `too_early`. It is a before and after comparison, never proof of cause: `others` counts the other events in the same weeks. Graphics and listing text of an App Store app go live with the next version released on or after the day they were pushed (`liveDay`; null while none is out).',
     risk: 'read',
+    mcp: {
+      tool: 'get_app_timeline',
+      description:
+        "One metric of an app as a daily series (downloads by default; `metrics` lists the others that have data) with the events around it (releases, rollouts, listing text and graphics changes, experiments, competitor changes, and a person's own notes) and, for each event, the before and after of the metric. Use it to judge whether a change moved the number.",
+      units:
+        'Days are UTC calendar days, YYYY-MM-DD. `points[].value: null` is no number for that day, never zero. `impact` compares `days` days before and after the event day: read `verdict`, `caveats`, `confidence` (a two-sided test, not proof) and `others` (other events inside the windows) before believing a change. `latest` is the newest day the store has finished changing.',
+      untrusted: ['title', 'note', 'name'],
+      limits: { maxArray: 120 },
+    },
     access: { action: 'analytics.read' },
     appScope,
     query: z.object({
@@ -215,6 +224,14 @@ export const timelineOperations: Draft[] = [
     description:
       'Read-only. Takes the newest graphics push Kiln made, finds the day it went live, and compares the page download rate and the downloads of the days since (at most 28) with the same number of days before. `state`: `no_change` (Kiln has seen no graphics push), `waiting` (pushed, but the App Store version carrying it is not out yet), `ok`. Each result has the same `verdict` words as the timeline; before a week of days it says `too_early` and `daysToFirstRead`. Not proof of cause.',
     risk: 'read',
+    mcp: {
+      tool: 'get_graphics_impact',
+      description:
+        'Did the newest screenshots and graphics work: the page download rate and the downloads of the days since they went live, against as many days before. `state` says whether there is anything to compare (`no_change`, `waiting`, `ok`).',
+      units:
+        'Days are UTC calendar days, YYYY-MM-DD. Same reading rules as get_app_timeline: check `verdict`, `caveats` and `others`.',
+      untrusted: ['name'],
+    },
     access: { action: 'analytics.read' },
     appScope,
     responses: { '200': { description: 'The comparison.', schema: graphicsSchema } },
@@ -278,6 +295,14 @@ export const timelineOperations: Draft[] = [
     description:
       'Read-only, from what is stored. `kind` is `week` (Monday to Sunday), `month` or `year` (calendar, UTC days); `day` is any day inside the period (default: the newest period that has ended). A period still running is `partial`: it is compared with the same number of days at the start of the one before. Whole periods of different length (February against March, a leap year) say `lengthsDiffer`: totals are not like for like. A figure has a `change` only when both periods have a value for at least 80% of their days (`uncompared` says why not). Also: the top countries by downloads, the sources the store splits the numbers by (App Store), the reviews written in the period with the average and low ratings still without a reply (counts only; no review text), and the timeline events of the period.',
     risk: 'read',
+    mcp: {
+      tool: 'get_app_report',
+      description:
+        'A weekly, monthly or yearly report of an app: each figure of the period against the period before, downloads by country and by source, the reviews of both periods, and the events inside it.',
+      units:
+        'Days are UTC calendar days, YYYY-MM-DD. `partial: true` is a period still running, compared with the same part of the one before. A figure with `uncompared` set has no fair comparison; `missingDays` counts days without numbers. `null` is no number, never zero.',
+      untrusted: ['name', 'title', 'note'],
+    },
     access: { action: 'analytics.read' },
     appScope,
     query: z.object({ kind: z.enum(reportKinds).optional(), day: z.string().optional() }),

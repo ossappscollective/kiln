@@ -168,6 +168,14 @@ export const listingOperations: Draft[] = [
     tags: ['listing'],
     summary: 'How a listing field changed between syncs',
     risk: 'read',
+    mcp: {
+      tool: 'get_listing_history',
+      description:
+        'How a listing field (title, subtitle, description, keywords, release notes ...) changed between syncs, per locale, newest first: the text before and after and when Kiln saw it.',
+      units:
+        'Times are epoch milliseconds (UTC) of the sync that saw the change, not of the edit. Page with `cursor`.',
+      untrusted: ['value', 'before', 'after', 'text', 'from', 'to'],
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({
@@ -189,6 +197,14 @@ export const listingOperations: Draft[] = [
     description:
       'Read-only: reads the connected repository (a local clone when there is one, else GitHub) and writes nothing, not even to this server\u2019s database. Only the first bytes of each image are read to get its size; a GitHub read has a budget and says `partial` when it ran out. The index is cached per commit. `storeSide` is reserved for the store\u2019s own counts and is null. The checks are against the specs as documented in docs/api/assets.md, never against a store. Rate limited per workspace when it has to read the repository.',
     risk: 'read',
+    mcp: {
+      tool: 'get_repo_graphics',
+      description:
+        "The screenshots, graphics and icons in the app's repository (not the store), grouped by set and locale, each with its size, format and the problems found against the documented store specs.",
+      units:
+        'Sizes are pixels; file sizes are bytes. Checks are against the specs in docs/api/assets.md, never against a store. `partial` means a GitHub read ran out of budget. Look at a file with get_repo_graphic_image.',
+      untrusted: ['path', 'name', 'file', 'message'],
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     rateLimited: true,
@@ -210,6 +226,12 @@ export const listingOperations: Draft[] = [
     description:
       'Only a path the index lists for this app. The type is sniffed from the bytes (png, jpeg, webp or gif), never svg or html; `Content-Disposition: inline`, `X-Content-Type-Options: nosniff` and a sandboxing CSP are set. `ETag` is the git blob id and `If-None-Match` is answered with `304`. Files over 8 MB are refused (`413`). The image is not resized: the browser scales it.',
     risk: 'read',
+    mcp: {
+      tool: 'get_repo_graphic_image',
+      description:
+        "One image from the app's repository as a picture, by the `path` an asset of get_repo_graphics lists. Not resized: files over 2 MB are refused, so compare large screenshots through get_store_graphic_image.",
+      image: { maxBytes: 2000000, source: 'repository' },
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     rateLimited: true,
@@ -256,6 +278,14 @@ export const listingOperations: Draft[] = [
     description:
       'Reads the store through the app\u2019s credential (audited as `credential.use`, purpose `store.images_read`) and changes nothing in it. App Store: the editable version if there is one, else the live one; Google Play: the live listing. Kept for 60 seconds. Images have an opaque `ref` (never a store address) for the thumbnail route. `429 rate_limited` when the workspace reads the store too often.',
     risk: 'read',
+    mcp: {
+      tool: 'get_store_graphics',
+      description:
+        'The screenshot sets, app previews and icon the store holds for the app, per locale and device: how many there are, their order and size, and a `ref` for each to look at it with get_store_graphic_image. App Store: the editable version if there is one, else the live one; Google Play: the live listing.',
+      units:
+        "Reads the store through the app's credential (audited), kept for 60 seconds; pass `fresh=1` to read again. `ref` is opaque and expires: read this again when an image says ref_expired.",
+      untrusted: ['name', 'label', 'caption'],
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     rateLimited: true,
@@ -279,6 +309,14 @@ export const listingOperations: Draft[] = [
     description:
       'Per set and file: `identical`, `likely_same` (no checksum on the store side: compared by size), `differs`, `only_repo`, `only_store`. Reads the store (cached 60 seconds) and the repository (the asset index, and files only where the store gives a checksum, within a budget). Changes nothing.',
     risk: 'read',
+    mcp: {
+      tool: 'get_graphics_diff',
+      description:
+        "The repository's graphics against the store's, file by file: identical, likely_same (compared by size, the store has no checksum), differs, only_repo or only_store. Shows what is not live yet and what the store has that the repository lost.",
+      units:
+        'Reads the store (cached 60 seconds) and the repository within a budget; `partial` says it ran out.',
+      untrusted: ['path', 'name', 'file'],
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     rateLimited: true,
@@ -296,6 +334,12 @@ export const listingOperations: Draft[] = [
     description:
       'Fetches from the store\u2019s image hosts only (https, an allowlist of hosts checked again on every redirect, resolved addresses checked, a size cap, a timeout), sniffs the type from the bytes and serves it with the safe image headers. `ETag` is derived from the ref: `If-None-Match` is answered with `304`. `404 ref_expired` when the ref is not known any more (read the comparison again).',
     risk: 'read',
+    mcp: {
+      tool: 'get_store_graphic_image',
+      description:
+        'One store screenshot, app preview poster or icon as a picture, from a `ref` of get_store_graphics. `size` is the long side in pixels: 160, 320 (default) or 640 (use 640 to read the text on a screenshot).',
+      image: { maxBytes: 1500000, source: 'store' },
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     rateLimited: true,
