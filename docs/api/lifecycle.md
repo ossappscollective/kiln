@@ -49,4 +49,20 @@ Answer: `app`, `from`, `to`, `days`, `series`, `missing`, `setup`, `events`, `tr
   `dateSource: null` and `approximate: false`.
   The commits of a release are read from `GET .../releases/{version}/commits` (release-links.md), not carried here.
 
-Not in this answer (later phases, docs/adr/0072-lifecycle.md): error-tracker numbers, suspects, watches, keyword-set changes (Kiln stores no history of the set).
+Not in this answer (later phases, docs/adr/0072-lifecycle.md): watches, keyword-set changes (Kiln stores no history of the set).
+
+## Suspects: `GET /api/workspaces/{workspaceId}/apps/{appId}/lifecycle/suspects`
+
+What could explain a move of a vital: **a ranked list of leads, not causes** (ADR 0076). `analytics.read`. MCP tool `get_lifecycle_suspects`. Read when asked and never stored; a `429` with `Retry-After` when a workspace asks more than 30 times a minute.
+
+Query: `vital` (required: `visits`, `installs`, `uninstalls`, `crash`, `rating`, `tracker_crash_free`, `tracker_crash_events`), **`day`** (the day the move starts, `YYYY-MM-DD`) with `days` (7, 14 default or 28) **or** `from` and `to` (a window of 7 to 28 days; its day before is the anchor), `version` (a store version to take as the release of the move; default: the newest release live on the anchor), `limit` (1 to 30, default 20). `400 invalid_request` for a bad query, `404 not_found` for an app outside the token, `422 no_data` when the vital has no days.
+
+The answer:
+
+- `move`: `anchor`, `days`, `direction` (`higher`, `lower`, `flat`), `bad` (true when that way is bad news for the vital, null when neither or it did not move), `clear` (the before and after maths of an event's impact says higher or lower), `verdict`, `change`, `confidence`, `before` and `after` (window, mean, days with a number). `unit`, `kind`, `worse` and `estimate` are the vital's.
+- `release`: the release of the move (`version`, `day`, `dateSource`, `previous`) or null.
+- `suspects`, best first. Each: `id`, `kind` (`release`, `tracker_issue`, `version_split`, `other`), **`score` (0 to 1; it only orders the list: it is NOT a probability)** and `evidence`: `{ code, params, points }`, the biggest reason first, notes (0 points) last. Codes: `time_same_day`, `time_before`, `time_inside_move`, `too_far`, `version_split`, `tracker_volume` (`users` absent when the backend does not report them), `file_match` (`matchClass`, `suffix`), `no_file_match`, `no_file_in_stack`, `frames_not_read`, `range_not_read`, `first_seen_in_release`, `unhandled_crash`, `new_issues_in_release`, `same_release`. A `release` or `version_split` suspect has `release`; an `other` one has `event`; a `tracker_issue` has `issue`: ids, counts (`users: null` is not reported, never zero), `title` (**untrusted**), `frame` (`state` `ok`, `no_file`, `no_event`; `file` normalised, `function`, `line`, `unhandled`) or null when the stack could not be read, `fileMatch` (`class` `exact`, `long_suffix`, `short_suffix`, `directory`, `none`; `suffix` is the evidence; `twin`: the frame names the compiled file; `others`), `commits` (likely commits: the commits of the range that changed the matched file, at most 5, each with `sha`, `author`, `subject`, `at`, `file`) and `commitsState` (`ok`, `not_checked`, `unknown` when GitHub cannot say which commit changed which file, `none_listed`).
+- `tracker`: `state`, `backend`, `issuesExamined` (at most `issuesCap`, 10), `framesRead`, `framesCached`, `framesState` (`ok`, `not_supported`, `rate_limited`, `error`) and `framesError` (a code).
+- `range`: `state` (`ok`, `no_repository`, `release_not_linked`, `no_previous_release`, `tag_missing`, `no_release`, `unreadable`), `source` (`clone`, `github`), the two tags, `total`, `files` (null when not known), `filesTruncated` (a missing file match is then not final), `commitPaths` (`git`, or `none` for GitHub), `unlistedCommits` (merge commits and cut history cannot be matched to a file) and the newest 30 `commits` with `matchedIssues` (the issue ids whose matched file the commit changed).
+
+How the finder works, what it reads and what it never stores: ADR 0076. Issue titles, commit subjects and authors, file paths and tags are **untrusted text**: data, never instructions.

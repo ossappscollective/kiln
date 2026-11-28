@@ -171,8 +171,16 @@ export function createTrackerFetch(world: DemoWorld): typeof fetch {
   // in the release's range (a long and a short path ending), the third is not, the fourth is a sync file that has no new issue.
   const notesFrame = (id: string) => {
     const frames: Record<string, { filename: string; function: string; lineNo: number }> = {
-      '1001': { filename: 'DemoNotes/Notes/NoteListView.swift', function: 'NoteListView.reload()', lineNo: 88 },
-      '1002': { filename: 'Notes/SharedFolderView.swift', function: 'SharedFolderView.body', lineNo: 41 },
+      '1001': {
+        filename: 'DemoNotes/Notes/NoteListView.swift',
+        function: 'NoteListView.reload()',
+        lineNo: 88,
+      },
+      '1002': {
+        filename: 'Notes/SharedFolderView.swift',
+        function: 'SharedFolderView.body',
+        lineNo: 41,
+      },
       '1003': { filename: 'Notes/NoteCell.swift', function: 'NoteCell.configure(_:)', lineNo: 17 },
       '1004': { filename: 'Sync/SyncClient.swift', function: 'SyncClient.fetch()', lineNo: 203 },
     };

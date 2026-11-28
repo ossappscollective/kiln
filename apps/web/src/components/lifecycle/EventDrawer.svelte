@@ -71,10 +71,17 @@
   const issue = $derived(event?.kind === 'tracker_issue' ? (event.tracker ?? null) : null);
   const issueLink = $derived(safeLink(issue?.permalink));
   const trackerRelease = $derived(event?.kind === 'tracker_release' ? String(event.label?.params.release ?? '') : '');
-  // The vitals that moved clearly after a live event: a lead search makes sense only for them. The one that is bad news comes first.
+  // The vitals that moved after a live event: a lead search makes sense only for them. A clear verdict, or a level (a rating, a crash-free rate) that is compared and not
+  // tested and still changed; the vital the address asked for is always offered. The one that is bad news comes first.
+  const moved = (id: ImpactRow['id'], verdict: string): boolean => {
+    if (id === suspectsVital) return true;
+    if (verdict === 'higher' || verdict === 'lower') return true;
+    const change = event?.impact[id]?.change ?? null;
+    return verdict === 'not_tested' && change !== null && change !== 0;
+  };
   const movers = $derived(
     event && event.liveDay
-      ? rows.filter((r) => r.verdict === 'higher' || r.verdict === 'lower').sort((a, b) => (a.tone === 'bad' ? 0 : 1) - (b.tone === 'bad' ? 0 : 1))
+      ? rows.filter((r) => moved(r.id, r.verdict)).sort((a, b) => (a.tone === 'bad' ? 0 : 1) - (b.tone === 'bad' ? 0 : 1))
       : [],
   );
   let picked = $state<LifecycleMetricId | null>(null);

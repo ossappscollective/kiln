@@ -245,9 +245,7 @@ const evidenceSchema = z.object({
   code: z.enum(SUSPECT_EVIDENCE_CODES),
   params: z
     .record(z.union([z.string(), z.number()]))
-    .describe(
-      'Numbers and short names. `suffix` is UNTRUSTED TEXT (a path of the repository).',
-    ),
+    .describe('Numbers and short names. `suffix` is UNTRUSTED TEXT (a path of the repository).'),
   points: z
     .number()
     .describe('What this reason added to the score; 0 for a note (no file in the stack, ...).'),

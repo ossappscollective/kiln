@@ -148,7 +148,6 @@ import type {
   ListingChecksView,
 } from './insights/insights.ts';
 import type { LifecycleApi } from './lifecycle/lifecycle.ts';
-import type { SuspectsApi } from './suspects/suspects.ts';
 import type { ListingFixesView } from './listing/fixes.ts';
 import type { McpStatus } from './mcp.ts';
 import type {
@@ -235,6 +234,7 @@ import type {
   SubmitState,
 } from './store-submit.ts';
 import type { VersionPreview, VersionResult } from './store-version.ts';
+import type { SuspectsApi } from './suspects/suspects.ts';
 import type { SyncPlanEntry } from './sync-sources.ts';
 import type {
   CrashGroups,

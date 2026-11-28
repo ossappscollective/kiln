@@ -303,7 +303,14 @@
     overflow-wrap: anywhere;
   }
 
+  .reasons li {
+    display: flex;
+    gap: var(--space-2);
+    justify-content: space-between;
+  }
+
   .pts {
+    flex: none;
     font-size: var(--text-xs);
   }
 

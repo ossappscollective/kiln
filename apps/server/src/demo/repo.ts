@@ -722,8 +722,15 @@ export class DemoRepo extends BlobRepo {
     if (from !== 'v3.3.0' || to !== 'v3.4.0')
       return rangeFilesFromApi(this as unknown as HistoryApi, from, to, options);
     const t0 = this.world.seededAt;
-    const commit = (n: number, daysAgo: number, author: string, subject: string, paths: string[]) => ({
-      sha: SHA(n),
+    const commit = (
+      n: number,
+      daysAgo: number,
+      author: string,
+      subject: string,
+      paths: string[],
+    ) => ({
+      // A distinct short form for each commit (the shared SHA helper repeats one word, so the first seven characters would all look alike).
+      sha: (0xa41f9c2 + n * 7919).toString(16).padStart(7, '0').repeat(6).slice(0, 40),
       author,
       at: t0 - daysAgo * DAY,
       subject,

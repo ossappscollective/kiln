@@ -55,7 +55,7 @@ malformed `Link` header, issues of several apps in one project, and a `userCount
    `error_tracker.link_set` / `link_remove` with ids), sync (`apps.sync`). The Lifecycle read gains the vital, `tracker_issue` markers (a new issue first seen in the range at **50 events or 50 users**, a
    documented constant), `tracker_release` markers (a release only the tracker knows, dated by the tracker; a linked release has the store's marker, dated by the store/git rule) and a
    `tracker` block (state, backend, capabilities, split).
-9. **Suspects are L4.** No suspect-commit route exists in any of the three; this phase stores the issue's first release and reads the top in-app frame on demand, and builds no matching.
+9. **Suspects are L4** ([0076](0076-suspects.md)). No suspect-commit route exists in any of the three; this phase stores the issue's first release and reads the top in-app frame on demand; the matching is 0076.
 
 ## Capability table (from the spike; Sentry and Bugsink columns UNVERIFIED)
 
