@@ -1,0 +1,110 @@
+[
+  {
+    "ref": null,
+    "dateReleased": null,
+    "version": "com.explore-app.explore@ios@1.1.01+148",
+    "dateCreated": "2026-11-27T18:42:23.919Z",
+    "shortVersion": "com.explore-app.explore@ios@1.1.01+148",
+    "projects": [
+      {
+        "name": "explore-app",
+        "slug": "explore-app"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-27T18:26:57.629Z",
+    "version": "com.explore-app.explore@1.1.01+148",
+    "dateCreated": "2026-11-27T18:26:57.051Z",
+    "shortVersion": "com.explore-app.explore@1.1.01+148",
+    "projects": [
+      {
+        "name": "explore-app",
+        "slug": "explore-app"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-27T18:21:40.107Z",
+    "version": "com.explore-app.explore@1.1.01+147",
+    "dateCreated": "2026-11-27T11:13:27.987Z",
+    "shortVersion": "com.explore-app.explore@1.1.01+147",
+    "projects": [
+      {
+        "name": "explore-app",
+        "slug": "explore-app"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-27T10:53:39.498Z",
+    "version": "com.explore-app.explore@2.11.5+146",
+    "dateCreated": "2026-11-26T20:26:38.492Z",
+    "shortVersion": "com.explore-app.explore@2.11.5+146",
+    "projects": [
+      {
+        "name": "explore-app",
+        "slug": "explore-app"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-26T14:57:55.988Z",
+    "version": "com.explore-app.explore@1.1.01+22",
+    "dateCreated": "2026-11-26T14:57:55.264Z",
+    "shortVersion": "com.explore-app.explore@1.1.01+22",
+    "projects": [
+      {
+        "name": "explore-app",
+        "slug": "explore-app"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-26T14:37:39.919Z",
+    "version": "com.explore-app.explore@1.1.01+21",
+    "dateCreated": "2026-11-26T14:20:45.781Z",
+    "shortVersion": "com.explore-app.explore@1.1.01+21",
+    "projects": [
+      {
+        "name": "explore-app",
+        "slug": "explore-app"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  }
+]

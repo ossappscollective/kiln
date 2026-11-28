@@ -1,0 +1,1 @@
+{'<https://tracker.example/api/0/organizations/acme/issues/?project=3&limit=25>; rel="previous"; results="false", <https://tracker.example/api/0/organizations/acme/issues/?cursor=CURSOR&limit=25&project=3>; rel="next"; results="true"; cursor="CURSOR"'}

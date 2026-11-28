@@ -1,0 +1,182 @@
+[
+  {
+    "ref": null,
+    "dateReleased": "2026-11-24T22:21:54.405Z",
+    "version": "com.acme.wallet@ios@2.00.1+71",
+    "dateCreated": "2026-11-24T22:21:54.422Z",
+    "shortVersion": "com.acme.wallet@ios@2.00.1+71",
+    "projects": [
+      {
+        "name": "scanner",
+        "slug": "scanner"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-24T22:21:53.990Z",
+    "version": "com.acme.scanner@ios@2.00.1+92",
+    "dateCreated": "2026-11-24T22:21:54.015Z",
+    "shortVersion": "com.acme.scanner@ios@2.00.1+92",
+    "projects": [
+      {
+        "name": "scanner",
+        "slug": "scanner"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-24T22:21:51.586Z",
+    "version": "com.acme.wallet@android.playstore@2.00.1+90",
+    "dateCreated": "2026-11-24T22:21:51.606Z",
+    "shortVersion": "com.acme.wallet@android.playstore@2.00.1+90",
+    "projects": [
+      {
+        "name": "scanner",
+        "slug": "scanner"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-24T22:21:06.346Z",
+    "version": "com.acme.scanner@android.playstore@2.00.1+167",
+    "dateCreated": "2026-11-24T22:21:06.375Z",
+    "shortVersion": "com.acme.scanner@android.playstore@2.00.1+167",
+    "projects": [
+      {
+        "name": "scanner",
+        "slug": "scanner"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-23T22:25:15.865Z",
+    "version": "com.acme.scanner@ios@2.00.0+91",
+    "dateCreated": "2026-11-23T22:25:15.888Z",
+    "shortVersion": "com.acme.scanner@ios@2.00.0+91",
+    "projects": [
+      {
+        "name": "scanner",
+        "slug": "scanner"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-23T22:22:55.533Z",
+    "version": "com.acme.wallet@ios@2.00.0+70",
+    "dateCreated": "2026-11-23T22:22:55.550Z",
+    "shortVersion": "com.acme.wallet@ios@2.00.0+70",
+    "projects": [
+      {
+        "name": "scanner",
+        "slug": "scanner"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-23T22:13:47.657Z",
+    "version": "com.acme.wallet@android.playstore@2.00.0+89",
+    "dateCreated": "2026-11-23T22:13:47.675Z",
+    "shortVersion": "com.acme.wallet@android.playstore@2.00.0+89",
+    "projects": [
+      {
+        "name": "scanner",
+        "slug": "scanner"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-23T22:13:33.462Z",
+    "version": "com.acme.scanner@android.playstore@2.00.0+166",
+    "dateCreated": "2026-11-23T22:13:33.692Z",
+    "shortVersion": "com.acme.scanner@android.playstore@2.00.0+166",
+    "projects": [
+      {
+        "name": "scanner",
+        "slug": "scanner"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-22T12:33:08.514Z",
+    "version": "com.acme.scanner@android.playstore@1.26.2+165",
+    "dateCreated": "2026-10-22T13:56:44.132Z",
+    "shortVersion": "com.acme.scanner@android.playstore@1.26.2+165",
+    "projects": [
+      {
+        "name": "scanner",
+        "slug": "scanner"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  },
+  {
+    "ref": null,
+    "dateReleased": "2026-11-22T12:08:13.787Z",
+    "version": "com.acme.wallet@android.playstore@1.15.2+88",
+    "dateCreated": "2026-10-22T13:55:46.277Z",
+    "shortVersion": "com.acme.wallet@android.playstore@1.15.2+88",
+    "projects": [
+      {
+        "name": "scanner",
+        "slug": "scanner"
+      }
+    ],
+    "repository": null,
+    "url": null,
+    "data": {},
+    "commitCount": 0,
+    "deployCount": 0
+  }
+]

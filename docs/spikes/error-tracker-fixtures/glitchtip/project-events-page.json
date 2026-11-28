@@ -1,0 +1,412 @@
+[
+  {
+    "platform": "javascript",
+    "errors": null,
+    "id": "0000000000000000000000000000c4f0",
+    "eventID": "0000000000000000000000000000b725",
+    "projectID": 3,
+    "groupID": "4172",
+    "dateCreated": "2026-11-28T21:53:27.167Z",
+    "dateReceived": "2026-11-28T21:53:30.092Z",
+    "dist": null,
+    "culprit": "OCRDocument.save(/./app/models/OCRDocument.ts)",
+    "packages": {},
+    "type": "error",
+    "message": "TypeError: (Unhandled promise rejection): cannot read property 'map' of undefined",
+    "metadata": {
+      "type": "TypeError",
+      "value": "(Unhandled promise rejection): cannot read property 'map' of undefined",
+      "filename": "/./app/models/OCRDocument.ts",
+      "function": "OCRDocument.save"
+    },
+    "tags": [
+      {
+        "key": "device",
+        "value": "redacted"
+      },
+      {
+        "key": "os.name",
+        "value": "Android"
+      },
+      {
+        "key": "release",
+        "value": "com.acme.scanner@android.playstore@2.00.1+167"
+      },
+      {
+        "key": "user.id",
+        "value": "redacted"
+      },
+      {
+        "key": "environment",
+        "value": "production"
+      },
+      {
+        "key": "event.origin",
+        "value": "android"
+      },
+      {
+        "key": "isSideLoaded",
+        "value": "false"
+      },
+      {
+        "key": "installerStore",
+        "value": "com.android.vending"
+      },
+      {
+        "key": "event.environment",
+        "value": "nativescript"
+      }
+    ],
+    "entries": [
+      {
+        "type": "exception",
+        "data": {
+          "values": [
+            {
+              "type": "TypeError",
+              "value": "(Unhandled promise rejection): cannot read property 'map' of undefined",
+              "mechanism": {
+                "type": "generic",
+                "handled": true
+              },
+              "stacktrace": {
+                "frames": [
+                  {
+                    "filename": "/./app/models/OCRDocument.ts",
+                    "function": "OCRDocument.setFolder",
+                    "platform": "javascript",
+                    "context_line": "        this.save({}, true, false);",
+                    "inApp": true,
+                    "absPath": "~/bundle.js",
+                    "colNo": 14,
+                    "lineNo": 717
+                  },
+                  {
+                    "filename": "/./app/models/OCRDocument.ts",
+                    "function": "OCRDocument.save",
+                    "platform": "javascript",
+                    "context_line": "            data.pagesOrder = this.pages.map((p) => p.id);",
+                    "inApp": true,
+                    "absPath": "~/bundle.js",
+                    "colNo": 13,
+                    "lineNo": 570
+                  }
+                ]
+              },
+              "raw_stacktrace": {
+                "frames": [
+                  {
+                    "colno": 26,
+                    "in_app": true,
+                    "lineno": 286,
+                    "abs_path": "~/bundle.js",
+                    "filename": "~/bundle.js",
+                    "function": "setFolder",
+                    "platform": "javascript"
+                  },
+                  {
+                    "colno": 119,
+                    "in_app": true,
+                    "lineno": 260,
+                    "abs_path": "~/bundle.js",
+                    "filename": "~/bundle.js",
+                    "function": "save",
+                    "platform": "javascript"
+                  }
+                ]
+              }
+            }
+          ],
+          "hasSystemFrames": true
+        }
+      }
+    ],
+    "contexts": {
+      "os": {
+        "type": "os",
+        "name": "Android"
+      }
+    },
+    "context": null,
+    "user": {
+      "id": "redacted"
+    },
+    "sdk": {
+      "name": "sentry.nativescript",
+      "version": "redacted"
+    },
+    "title": "TypeError: (Unhandled promise rejection): cannot read property 'map' of undefined"
+  },
+  {
+    "platform": "javascript",
+    "errors": null,
+    "id": "0000000000000000000000000000c0c9",
+    "eventID": "0000000000000000000000000000b14e",
+    "projectID": 3,
+    "groupID": "4172",
+    "dateCreated": "2026-11-28T21:46:49.374Z",
+    "dateReceived": "2026-11-28T21:46:49.321Z",
+    "dist": null,
+    "culprit": "OCRDocument.save(/./app/models/OCRDocument.ts)",
+    "packages": {},
+    "type": "error",
+    "message": "TypeError: (Unhandled promise rejection): cannot read property 'map' of undefined",
+    "metadata": {
+      "type": "TypeError",
+      "value": "(Unhandled promise rejection): cannot read property 'map' of undefined",
+      "filename": "/./app/models/OCRDocument.ts",
+      "function": "OCRDocument.save"
+    },
+    "tags": [
+      {
+        "key": "device",
+        "value": "redacted"
+      },
+      {
+        "key": "os.name",
+        "value": "Android"
+      },
+      {
+        "key": "release",
+        "value": "com.acme.scanner@android.playstore@2.00.1+167"
+      },
+      {
+        "key": "user.id",
+        "value": "redacted"
+      },
+      {
+        "key": "environment",
+        "value": "production"
+      },
+      {
+        "key": "event.origin",
+        "value": "android"
+      },
+      {
+        "key": "isSideLoaded",
+        "value": "false"
+      },
+      {
+        "key": "installerStore",
+        "value": "com.android.vending"
+      },
+      {
+        "key": "event.environment",
+        "value": "nativescript"
+      }
+    ],
+    "entries": [
+      {
+        "type": "exception",
+        "data": {
+          "values": [
+            {
+              "type": "TypeError",
+              "value": "(Unhandled promise rejection): cannot read property 'map' of undefined",
+              "mechanism": {
+                "type": "generic",
+                "handled": true
+              },
+              "stacktrace": {
+                "frames": [
+                  {
+                    "filename": "/./app/models/OCRDocument.ts",
+                    "function": "OCRDocument.setFolder",
+                    "platform": "javascript",
+                    "context_line": "        this.save({}, true, false);",
+                    "inApp": true,
+                    "absPath": "~/bundle.js",
+                    "colNo": 14,
+                    "lineNo": 717
+                  },
+                  {
+                    "filename": "/./app/models/OCRDocument.ts",
+                    "function": "OCRDocument.save",
+                    "platform": "javascript",
+                    "context_line": "            data.pagesOrder = this.pages.map((p) => p.id);",
+                    "inApp": true,
+                    "absPath": "~/bundle.js",
+                    "colNo": 13,
+                    "lineNo": 570
+                  }
+                ]
+              },
+              "raw_stacktrace": {
+                "frames": [
+                  {
+                    "colno": 26,
+                    "in_app": true,
+                    "lineno": 286,
+                    "abs_path": "~/bundle.js",
+                    "filename": "~/bundle.js",
+                    "function": "setFolder",
+                    "platform": "javascript"
+                  },
+                  {
+                    "colno": 119,
+                    "in_app": true,
+                    "lineno": 260,
+                    "abs_path": "~/bundle.js",
+                    "filename": "~/bundle.js",
+                    "function": "save",
+                    "platform": "javascript"
+                  }
+                ]
+              }
+            }
+          ],
+          "hasSystemFrames": true
+        }
+      }
+    ],
+    "contexts": {
+      "os": {
+        "type": "os",
+        "name": "Android"
+      }
+    },
+    "context": null,
+    "user": {
+      "id": "redacted"
+    },
+    "sdk": {
+      "name": "sentry.nativescript",
+      "version": "redacted"
+    },
+    "title": "TypeError: (Unhandled promise rejection): cannot read property 'map' of undefined"
+  },
+  {
+    "platform": "native",
+    "errors": null,
+    "id": "00000000000000000000000000004be1",
+    "eventID": "000000000000000000000000000023ba",
+    "projectID": 3,
+    "groupID": "4327",
+    "dateCreated": "2026-11-28T21:38:01.771Z",
+    "dateReceived": "2026-11-28T21:38:06.136Z",
+    "dist": null,
+    "culprit": "",
+    "packages": {},
+    "type": "error",
+    "message": "Java_com_acme_scanner_CustomImageAnalysisCallback_00024Companion_nativeOCR",
+    "metadata": {
+      "value": "Segfault",
+      "function": "Java_com_acme_scanner_CustomImageAnalysisCallback_00024Companion_nativeOCR"
+    },
+    "tags": [
+      {
+        "key": "device",
+        "value": "redacted"
+      },
+      {
+        "key": "os.name",
+        "value": "Android"
+      },
+      {
+        "key": "release",
+        "value": "com.acme.scanner@android.playstore@2.00.1+167"
+      },
+      {
+        "key": "user.id",
+        "value": "redacted"
+      },
+      {
+        "key": "environment",
+        "value": "production"
+      },
+      {
+        "key": "event.origin",
+        "value": "android"
+      },
+      {
+        "key": "isSideLoaded",
+        "value": "false"
+      },
+      {
+        "key": "installerStore",
+        "value": "com.android.vending"
+      },
+      {
+        "key": "event.environment",
+        "value": "nativescript"
+      }
+    ],
+    "entries": [
+      {
+        "type": "exception",
+        "data": {
+          "values": [
+            {
+              "type": "SIGSEGV",
+              "value": "Segfault",
+              "mechanism": {
+                "meta": {
+                  "signal": {
+                    "name": "SIGSEGV",
+                    "number": 11
+                  }
+                },
+                "type": "signalhandler",
+                "handled": false,
+                "synthetic": true
+              },
+              "stacktrace": {
+                "frames": [
+                  {
+                    "package": "/redacted/lib.so",
+                    "image_addr": "0x7380466000",
+                    "instruction_addr": "0x7380536b74"
+                  },
+                  {
+                    "package": "/redacted/lib.so",
+                    "function": "Java_com_acme_scanner_CustomImageAnalysisCallback_00024Companion_nativeOCR",
+                    "image_addr": "0x72baa5e000",
+                    "symbol_addr": "0x72babb6dbc",
+                    "instruction_addr": "0x72babb6f10"
+                  },
+                  {
+                    "package": "/redacted/lib.so",
+                    "image_addr": "0x72baa5e000",
+                    "instruction_addr": "0x72babe9ce0"
+                  },
+                  {
+                    "package": "/redacted/lib.so",
+                    "image_addr": "0x72baa5e000",
+                    "instruction_addr": "0x72babe7f40"
+                  },
+                  {
+                    "package": "/redacted/lib.so",
+                    "image_addr": "0x72baa5e000",
+                    "instruction_addr": "0x72baea9828"
+                  },
+                  {
+                    "package": "/redacted/lib.so",
+                    "image_addr": "0x72baa5e000",
+                    "instruction_addr": "0x72baeb0f20"
+                  }
+                ],
+                "instruction_addr_adjustment": "none"
+              }
+            }
+          ],
+          "hasSystemFrames": false
+        }
+      }
+    ],
+    "contexts": {
+      "os": {
+        "type": "os",
+        "name": "Android"
+      }
+    },
+    "context": null,
+    "user": {
+      "id": "redacted"
+    },
+    "sdk": {
+      "name": "sentry.native.android",
+      "version": "redacted"
+    },
+    "title": "Java_com_acme_scanner_CustomImageAnalysisCallback_00024Companion_nativeOCR"
+  }
+]

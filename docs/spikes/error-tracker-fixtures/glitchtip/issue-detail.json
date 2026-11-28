@@ -1,0 +1,47 @@
+{
+  "id": "4327",
+  "count": "36",
+  "type": "error",
+  "level": "fatal",
+  "status": "unresolved",
+  "metadata": {
+    "value": "Segfault",
+    "function": "Java_com_acme_scanner_CustomImageAnalysisCallback_00024Companion_nativeOCR"
+  },
+  "project": {
+    "id": "3",
+    "platform": "react-native",
+    "slug": "scanner",
+    "name": "scanner"
+  },
+  "shortId": "DOCUMENTSCANNER-2L0",
+  "numComments": 0,
+  "stats": {
+    "24h": []
+  },
+  "shareId": null,
+  "logger": null,
+  "permalink": "https://tracker.example/scanner/issues/4327",
+  "statusDetails": {},
+  "subscriptionDetails": null,
+  "userCount": 0,
+  "matchingEventId": null,
+  "firstRelease": {
+    "shortVersion": "com.acme.scanner@android.playstore@1.26.1+164",
+    "dateCreated": "2026-10-19T18:15:53.127Z",
+    "dateReleased": "2026-10-19T18:15:52.771Z",
+    "version": "com.acme.scanner@android.playstore@1.26.1+164"
+  },
+  "lastRelease": {
+    "shortVersion": "com.acme.scanner@android.playstore@2.00.1+167",
+    "dateCreated": "2026-11-24T22:21:06.375Z",
+    "dateReleased": "2026-11-24T22:21:06.346Z",
+    "version": "com.acme.scanner@android.playstore@2.00.1+167"
+  },
+  "firstSeen": "2026-10-23T10:00:33.762Z",
+  "lastSeen": "2026-11-28T21:38:06.136Z",
+  "assignedTo": null,
+  "title": "Java_com_acme_scanner_CustomImageAnalysisCallback_00024Companion_nativeOCR",
+  "culprit": "",
+  "userReportCount": 0
+}

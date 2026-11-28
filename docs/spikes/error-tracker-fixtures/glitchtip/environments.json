@@ -1,0 +1,12 @@
+[
+  {
+    "name": "development",
+    "id": 18,
+    "isHidden": false
+  },
+  {
+    "name": "production",
+    "id": 4,
+    "isHidden": false
+  }
+]
