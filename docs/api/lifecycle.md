@@ -6,10 +6,10 @@ reachable with an API token that holds `analytics.read` (for a token restricted 
 ## GET /api/workspaces/{workspaceId}/apps/{appId}/lifecycle
 
 One app record is one platform: the page asks once per record. Query: `from`, `to` (YYYY-MM-DD; default the last 90 days up to yesterday; `to` is never after today), `days` 7, 14 (default) or 28
-(the window before and after an event used for `impact`), `impact` (a comma list of `visits`, `installs`, `uninstalls`, `crash`, `rating`; default every vital with data). The range plus `days`
+(the window before and after an event used for `impact`), `impact` (a comma list of `visits`, `installs`, `uninstalls`, `crash`, `rating`, `tracker_crash_free`, `tracker_crash_events`; default every vital with data). The range plus `days`
 is at most 400 days (`422 invalid_range`). `400 invalid_request` for a `days` or an `impact` it does not know.
 
-Answer: `app`, `from`, `to`, `days`, `series`, `missing`, `setup`, `events`.
+Answer: `app`, `from`, `to`, `days`, `series`, `missing`, `setup`, `events`, `tracker`.
 
 - `series`: only the vitals with at least one day of data, in the order `visits`, `installs`, `uninstalls`, `crash`, `rating`. Each: `id`, `unit` (`count`, `ratio` as a fraction, `rating`), `kind` (how the days
   around an event are compared: `ratio` a two-proportion test, `count` a Poisson approximation, `level` not tested), `worse` (`up`, `down` or null: which way is bad news), `estimate` (true for Apple
@@ -21,6 +21,12 @@ Answer: `app`, `from`, `to`, `days`, `series`, `missing`, `setup`, `events`.
 - `events`: the timeline's events of the range (docs/api/timeline.md: `id`, `day`, `kind`, `origin`, `label` as a code with parameters, `title`, `note`, `version`, `liveDay`, `waitsForRelease`) plus two
   kinds Kiln derives from the written reviews it stored: `review_spike` (label `reviewSpike`, params `count`, `days`, `low`, `usual`) and `rating_shift` (label `ratingShift`, params `before`, `after`,
   `count`), and each with `impact`: an object keyed by vital, each the timeline's impact (`before`, `after`, `change`, `confidence`, `verdict`, `caveats`, `others`) or null while the change is not live.
+
+- **The error tracker** (docs/api/error-tracker.md, ADR 0075): when one is connected, `series` also holds `tracker_crash_free` (a **rate**, 0 to 1, crash-free users else sessions, Sentry's release health) **or** `tracker_crash_events` (a **count** of crash events
+  per day), with `source: error_tracker`, `delayDays: 0` and notes (`tracker_sdk_only`, `tracker_events_not_a_rate`, `tracker_events_counted`, `tracker_all_events`). It is its own line, **never merged with `crash`**, and is never in `missing`. `events` also holds
+  `tracker_issue` (a new issue above the volume bar, with `tracker`: `issueId`, `shortId`, `level`, `status`, `events`, `users` (null when not reported), `firstSeen`, `lastSeen`, `firstRelease`, `firstReleaseVersion`, `permalink`; the event's `title` is the issue title,
+  **untrusted text**) and `tracker_release` (a release only the tracker knows; `dateSource: tracker`). The answer's `tracker` block: `state` (`not_connected`, `waiting`, `ready`, `error`), `backend`, `projectName`, `environment`, `crashKind`, `lastSuccessAt`,
+  `lastError` (a code), `lastSeriesDay`, `capabilities` and `versionSplit` (the top four store versions of the tracker vital).
 
 ## The rules
 

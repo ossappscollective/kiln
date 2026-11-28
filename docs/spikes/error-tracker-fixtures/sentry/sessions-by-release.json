@@ -1,10 +1,29 @@
 {
-  "start": "2026-11-25T00:00:00Z", "end": "2026-11-29T00:00:00Z", "query": "",
-  "intervals": ["2026-11-25T00:00:00Z", "2026-11-26T00:00:00Z", "2026-11-27T00:00:00Z", "2026-11-28T00:00:00Z"],
+  "start": "2026-11-25T00:00:00Z",
+  "end": "2026-11-29T00:00:00Z",
+  "query": "",
+  "intervals": [
+    "2026-11-25T00:00:00Z",
+    "2026-11-26T00:00:00Z",
+    "2026-11-27T00:00:00Z",
+    "2026-11-28T00:00:00Z"
+  ],
   "groups": [
-    { "by": { "release": "com.acme.notes@2.8.0+412" }, "totals": {},
-      "series": { "crash_free_rate(user)": [0.99, 0.985, 0.97, 0.96], "crash_free_rate(session)": [0.995, 0.99, 0.98, 0.975] } },
-    { "by": { "release": "com.acme.notes@2.7.1+405" }, "totals": {},
-      "series": { "crash_free_rate(user)": [0.999, 0.999, null, 0.998], "crash_free_rate(session)": [0.999, 0.999, null, 0.999] } }
+    {
+      "by": { "release": "com.acme.notes@2.8.0+412" },
+      "totals": {},
+      "series": {
+        "crash_free_rate(user)": [0.99, 0.985, 0.97, 0.96],
+        "crash_free_rate(session)": [0.995, 0.99, 0.98, 0.975]
+      }
+    },
+    {
+      "by": { "release": "com.acme.notes@2.7.1+405" },
+      "totals": {},
+      "series": {
+        "crash_free_rate(user)": [0.999, 0.999, null, 0.998],
+        "crash_free_rate(session)": [0.999, 0.999, null, 0.999]
+      }
+    }
   ]
 }

@@ -1,1 +1,7 @@
-{ "next": null, "previous": null, "results": [ { "id": 4, "team": "6c0e9f1e-2a45-4f3e-9d3f-0a6c2f1d5b11", "name": "Web", "slug": "web" } ] }
+{
+  "next": null,
+  "previous": null,
+  "results": [
+    { "id": 4, "team": "6c0e9f1e-2a45-4f3e-9d3f-0a6c2f1d5b11", "name": "Web", "slug": "web" }
+  ]
+}

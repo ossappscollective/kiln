@@ -1,18 +1,39 @@
 {
-  "eventID": "abc123", "id": "abc123", "dateCreated": "2026-10-20T07:00:00Z",
-  "tags": [{ "key": "release", "value": "com.acme.notes@2.8.0+412" }, { "key": "environment", "value": "production" }],
+  "eventID": "abc123",
+  "id": "abc123",
+  "dateCreated": "2026-10-20T07:00:00Z",
+  "tags": [
+    { "key": "release", "value": "com.acme.notes@2.8.0+412" },
+    { "key": "environment", "value": "production" }
+  ],
   "entries": [
     {
       "type": "exception",
       "data": {
         "values": [
           {
-            "type": "EXC_BAD_ACCESS", "value": "Attempted to dereference garbage pointer", "mechanism": { "type": "mach", "handled": false },
+            "type": "EXC_BAD_ACCESS",
+            "value": "Attempted to dereference garbage pointer",
+            "mechanism": { "type": "mach", "handled": false },
             "stacktrace": {
               "frames": [
-                { "filename": "UIKitCore", "function": "-[UIViewController presentViewController:]", "inApp": false },
-                { "filename": "Checkout/CheckoutSheet.swift", "function": "CheckoutSheet.present()", "lineNo": 88, "inApp": true },
-                { "filename": "Checkout/Router.swift", "function": "Router.route(_:)", "lineNo": 41, "inApp": true }
+                {
+                  "filename": "UIKitCore",
+                  "function": "-[UIViewController presentViewController:]",
+                  "inApp": false
+                },
+                {
+                  "filename": "Checkout/CheckoutSheet.swift",
+                  "function": "CheckoutSheet.present()",
+                  "lineNo": 88,
+                  "inApp": true
+                },
+                {
+                  "filename": "Checkout/Router.swift",
+                  "function": "Router.route(_:)",
+                  "lineNo": 41,
+                  "inApp": true
+                }
               ]
             }
           }
