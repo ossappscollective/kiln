@@ -19,7 +19,7 @@ import { columnIndex, normalizeHeader, parseDay, parseNumber, type Table } from 
  *   the Date column are UNVERIFIED: the parser accepts the likely variants and counts a value it does not know as filtered.
  * - `App Store Installations and Deletions` (APP_USAGE) is read for its Delete rows only: the metric `deletions`, opted-in users only. Its
  *   columns (Event, Download Type, App Version, Counts, Unique Devices) are the ones the research file lists; the value of the Event
- *   column (`Delete`) and the report as a whole are UNVERIFIED against a live account (docs/adr/0070-lifecycle.md).
+ *   column (`Delete`) and the report as a whole are UNVERIFIED against a live account (docs/adr/0072-lifecycle.md).
  * - Standard and Detailed variants exist. They map to the same metrics. Detailed drops rows under 5 users and adds noise; the
  *   variant is returned so the preview can say so.
  * - Only Counts (additive) are stored. Unique Counts are not additive across rows, so they are never summed.

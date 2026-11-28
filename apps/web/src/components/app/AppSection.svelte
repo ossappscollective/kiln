@@ -2,7 +2,7 @@
   AppSection: the screen of the open page, for the platforms in scope. The existing screens (listing, assets, reviews, builds, workflows,
   test builds, ASO, analytics, release) are mounted as they are, once per platform record where they are per platform; with several
   platforms in scope they sit under an iOS | macOS | Android tab list, one visible at a time.
-  Lifecycle (`lifecycle`, docs/adr/0070-lifecycle.md) is a page of its own: the store vitals with the events of the app, one record per platform.
+  Lifecycle (`lifecycle`, docs/adr/0072-lifecycle.md) is a page of its own: the store vitals with the events of the app, one record per platform.
   Four pages hold several old pages as views, chosen with a small segmented control (ViewSwitch) and kept in the address as `?view=`:
   Store listing (text, graphics), Insights (analytics, ASO and keywords), Builds (builds, workflows, test builds) and Reviews (store reviews,
   TestFlight feedback and crashes). The old addresses

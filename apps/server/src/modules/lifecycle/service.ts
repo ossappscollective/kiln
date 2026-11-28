@@ -32,7 +32,7 @@ import { addOverviewRange, impactFor, latestFinal } from '../timeline/service.ts
 import { derivedEvents } from './events.ts';
 
 /**
- * The Lifecycle read (docs/api/lifecycle.md, docs/adr/0070-lifecycle.md): the store vitals of an app as daily series, the events of the app,
+ * The Lifecycle read (docs/api/lifecycle.md, docs/adr/0072-lifecycle.md): the store vitals of an app as daily series, the events of the app,
  * and what happened around each event for the vitals asked for. Read only, from what is stored: no store is contacted. The maths of an
  * event's before and after is `impactOf` (core, shared with the timeline); the events are the timeline's own plus two derived from written
  * reviews. The server sends codes (notes, setup needs, event labels), never sentences.

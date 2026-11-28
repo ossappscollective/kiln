@@ -1,5 +1,5 @@
 <!--
-  LifecycleView: the Lifecycle page of one app record (`#/portfolio/<app>/lifecycle`, docs/adr/0070-lifecycle.md): the store vitals (visits,
+  LifecycleView: the Lifecycle page of one app record (`#/portfolio/<app>/lifecycle`, docs/adr/0072-lifecycle.md): the store vitals (visits,
   installs, uninstalls, crashes, rating) on one time axis with everything that changed (releases, rollout steps, screenshots, listing text,
   experiments, reviews, notes) in a lane under the chart, so a person sees what moved the vitals. Hints about causes, never claims: a marker
   means "this happened", the drawer says "higher" or "lower" for the days around it, never "caused".

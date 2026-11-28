@@ -28,7 +28,7 @@ curl -H "Authorization: Bearer kiln_..." https://kiln.example.com/api/openapi.js
 | `x-kiln-app-scope`    | How an app-restricted token is treated: `param` (the app in the path must be allowed), `list` (the answer is filtered) or `events`. Absent: an app-restricted token cannot call it. |
 | `x-kiln-body-limit`   | The largest request body in bytes where a route sets its own limit.                                                                                                                 |
 | `x-kiln-partial`      | The operation is described only in part: its response (or body) is a loose object because the shape is still moving. The paths, methods, permissions and risk are exact.            |
-| `x-kiln-mcp-tool`     | The operation is also an MCP tool of this name (the `mcp` tag of the operation; [ADR 0070](../adr/0070-mcp-full-read-coverage.md)). Only reads carry it.                            |
+| `x-kiln-mcp-tool`     | The operation is also an MCP tool of this name (the `mcp` tag of the operation; [ADR 0071](../adr/0071-mcp-full-read-coverage.md)). Only reads carry it.                            |
 
 ## It is the same registry that guards the API
 

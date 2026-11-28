@@ -11,7 +11,7 @@ import {
 import type { Sql } from '@kiln/db';
 
 /**
- * The events the Lifecycle page derives from written reviews (docs/adr/0070-lifecycle.md): a review spike and a shift of the average of written
+ * The events the Lifecycle page derives from written reviews (docs/adr/0072-lifecycle.md): a review spike and a shift of the average of written
  * reviews. Only the day and the stars of a review are read, never its text. The rules are in `@kiln/core` (lifecycle.ts). Nothing here writes.
  */
 

@@ -133,7 +133,7 @@ export function eventText(e: Pick<TimelineEvent, 'kind' | 'origin' | 'title' | '
         .join(', ');
       return t(labelKeys.competitorChange, { name: String(p.name ?? ''), what });
     }
-    // The two events the Lifecycle page derives from written reviews (docs/adr/0070-lifecycle.md): counts and stars only, never review text.
+    // The two events the Lifecycle page derives from written reviews (docs/adr/0072-lifecycle.md): counts and stars only, never review text.
     case 'reviewSpike':
       return t(labelKeys.reviewSpike, {
         count,

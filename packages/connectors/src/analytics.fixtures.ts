@@ -245,7 +245,7 @@ export const CRASHES_TSV = tsv([
 
 /**
  * App Store Installations and Deletions, built from the columns the research file lists (Event, Download Type, App Version, Counts,
- * Unique Devices). UNVERIFIED: written by hand, not read from a live account (docs/adr/0070-lifecycle.md).
+ * Unique Devices). UNVERIFIED: written by hand, not read from a live account (docs/adr/0072-lifecycle.md).
  */
 export const DELETIONS_TSV = tsv([
   [

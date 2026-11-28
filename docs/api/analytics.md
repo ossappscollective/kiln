@@ -94,7 +94,7 @@ events (sums), never people, never money.
 
 Apple deletions (`deletions`, source `apple_analytics`, label "Deletions (estimate)", a count per day, `delayDays` 5): the Delete rows of the report "App Store Installations and Deletions" (APP_USAGE), read like the
 other Apple reports (daily files, by header name; an uploaded file with an Event, Download Type and Counts column is mapped the same way). Opted-in users only and noisy under about 5 a day: an estimate, with the note
-`apple_deletions_estimate`. **UNVERIFIED** against a live account (docs/adr/0070-lifecycle.md); the Lifecycle page draws it (docs/api/lifecycle.md).
+`apple_deletions_estimate`. **UNVERIFIED** against a live account (docs/adr/0072-lifecycle.md); the Lifecycle page draws it (docs/api/lifecycle.md).
 
 Coverage note codes (`coverageNoteCodes`, with the sentence in `message`): `apple_usage_opt_in_only`, `apple_deletions_estimate`, `apple_privacy_thresholds`,
 `apple_counts_not_unique`, `apple_usage_sample_not_total`, `apple_estimates`, `apple_pacific_time`, `apple_proceeds_per_currency`,

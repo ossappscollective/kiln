@@ -4,7 +4,7 @@ import { appId, id } from './args.ts';
 import type { Json, Query, ToolDef } from './tool-defs.ts';
 
 /**
- * Tools derived from the registry (docs/adr/0070-mcp-full-read-coverage.md). An operation that carries `mcp: { tool, ... }` becomes a read
+ * Tools derived from the registry (docs/adr/0071-mcp-full-read-coverage.md). An operation that carries `mcp: { tool, ... }` becomes a read
  * tool with no other code: its arguments are its path parameters (`id` and `appId` are `appId`) and its query, its permission, app
  * restriction and token rules are the operation's own (tools.ts checks them like for any tool), and its answer is the route's answer
  * shaped by shape.ts (secrets out, free text wrapped, caps, compact unless `expand: true`).

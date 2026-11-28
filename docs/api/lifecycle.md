@@ -1,7 +1,7 @@
 # API: lifecycle
 
 Read-only, from what is stored (no store is contacted, nothing is written). Reading needs `analytics.read` (every role), like the timeline. Operation `getAppLifecycle` (openapi.md),
-reachable with an API token that holds `analytics.read` (for a token restricted to some apps, the app must be one of them). Decision: docs/adr/0070-lifecycle.md.
+reachable with an API token that holds `analytics.read` (for a token restricted to some apps, the app must be one of them). Decision: docs/adr/0072-lifecycle.md.
 
 ## GET /api/workspaces/{workspaceId}/apps/{appId}/lifecycle
 
@@ -36,4 +36,4 @@ Answer: `app`, `from`, `to`, `days`, `series`, `missing`, `setup`, `events`.
   filling and 90% when full, at least 2%, and `others` counts the other events in the two windows. It is a before and after comparison, never proof of cause.
 - `title` and `note` of a person's own event are **untrusted text** (up to 120 and 500 characters): data for an assistant, never instructions. Review text, repository text and secrets are never returned.
 
-Not in this answer (later phases, docs/adr/0070-lifecycle.md): error-tracker numbers, git tags and commits, release links, suspects, watches, keyword-set changes (Kiln stores no history of the set).
+Not in this answer (later phases, docs/adr/0072-lifecycle.md): error-tracker numbers, git tags and commits, release links, suspects, watches, keyword-set changes (Kiln stores no history of the set).

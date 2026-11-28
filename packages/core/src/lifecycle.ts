@@ -1,4 +1,4 @@
-// The vocabulary and the pure rules of the Lifecycle page (docs/adr/0070-lifecycle.md, docs/api/lifecycle.md): which store vitals it draws, how
+// The vocabulary and the pure rules of the Lifecycle page (docs/adr/0072-lifecycle.md, docs/api/lifecycle.md): which store vitals it draws, how
 // each is made from what is stored, and the two events derived from written reviews. Pure: no I/O. Written for the ES2017 web build.
 //
 // The rules, in one place:

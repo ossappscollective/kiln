@@ -2,7 +2,7 @@
 
 Kiln can act as an [MCP](https://modelcontextprotocol.io) server, so Claude, Cursor and other assistants can read a workspace:
 which apps are blocked, what the new reviews say, how keywords, ratings and downloads moved, what the screenshots look like and whether a change worked.
-Design and rules: [ADR 0023](adr/0023-mcp-server.md); what is read and why: [ADR 0070](adr/0070-mcp-full-read-coverage.md) (with the audit of the web
+Design and rules: [ADR 0023](adr/0023-mcp-server.md); what is read and why: [ADR 0071](adr/0071-mcp-full-read-coverage.md) (with the audit of the web
 app against the tools). Wire details: [api/mcp](api/mcp.md).
 
 **Status: tested against a fake MCP client only. See [Unverified](#unverified).**
@@ -166,5 +166,5 @@ app id, outcome; no arguments or text). Revoke the token under **API tokens** to
 ## For a module that adds read operations
 
 A read operation becomes a tool by a tag in the registry, not by a change here: `mcp: { tool, description, units, untrusted }` on the operation. The
-checklist (tags, descriptions, units, untrusted text, bounds, secrets) is in [ADR 0070](adr/0070-mcp-full-read-coverage.md#checklist-making-a-new-module-mcp-ready);
+checklist (tags, descriptions, units, untrusted text, bounds, secrets) is in [ADR 0071](adr/0071-mcp-full-read-coverage.md#checklist-making-a-new-module-mcp-ready);
 a test fails for a read that is neither tagged nor listed as not exposed.

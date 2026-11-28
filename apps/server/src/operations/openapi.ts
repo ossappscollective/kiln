@@ -16,7 +16,7 @@ export type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 export type Access = 'public' | 'user' | 'member' | { action: Action };
 
 /**
- * `mcp`: the operation is also an MCP tool of this name (docs/adr/0070-mcp-full-read-coverage.md). The tool is derived from the
+ * `mcp`: the operation is also an MCP tool of this name (docs/adr/0071-mcp-full-read-coverage.md). The tool is derived from the
  * operation, nothing else: its arguments are the path parameters (`id` and `appId` are `appId`) and the query, its permission, app
  * restriction and token rules are the operation's own. Only a `risk: 'read'` GET with an action that tokens may hold can carry it.
  */

@@ -1,4 +1,4 @@
-# ADR 0070: MCP reads everything an ASO, screenshots and reviews analysis needs
+# ADR 0071: MCP reads everything an ASO, screenshots and reviews analysis needs
 
 Status: implemented and tested against a fake MCP client, like [0023](0023-mcp-server.md). **Never run against a real client** (Claude, Cursor, the MCP
 Inspector): see [mcp](../mcp.md#unverified). Extends 0023; nothing in it is relaxed except that a few tools now return pictures.

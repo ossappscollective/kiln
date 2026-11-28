@@ -5,7 +5,7 @@ import { tokenAllowedFor } from './operations/openapi.ts';
 import { operations } from './operations/registry.ts';
 
 /**
- * The audit of docs/adr/0070-mcp-full-read-coverage.md, as a tripwire: every read operation that an API token may call is either a tool
+ * The audit of docs/adr/0071-mcp-full-read-coverage.md, as a tripwire: every read operation that an API token may call is either a tool
  * (tagged with `mcp` in the registry, or curated in mcp/tool-defs.ts) or listed here with the reason it is not. A module that adds read
  * operations (Lifecycle, ...) fails this test until each one is tagged or given a reason below, so a read can never be left out by accident.
  */
@@ -131,7 +131,7 @@ test('every read an API token may call is a tool or has a reason it is not (a ne
   assert.deepEqual(
     undecided.map((o) => o.id),
     [],
-    'Tag each of these operations with `mcp: { tool, description, ... }` in its operations file, or list it in NOT_EXPOSED with the reason (docs/adr/0070-mcp-full-read-coverage.md, checklist).',
+    'Tag each of these operations with `mcp: { tool, description, ... }` in its operations file, or list it in NOT_EXPOSED with the reason (docs/adr/0071-mcp-full-read-coverage.md, checklist).',
   );
 });
 

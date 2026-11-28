@@ -1142,7 +1142,7 @@ dbTest(
 );
 
 // ---------------------------------------------------------------------------------------------
-// Tools derived from the registry (docs/adr/0070-mcp-full-read-coverage.md)
+// Tools derived from the registry (docs/adr/0071-mcp-full-read-coverage.md)
 
 const DERIVED_NEED = {
   get_app_timeline: 'analytics.read',

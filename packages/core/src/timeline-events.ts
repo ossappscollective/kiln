@@ -14,7 +14,7 @@ export const kilnEventKinds = [
   'experiment_started',
   'experiment_ended',
   'competitor_change',
-  // Derived from the written reviews Kiln stored (lifecycle.ts, docs/adr/0070-lifecycle.md): read by the Lifecycle page only.
+  // Derived from the written reviews Kiln stored (lifecycle.ts, docs/adr/0072-lifecycle.md): read by the Lifecycle page only.
   'review_spike',
   'rating_shift',
 ] as const;

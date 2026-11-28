@@ -1,5 +1,5 @@
 /**
- * The Lifecycle page (docs/adr/0070-lifecycle.md): the pure view model. The store vitals of an app on one time axis with the events of the
+ * The Lifecycle page (docs/adr/0072-lifecycle.md): the pure view model. The store vitals of an app on one time axis with the events of the
  * timeline over them. `GET .../apps/{appId}/lifecycle` (docs/api/lifecycle.md) gives raw daily series and events; this file turns them into
  * what the screens draw: the 7-day average, the normalised lines of the one-chart mode (standard deviations from the series' own average, or an
  * index of 100 for its first 14 days), the panels of the stacked mode, the end labels, the markers, the tooltip rows, the rows of the impact

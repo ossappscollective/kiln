@@ -1,7 +1,7 @@
 # MCP endpoint
 
 `POST /mcp` speaks the [Model Context Protocol](https://modelcontextprotocol.io) (JSON-RPC 2.0, Streamable HTTP, stateless). Guide: [mcp](../mcp.md).
-Design: [ADR 0023](../adr/0023-mcp-server.md), [ADR 0070](../adr/0070-mcp-full-read-coverage.md). It is not part of `/api` and not in the OpenAPI document; its tools
+Design: [ADR 0023](../adr/0023-mcp-server.md), [ADR 0071](../adr/0071-mcp-full-read-coverage.md). It is not part of `/api` and not in the OpenAPI document; its tools
 are views of operations that are, and an operation that is also a tool says so with `x-kiln-mcp-tool` in the OpenAPI document.
 
 ## Switch

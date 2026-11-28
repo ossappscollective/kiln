@@ -56,7 +56,7 @@ Web UI · Tauri shell · CLI and webhooks
 - **Operations layer.** `apps/server/src/operations/` holds the OpenAPI/token/MCP registry. Each
   feature owns an operations array (in its module, or `operations/<name>.ts` for the rest);
   `registry.ts` only joins them. An operation that carries `mcp: { tool, ... }` is also an MCP read tool,
-  derived from it (ADR 0070): a module is MCP ready by tagging, not by editing `mcp/`.
+  derived from it (ADR 0071): a module is MCP ready by tagging, not by editing `mcp/`.
 - **Platforms are data.** `packages/core/src/platform.ts` has one row per platform with its facts and
   a `capabilities` record. Code asks `supports(platform, capability)` or `byFamily`, never
   "is it iOS"; a new platform is a new row plus a connector (ADR 0032).

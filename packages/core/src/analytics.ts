@@ -40,7 +40,7 @@ export const analyticsMetrics = [
   'downloads_redownload',
   'sessions',
   'crashes',
-  // Apple, Analytics Reports API, "App Store Installations and Deletions" (UNVERIFIED report shape: docs/adr/0070-lifecycle.md)
+  // Apple, Analytics Reports API, "App Store Installations and Deletions" (UNVERIFIED report shape: docs/adr/0072-lifecycle.md)
   'deletions',
   // Apple, Sales and Trends
   'sales_units',
@@ -150,7 +150,7 @@ export const metricInfo: Record<AnalyticsMetric, MetricInfo> = {
     label: 'Crashes',
   },
   // Deletions of opted-in users only, by the documented shape of the report (columns Event, Download Type, App Version, Counts): an estimate,
-  // noisy under about 5 events a day. UNVERIFIED against a live account (docs/adr/0070-lifecycle.md).
+  // noisy under about 5 events a day. UNVERIFIED against a live account (docs/adr/0072-lifecycle.md).
   deletions: {
     source: 'apple_analytics',
     unit: 'count',

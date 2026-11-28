@@ -1,4 +1,4 @@
-# ADR 0070: Lifecycle, the store vitals with everything that changed
+# ADR 0072: Lifecycle, the store vitals with everything that changed
 
 Status: phase L1 implemented and tested against fakes and fixtures (2026-11-28). Later phases (L2 to L5) are decided in direction only. No migration (the last is 73).
 API: [api/lifecycle](../api/lifecycle.md). Builds on [ADR 0017](0017-analytics-foundation.md) (daily facts), [ADR 0052](0052-ratings-health.md) (ratings, health, the 30-sample rule)

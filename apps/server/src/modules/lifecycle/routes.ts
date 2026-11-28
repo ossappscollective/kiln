@@ -6,7 +6,7 @@ import { memberRole } from '../../services/accounts.ts';
 import { buildLifecycle, IMPACT_DAYS } from './service.ts';
 
 /**
- * The Lifecycle read of an app (docs/api/lifecycle.md, docs/adr/0070-lifecycle.md). Everything is read from what is stored; nothing here
+ * The Lifecycle read of an app (docs/api/lifecycle.md, docs/adr/0072-lifecycle.md). Everything is read from what is stored; nothing here
  * contacts a store and nothing writes. Reading needs `analytics.read` (every role), like the timeline. Mounted under /api/workspaces.
  */
 const param = (c: Context<AppEnv>, name: string) => c.req.param(name) ?? '';
