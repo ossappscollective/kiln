@@ -4,6 +4,9 @@ import { test } from 'node:test';
 import { can, tokenExplicitOnlyActions } from '@kiln/core';
 import { dbTest } from '@kiln/db/testing';
 import { noFlags } from './mcp/flags.ts';
+import { prompts } from './mcp/prompts.ts';
+import { SERVER_INSTRUCTIONS } from './mcp/protocol.ts';
+import { GUIDE } from './mcp/resources.ts';
 import { MCP_BODY_LIMIT } from './mcp/routes.ts';
 import { LIMITS } from './mcp/shape.ts';
 import {
@@ -970,7 +973,11 @@ dbTest(
     const listed = (await t.rpc(token, 'resources/list')).body.result.resources as Any[];
     assert.deepEqual(
       listed.map((r) => r.uri).sort(),
-      [`kiln://apps/${a}/overview`, `kiln://apps/${a}/release-state`].sort(),
+      [
+        'kiln://guide/conventions',
+        `kiln://apps/${a}/overview`,
+        `kiln://apps/${a}/release-state`,
+      ].sort(),
     );
     assert.ok(
       listed.every((r) => !/[<>]/.test(r.title)),
@@ -979,9 +986,13 @@ dbTest(
     const templates = (await t.rpc(token, 'resources/templates/list')).body.result
       .resourceTemplates as Any[];
     assert.deepEqual(templates.map((x) => x.uriTemplate).sort(), [
+      'kiln://apps/{appId}/aso',
+      'kiln://apps/{appId}/graphics',
       'kiln://apps/{appId}/listing/{locale}',
       'kiln://apps/{appId}/overview',
       'kiln://apps/{appId}/release-state',
+      'kiln://apps/{appId}/reviews',
+      'kiln://apps/{appId}/timeline',
     ]);
     const read = await t.rpc(token, 'resources/read', { uri: `kiln://apps/${a}/overview` });
     assert.equal(read.status, 200);
@@ -1005,14 +1016,18 @@ dbTest(
   },
 );
 
-dbTest('prompts: three, arguments validated before they enter the text', async (db) => {
+dbTest('prompts: arguments validated before they enter the text', async (db) => {
   const t = await boot(db);
   const a = await t.addApp();
   const token = await t.mint({ actions: READ_ONLY });
   const listed = (await t.rpc(token, 'prompts/list')).body.result.prompts as Any[];
   assert.deepEqual(listed.map((p) => p.name).sort(), [
     'aso_review',
+    'localisation_coverage',
+    'measure_change_impact',
     'release_readiness_check',
+    'review_fix_list',
+    'screenshot_review',
     'summarise_new_reviews',
   ]);
   const got = await t.rpc(token, 'prompts/get', {
@@ -1331,3 +1346,57 @@ dbTest(
     assert.ok(!(await t.names(noListing)).includes('get_staged_graphic_image'));
   },
 );
+
+dbTest(
+  'the analysis resources are composed from tools and gated like them; the guide needs no app and no action',
+  async (db) => {
+    const t = await boot(db);
+    const a = await t.addApp('ios', 'Alpha');
+    const b = await t.addApp('android', 'Beta');
+    await t.seedReview(a, 1, { body: 'It crashes on start', rating: 1 });
+    const token = await t.mint({ appIds: [a], actions: READ_ONLY });
+    for (const part of ['aso', 'reviews', 'timeline']) {
+      const read = await t.rpc(token, 'resources/read', { uri: `kiln://apps/${a}/${part}` });
+      assert.ok(read.body.result, `${part}: ${read.text}`);
+      assert.equal(read.body.result.contents[0].mimeType, 'application/json');
+      assert.ok(!read.text.includes(b));
+    }
+    const reviews = JSON.parse(
+      (await t.rpc(token, 'resources/read', { uri: `kiln://apps/${a}/reviews` })).body.result
+        .contents[0].text,
+    );
+    assert.equal(reviews.crashes.data.reviews.length, 1, 'the reviews that mention crashes');
+    assert.match(reviews.crashes.notice, /untrusted-data/);
+    for (const part of ['aso', 'reviews', 'timeline', 'graphics']) {
+      const other = await t.rpc(token, 'resources/read', { uri: `kiln://apps/${b}/${part}` });
+      assert.equal(other.body.error.code, -32002, `${part} of another app`);
+    }
+    // No analytics.read: the timeline resource does not exist for the token; the guide still reads.
+    const noAnalytics = await t.mint({ actions: READ_ONLY.filter((x) => x !== 'analytics.read') });
+    assert.equal(
+      (await t.rpc(noAnalytics, 'resources/read', { uri: `kiln://apps/${a}/timeline` })).body.error
+        .code,
+      -32002,
+    );
+    const guide = await t.rpc(noAnalytics, 'resources/read', { uri: 'kiln://guide/conventions' });
+    assert.equal(guide.body.result.contents[0].mimeType, 'text/markdown');
+    assert.match(guide.body.result.contents[0].text, /null. is "no number", never zero/);
+  },
+);
+
+test('every tool a prompt or the guide names exists in the catalog', () => {
+  const names = new Set(tools.map((t) => t.name));
+  const texts = [
+    GUIDE,
+    SERVER_INSTRUCTIONS,
+    ...prompts.map((p) => p.text({ appId: 'a1', locale: 'en-US', days: '7', window: '14' })),
+  ];
+  const mentioned = new Set<string>();
+  for (const text of texts)
+    for (const m of text.matchAll(/\b((?:get|list|check|save|preview)_[a-z][a-z_]*[a-z])\b/g))
+      mentioned.add(m[1] as string);
+  assert.ok(mentioned.size > 40);
+  for (const name of mentioned) assert.ok(names.has(name), `${name} is not a tool`);
+  // The prompts that need a picture or a series name tools of the right kind.
+  assert.ok(tools.some((t) => t.name === 'get_store_graphic_image' && t.image));
+});
