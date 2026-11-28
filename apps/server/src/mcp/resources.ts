@@ -103,6 +103,7 @@ export const GUIDE = [
   '- Screenshots and graphics: get_store_graphics, get_store_graphic_image, get_repo_graphics, get_repo_graphic_image, get_graphics_diff, get_staged_graphic_image, get_graphics_impact, list_experiments.',
   '- Reviews and ratings: list_reviews (search, crash mentions), get_reviews_summary, get_ratings, get_app_health, list_testflight_feedback, get_testflight_crash_groups.',
   '- Did a change work? get_app_timeline (events with before and after), get_graphics_impact, get_app_report, get_analytics_overview (with breakdown), get_aso_rank_vs_downloads.',
+  '- Paid and alerts: get_ads_overview, list_ads_campaigns, list_ads_terms (Apple Ads); list_alerts.',
   '- What is waiting to go out? get_pending_changes, get_pending_cart, get_publish_readiness, list_publish_runs.',
 ].join('\n');
 

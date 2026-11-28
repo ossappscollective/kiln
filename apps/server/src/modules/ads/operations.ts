@@ -184,6 +184,13 @@ export const adsOperations: Draft[] = [
       dbNote +
       'Totals of the window and of the window of the same length just before it, and one point per day with data.',
     risk: 'read',
+    mcp: {
+      tool: 'get_ads_overview',
+      description:
+        'Apple Ads totals of the app for a period against the period before (impressions, taps, installs, spend), and one point per day.',
+      units:
+        "Amounts are in the currency of the Ads link, never converted. Days are YYYY-MM-DD in the Ads account's reporting time. Apple may hide low-volume terms, so rows are not complete. `ads_not_linked` when the app has no Ads link. Read from the stored copy; Apple is not asked.",
+    },
     access: { action: 'aso.read' },
     appScope,
     query: z.object(dateQuery),
@@ -223,6 +230,14 @@ export const adsOperations: Draft[] = [
     description:
       dbNote + 'Only campaigns that promote the linked app and had activity in the stored range.',
     risk: 'read',
+    mcp: {
+      tool: 'list_ads_campaigns',
+      description:
+        'Apple Ads campaigns that promote the app, highest spend first, with their figures for the period.',
+      units:
+        "Amounts are in the currency of the Ads link, never converted. Days are YYYY-MM-DD in the Ads account's reporting time. Apple may hide low-volume terms, so rows are not complete.",
+      untrusted: ['name', 'campaignName'],
+    },
     access: { action: 'aso.read' },
     appScope,
     query: z.object(dateQuery),
@@ -255,6 +270,14 @@ export const adsOperations: Draft[] = [
       dbNote +
       '`kind=term` (default) is what people searched, `kind=keyword` the bid keywords. One row per term and storefront (`country` is empty when Apple did not say). `tracked` says that a tracked keyword of the app matches. Sort by impressions, taps, installs, spend, cpt, cpi, ttr or term. Apple may hide low-volume terms.',
     risk: 'read',
+    mcp: {
+      tool: 'list_ads_terms',
+      description:
+        'Apple Ads search terms (what people searched; `kind: term`, default) or bid keywords (`kind: keyword`) of the app with impressions, taps, installs and spend, and whether a tracked keyword matches (`tracked`): paid evidence of which terms people use to find the app.',
+      units:
+        "Amounts are in the currency of the Ads link, never converted. Days are YYYY-MM-DD in the Ads account's reporting time. Apple may hide low-volume terms, so rows are not complete. One row per term and storefront; `country` empty when Apple did not say. Page with `offset`.",
+      untrusted: ['term', 'keyword', 'campaignName'],
+    },
     access: { action: 'aso.read' },
     appScope,
     query: termsQuery,
