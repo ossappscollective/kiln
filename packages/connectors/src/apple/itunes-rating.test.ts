@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { StoreError, StoreRateLimitError } from '../errors.ts';
 import * as rx from '../reviews.fixtures.ts';
-import { fetchRatingSummary, ITUNES_LOOKUP_URL, parseRatingSummary } from './itunes-rating.ts';
+import {
+  fetchCurrentVersionRelease,
+  fetchRatingSummary,
+  ITUNES_LOOKUP_URL,
+  parseCurrentVersionRelease,
+  parseRatingSummary,
+} from './itunes-rating.ts';
 
 type Seen = { url: string; init: RequestInit | undefined };
 
@@ -149,4 +155,53 @@ test('errors: network, timeout, status, rate limit, too much data, bad JSON', as
   clearTimeout(keepAlive);
   assert.ok(slow instanceof StoreError);
   assert.match(slow.message, /timed out/);
+});
+
+const versionLookup = {
+  resultCount: 1,
+  results: [
+    {
+      trackId: Number(rx.APP_ID),
+      version: '4.12.2',
+      currentVersionReleaseDate: '2026-10-09T07:00:00Z',
+      releaseDate: '2019-03-01T08:00:00Z',
+    },
+  ],
+};
+
+test('the current version and its release date come from version and currentVersionReleaseDate, not from releaseDate (the first release)', async () => {
+  const { fetch, seen } = fakeFetch(() => json(versionLookup));
+  const current = await fetchCurrentVersionRelease({ appStoreId: rx.APP_ID, country: 'US', fetch });
+  assert.equal(seen[0]?.url, `${ITUNES_LOOKUP_URL}?id=${rx.APP_ID}&country=us`);
+  assert.deepEqual(current, { version: '4.12.2', releasedAt: Date.UTC(2026, 9, 9, 7) });
+});
+
+test('no version, no date or an unreadable date is no answer, never zero', () => {
+  const entry = (extra: Record<string, unknown>) => ({
+    results: [{ trackId: Number(rx.APP_ID), ...extra }],
+  });
+  assert.equal(parseCurrentVersionRelease({ results: [] }, rx.APP_ID), undefined);
+  assert.equal(parseCurrentVersionRelease(null, rx.APP_ID), undefined);
+  assert.equal(parseCurrentVersionRelease(entry({ version: '1.0' }), rx.APP_ID), undefined);
+  assert.equal(
+    parseCurrentVersionRelease(
+      entry({ currentVersionReleaseDate: '2026-10-09T07:00:00Z' }),
+      rx.APP_ID,
+    ),
+    undefined,
+  );
+  assert.equal(
+    parseCurrentVersionRelease(
+      entry({ version: '1.0', currentVersionReleaseDate: 'last week' }),
+      rx.APP_ID,
+    ),
+    undefined,
+  );
+  assert.equal(
+    parseCurrentVersionRelease(
+      entry({ version: '1.0', currentVersionReleaseDate: 1760000000 }),
+      rx.APP_ID,
+    ),
+    undefined,
+  );
 });

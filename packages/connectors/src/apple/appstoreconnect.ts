@@ -606,6 +606,7 @@ export class AppStoreConnectConnector implements StoreConnector, TestFlightLinks
       const older = text(attributes.appStoreState);
       const rawState = newer ?? older ?? 'UNKNOWN';
       const lifecycleState = mapAppStoreState(newer) ?? mapAppStoreState(older);
+      const created = Date.parse(text(attributes.createdDate) ?? '');
       versions.push({
         storeId: id,
         appStoreId,
@@ -613,6 +614,7 @@ export class AppStoreConnectConnector implements StoreConnector, TestFlightLinks
         versionString,
         rawState,
         ...(lifecycleState ? { lifecycleState } : {}),
+        ...(Number.isNaN(created) ? {} : { createdAt: created }),
       });
     }
     return versions;
@@ -668,6 +670,56 @@ export class AppStoreConnectConnector implements StoreConnector, TestFlightLinks
       }
     }
     return links;
+  }
+
+  /**
+   * When each version went live, where Apple says so. Apple's App Store Connect API has NO release date for a version: `earliestReleaseDate` is
+   * the date a person scheduled ("release no earlier than"), `createdDate` is when the version record was made, and neither is a live date, so
+   * neither is read here. The one start Apple gives is the `startDate` of a phased release (`appStoreVersionPhasedReleases`): the first day
+   * of the 7 day rollout. `GET /v1/apps/{id}/appStoreVersions?include=appStoreVersionPhasedRelease` carries the relationship and the included
+   * resource with `startDate` and `phasedReleaseState`. A phased release that has not started (`INACTIVE`) or has no start has no date; a
+   * version released to everyone at once has no phased release and so no date here. UNVERIFIED against the live API: `include` on this
+   * endpoint is the documented one, the attributes are named by Apple's data pages without a description; an answer Apple rejects gives an
+   * empty map, never an error.
+   */
+  async listVersionReleaseDates(appStoreId: string): Promise<Map<string, number>> {
+    const starts = new Map<string, number>();
+    const phased = new Map<string, number>();
+    const links = new Map<string, string>();
+    try {
+      const path = `/v1/apps/${enc(appStoreId)}/appStoreVersions?include=appStoreVersionPhasedRelease&limit=${this.#pageSize}`;
+      for await (const item of this.#pages(
+        path,
+        `reading the phased releases of the versions of app ${appStoreId}`,
+        (more) => {
+          for (const entry of more) {
+            if (text(entry.type) !== 'appStoreVersionPhasedReleases') continue;
+            const id = text(entry.id);
+            const attributes = isRecord(entry.attributes) ? entry.attributes : {};
+            const start = Date.parse(text(attributes.startDate) ?? '');
+            const state = text(attributes.phasedReleaseState)?.toUpperCase();
+            if (id && !Number.isNaN(start) && state !== 'INACTIVE') phased.set(id, start);
+          }
+        },
+      )) {
+        const id = text(item.id);
+        const relationships = isRecord(item.relationships) ? item.relationships : {};
+        const link = isRecord(relationships.appStoreVersionPhasedRelease)
+          ? relationships.appStoreVersionPhasedRelease
+          : {};
+        const data = isRecord(link.data) ? link.data : undefined;
+        const phasedId = data ? text(data.id) : undefined;
+        if (id && phasedId) links.set(id, phasedId);
+      }
+    } catch (error) {
+      if (!(error instanceof StoreError)) throw error;
+      return new Map();
+    }
+    for (const [versionId, phasedId] of links) {
+      const start = phased.get(phasedId);
+      if (start !== undefined) starts.set(versionId, start);
+    }
+    return starts;
   }
 
   /**
