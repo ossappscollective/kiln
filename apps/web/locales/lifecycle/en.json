@@ -25,6 +25,8 @@
   "drawer.noneHint": "Select a marker under the chart to see what the vitals did in the weeks before and after it, and what else happened.",
   "drawer.open": "Open",
   "drawer.sameWeeks": "Same weeks",
+  "drawer.sameWeeksMore_one": "+{{count}} more",
+  "drawer.sameWeeksMore_other": "+{{count}} more",
   "drawer.sameWeeksNone": "Nothing else within 7 days.",
   "drawer.waits": "Goes live with the next release.",
   "empty.description": "Visits, installs, uninstalls, crashes and the rating appear here as soon as a source has delivered numbers for this app.",

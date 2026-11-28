@@ -145,6 +145,8 @@ const noteKeys: Record<string, string> = {
 export function noteLines(codes: readonly string[]): string[] {
   const out: string[] = [];
   for (const code of codes) {
+    // The vital's own sentence about the estimate says what the analytics note says: once is enough.
+    if (code === 'apple_deletions_estimate' && codes.indexOf('uninstalls_estimate') >= 0) continue;
     const own = noteKeys[code];
     if (own) out.push(t(own));
     else if (code !== 'recent_days_incomplete' && code !== 'gaps')
@@ -510,11 +512,15 @@ export function kindCounts(
     .map((kind) => ({ kind, count: counts.get(kind) ?? 0 }));
 }
 
-/** The other events within `days` days of an event (either side), nearest first: the weeks it shares. */
+/** The most events the drawer lists under "same weeks"; the rest is a count. */
+export const SAME_WEEKS_MAX = 8;
+
+/** The other events within `days` days of an event (either side), nearest first: the weeks it shares. Only the kinds that are on, when given. */
 export function sameWeeks(
   events: readonly LifecycleEventApi[],
   selected: Pick<LifecycleEventApi, 'id' | 'day' | 'liveDay'>,
   days: number,
+  kinds: ReadonlySet<TimelineEventKind> | null = null,
 ): LifecycleEventApi[] {
   const anchor = selected.liveDay ?? selected.day;
   const near = (e: LifecycleEventApi) => {
@@ -522,7 +528,7 @@ export function sameWeeks(
     return Math.abs(Date.parse(`${d}T00:00:00Z`) - Date.parse(`${anchor}T00:00:00Z`)) / 86_400_000;
   };
   return events
-    .filter((e) => e.id !== selected.id && near(e) <= days)
+    .filter((e) => e.id !== selected.id && near(e) <= days && (kinds === null || kinds.has(e.kind)))
     .sort((a, b) => near(a) - near(b) || (a.id < b.id ? -1 : 1));
 }
 

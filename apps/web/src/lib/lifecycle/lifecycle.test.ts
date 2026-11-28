@@ -275,6 +275,11 @@ test('the same weeks: the other events within a window around the selected one, 
     ['near', 'near2'],
   );
   assert.deepEqual(sameWeeks(list, list[0] as LifecycleEventApi, 1), []);
+  assert.deepEqual(
+    sameWeeks(list, list[0] as LifecycleEventApi, 7, new Set(['campaign'])).map((e) => e.id),
+    ['near2'],
+    'only the kinds that are on',
+  );
 });
 
 test('the arrow keys move the day and stop at the ends', () => {
@@ -414,6 +419,11 @@ test('names and notes: an estimate says so; own and analytics note codes are sen
   assert.ok(lines.some((l) => /opted in|opt/i.test(l) || /estimate/i.test(l)));
   assert.ok(lines.every((l) => !/not_a_code/.test(l)));
   assert.equal(new Set(lines).size, lines.length);
+  assert.equal(
+    noteLines(['uninstalls_estimate', 'apple_deletions_estimate']).length,
+    1,
+    'the estimate is said once',
+  );
   assert.match(setupLine('analytics_not_connected') ?? '', /./);
   assert.equal(setupLine('nope'), null);
   assert.equal(valueText({ unit: 'count', kind: 'count' }, null), 'No number');

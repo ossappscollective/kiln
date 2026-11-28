@@ -5,7 +5,7 @@
   means "this happened", the drawer says "higher" or "lower" for the days around it, never "caused".
   Header row: the range bar (the Analytics one; 90 days unless the address says otherwise) and the compare window (7, 14 or 28 days each side of
   an event). Then the chart card: layout (One chart, default, or Stacked), scale for One chart (Sigma, default, or Index), the 7-day average,
-  one chip per vital (one colour per vital in both layouts), the chart with its lane, the event drawer, and the kinds of event on or off.
+  one chip per vital (one colour per vital in both layouts), the chart with its lane, the event drawer, and the kinds of event on or off (followed competitors' changes start off).
   Under it: what each vital is made of with its source, lag and limits, and the data as a table. A vital with no data is said so, never drawn
   as a zero. Reads stored data only; nothing is written to a store (a note is Kiln's own data, needs `aso.write`).
   The range, window, layout and scale live in the address (`?range=`, `?window=`, `?layout=`, `?scale=`), so a link keeps them.
@@ -103,7 +103,9 @@
 
   // What is on: vitals and kinds of event. A vital the person switched off stays off across reads; the last one cannot be switched off.
   let off = $state<ReadonlySet<LifecycleMetricId>>(new Set());
-  let kindsOff = $state<ReadonlySet<TimelineEventKind>>(new Set());
+  // Changes at followed competitors are context, not changes of this app, and a watched competitor can change daily: that kind starts off
+  // (its chip is there, with its count, one press away).
+  let kindsOff = $state<ReadonlySet<TimelineEventKind>>(new Set<TimelineEventKind>(['competitor_change']));
   let average = $state(true);
   let selectedId = $state<string | null>(null);
   let showTable = $state(false);
@@ -210,7 +212,7 @@
           <div class="plot">
             <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {markers} {selected} win={params.window} onselect={(e) => (selectedId = e ? e.id : null)} />
           </div>
-          <EventDrawer event={selected} api={data} win={params.window} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
+          <EventDrawer event={selected} api={data} win={params.window} kinds={kindsOn} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
         </div>
 
         <div class="foot">

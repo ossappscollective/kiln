@@ -8,6 +8,7 @@
   Props: event (selected or null), api, win, onselect (another event of the same weeks), onclear.
 -->
 <script lang="ts">
+  import type { TimelineEventKind } from '@kiln/core';
   import { formatDay } from '../../lib/analytics/analytics.ts';
   import { t } from '../../lib/i18n/t.ts';
   import {
@@ -17,6 +18,7 @@
     caveatText,
     impactRows,
     metricColor,
+    SAME_WEEKS_MAX,
     sameWeeks,
     worseMark,
   } from '../../lib/lifecycle/lifecycle.ts';
@@ -28,18 +30,21 @@
     event,
     api,
     win,
+    kinds = null,
     onselect,
     onclear,
   }: {
     event: LifecycleEventApi | null;
     api: LifecycleApi;
     win: number;
+    /** The kinds of change that are on (the others are not listed). */
+    kinds?: ReadonlySet<TimelineEventKind> | null | undefined;
     onselect: (event: LifecycleEventApi) => void;
     onclear: () => void;
   } = $props();
 
   const rows = $derived<ImpactRow[]>(event ? impactRows(event, api.series) : []);
-  const near = $derived(event ? sameWeeks(api.events, event, 7) : []);
+  const near = $derived(event ? sameWeeks(api.events, event, 7, kinds) : []);
   const caveats = $derived(
     rows.reduce<string[]>((all, r) => all.concat(r.caveats.filter((c) => all.indexOf(c) < 0)), []),
   );
@@ -102,7 +107,7 @@
         <p class="muted small">{t('lifecycle:drawer.sameWeeksNone')}</p>
       {:else}
         <ul class="near">
-          {#each near as e (e.id)}
+          {#each near.slice(0, SAME_WEEKS_MAX) as e (e.id)}
             <li>
               <button type="button" class="bare link" onclick={() => onselect(e)}>
                 <span class="tabular">{formatDay(e.liveDay ?? e.day)}</span> · {eventText(e)}
@@ -110,6 +115,7 @@
             </li>
           {/each}
         </ul>
+        {#if near.length > SAME_WEEKS_MAX}<p class="muted small">{t('lifecycle:drawer.sameWeeksMore', { count: near.length - SAME_WEEKS_MAX })}</p>{/if}
       {/if}
     </section>
 

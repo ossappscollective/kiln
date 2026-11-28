@@ -25,6 +25,8 @@
   "drawer.noneHint": "Wählen Sie unter dem Diagramm eine Markierung, um zu sehen, was die Kennzahlen in den Wochen davor und danach taten und was sonst geschah.",
   "drawer.open": "Öffnen",
   "drawer.sameWeeks": "Dieselben Wochen",
+  "drawer.sameWeeksMore_one": "+{{count}} weiteres",
+  "drawer.sameWeeksMore_other": "+{{count}} weitere",
   "drawer.sameWeeksNone": "Nichts sonst innerhalb von 7 Tagen.",
   "drawer.waits": "Geht mit der nächsten Version live.",
   "empty.description": "Besuche, Installationen, Deinstallationen, Abstürze und die Bewertung erscheinen hier, sobald eine Quelle Zahlen für diese App geliefert hat.",
