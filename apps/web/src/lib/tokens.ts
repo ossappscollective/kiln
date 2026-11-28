@@ -69,6 +69,13 @@ const light = {
   'viz-2': '#c96a00',
   'viz-mid': '#7a54e6',
   'viz-end': '#c96a00',
+  // Lifecycle: one colour per vital (visits, crash, installs, uninstalls, rating) in both layouts. Validated as a categorical palette on the surface of each theme
+  // (lightness band, chroma, colour-blind separation, 3:1 contrast); the same five solids read on both surfaces.
+  s1: '#3987e5',
+  s2: '#d95926',
+  s3: '#199e70',
+  s4: '#c98500',
+  s5: '#d55181',
   // Loading placeholders.
   'skeleton-from': '#eceefb',
   'skeleton-to': '#f5f6fd',
@@ -135,6 +142,13 @@ const dark: Record<keyof typeof light, string> = {
   'viz-2': '#ffb04a',
   'viz-mid': '#a98bff',
   'viz-end': '#ffb04a',
+  // Lifecycle: one colour per vital (visits, crash, installs, uninstalls, rating) in both layouts. Validated as a categorical palette on the surface of each theme
+  // (lightness band, chroma, colour-blind separation, 3:1 contrast); the same five solids read on both surfaces.
+  s1: '#3987e5',
+  s2: '#d95926',
+  s3: '#199e70',
+  s4: '#c98500',
+  s5: '#d55181',
   // Loading placeholders.
   'skeleton-from': '#181d45',
   'skeleton-to': '#232a63',
@@ -209,6 +223,11 @@ export const graphicPairs: ReadonlyArray<readonly [TokenName, TokenName, number]
   ['bad', 'surface', 3],
   ['warn', 'surface', 3],
   ['info', 'surface', 3],
+  ['s1', 'surface', 3],
+  ['s2', 'surface', 3],
+  ['s3', 'surface', 3],
+  ['s4', 'surface', 3],
+  ['s5', 'surface', 3],
   ['ok', 'ok-bg', 3],
   ['bad', 'bad-bg', 3],
   ['warn', 'warn-bg', 3],
