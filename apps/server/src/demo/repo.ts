@@ -266,7 +266,23 @@ export class DemoRepo extends BlobRepo {
       { name: 'notes-ios-3.4.0-166', sha: SHA(1) },
       { name: 'notes-android-3.4.0-238', sha: SHA(2) },
       { name: 'weather-ios-2.9.0-413', sha: SHA(3) },
+      // Release tags in the plain naming (a leading v): the release links page proposes them for the store versions of the demo apps.
+      { name: 'v3.3.0', sha: SHA(21) },
+      { name: 'v3.4.0', sha: SHA(22) },
+      { name: 'v2.8.1', sha: SHA(23) },
     ];
+    // The date of each of those tags (the GitHub path gets it from the commit), so a release can be dated by its tag.
+    for (const [n, daysAgo] of [
+      [21, 61],
+      [22, 20],
+      [23, 14],
+    ] as const)
+      this.ci.commits.set(SHA(n), {
+        sha: SHA(n),
+        message: `Release commit ${n}`,
+        parents: [],
+        committedAt: t0 - daysAgo * DAY,
+      });
     this.ci.releases = [
       {
         id: '1',

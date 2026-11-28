@@ -196,8 +196,7 @@
                   <th scope="col">{t('release-links:col.build')}</th>
                   <th scope="col">{t('release-links:col.tag')}</th>
                   <th scope="col">{t('release-links:col.date')}</th>
-                  <th scope="col">{t('release-links:col.source')}</th>
-                  <th scope="col">{t('release-links:col.confidence')}</th>
+                  <th scope="col">{t('release-links:col.sourceConfidence')}</th>
                   {#if canWrite}<th scope="col"><span class="visually-hidden">{t('release-links:col.actions')}</span></th>{/if}
                 </tr>
               </thead>
@@ -206,26 +205,25 @@
                   {@const v = rowView(row)}
                   <tr class="row-{v.state}">
                     <th scope="row">
-                      {v.version}
+                      <span class="ver">{v.version}</span>
                       <Badge tone={v.tone === 'ok' ? 'ok' : v.tone === 'info' ? 'info' : v.tone === 'warn' ? 'warn' : 'neutral'}>{v.stateText}</Badge>
                     </th>
                     <td class="tabular">{v.build}</td>
                     <td>
-                      {#if v.tag}<code>{v.tag}</code>{#if v.tagTitle} <span class="muted small" title={t('release-links:col.tag')}>{v.tagTitle}</span>{/if}{:else}<span class="muted">—</span>{/if}
+                      {#if v.tag}<code>{v.tag}</code>{#if v.tagTitle}<br /><span class="muted small">{v.tagTitle}</span>{/if}{:else}<span class="muted">—</span>{/if}
                       {#each v.flags as flag (flag)}<p class="flag small">{flag}</p>{/each}
                       {#if v.reason}<p class="muted small">{v.reason}</p>{/if}
                     </td>
-                    <td>
-                      {#if v.date}{v.date}<br /><span class="muted small">{v.dateSource}</span>{:else}<span class="muted">—</span>{/if}
+                    <td class="when">
+                      {#if v.date}<span class="day">{v.date}</span><br /><span class="muted small">{v.dateSource}</span>{:else}<span class="muted">—</span>{/if}
                     </td>
-                    <td class="small">{v.source}</td>
-                    <td>{v.confidence}</td>
+                    <td class="small">{v.source}<br /><span class="muted">{t('release-links:confidence.line', { level: v.confidence })}</span></td>
                     {#if canWrite}
-                      <td class="actions">
+                      <td><div class="actions">
                         {#if v.confirmable}<Button size="sm" variant="primary" disabled={busy} onclick={() => confirm(app, row.version)}>{t('release-links:action.confirm')}</Button>{/if}
                         <Button size="sm" variant="ghost" disabled={busy} onclick={() => startFix(app, row)}>{v.removable || v.confirmable ? t('release-links:action.fix') : t('release-links:action.link')}</Button>
                         {#if v.removable}<Button size="sm" variant="ghost" disabled={busy} onclick={() => remove(app, row.version)}>{t('release-links:action.remove')}</Button>{/if}
-                      </td>
+                      </div></td>
                     {/if}
                   </tr>
                 {/each}
@@ -299,13 +297,36 @@
 
   .actions {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: var(--space-1);
-    justify-content: flex-end;
+    align-items: stretch;
     white-space: nowrap;
   }
 
+  /* The version and its state badge stack, so the narrow card keeps every column on screen. */
   th[scope='row'] {
     white-space: nowrap;
+  }
+
+  th[scope='row'] .ver {
+    display: block;
+    margin-bottom: var(--space-1);
+  }
+
+  .when {
+    min-width: 7.5rem;
+  }
+
+  .day {
+    white-space: nowrap;
+  }
+
+  td,
+  th {
+    vertical-align: top;
+  }
+
+  table {
+    width: 100%;
   }
 </style>
