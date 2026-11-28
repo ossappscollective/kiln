@@ -341,6 +341,8 @@ export async function listReleaseLinks(
               count: r.repo.read.tags.length,
               truncated: r.repo.read.truncated,
               skipped: r.repo.read.skipped,
+              // The names to pick from when fixing a link (newest version first, at most the 300 that were read).
+              names: r.repo.read.tags.map((t) => t.name),
             }
           : null,
       releases: rows,

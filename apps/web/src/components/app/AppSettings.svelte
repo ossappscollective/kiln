@@ -31,6 +31,7 @@
   import NotificationsSection from './settings/NotificationsSection.svelte';
   import ReleaseSettingsSection from './settings/ReleaseSettingsSection.svelte';
   import RepositorySection from './settings/RepositorySection.svelte';
+  import ReleaseLinksSection from '../release-links/ReleaseLinksSection.svelte';
   import StoresSection from './settings/StoresSection.svelte';
   import Button from '../ui/Button.svelte';
   import Modal from '../ui/Modal.svelte';
@@ -98,6 +99,8 @@
       <p class="none muted">{t('app:settings.integrationsNone')}</p>
     {:else if current === ids.defaults}
       <DefaultsSection {api} {workspaceId} {role} {members} />
+    {:else if current === ids.releaseLinks}
+      <ReleaseLinksSection {api} {workspaceId} {role} {members} />
     {:else if current === ids.playReleases}
       <ReleaseSettingsSection {api} {workspaceId} {role} {members} />
     {:else if current === ids.playBucket}

@@ -111,7 +111,18 @@ const listSchema = z.object({
       ),
   }),
   tags: z
-    .object({ count: z.number().int(), truncated: z.boolean(), skipped: z.number().int() })
+    .object({
+      count: z.number().int(),
+      truncated: z
+        .boolean()
+        .describe('The repository has more tags than were read (the newest 300 are).'),
+      skipped: z.number().int().describe('Tags whose name is not a safe name; never passed on.'),
+      names: z
+        .array(z.string())
+        .describe(
+          'The tags that were read, newest version first. Tag names are identifiers, not commit text.',
+        ),
+    })
     .nullable(),
   releases: z.array(rowView).describe('Newest version first.'),
   truncated: z.boolean().describe('There are more releases than the list holds.'),

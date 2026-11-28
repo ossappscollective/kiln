@@ -40,6 +40,8 @@ dbTest(
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.repository.state, 'connected');
     assert.equal(res.body.repository.source, 'github');
+    assert.deepEqual(res.body.tags.names, ['v9.9.9', 'v2.8.0', 'v2.7.1']);
+    assert.equal(res.body.tags.count, 3);
     const row = (v: string) => res.body.releases.find((r: { version: string }) => r.version === v);
     assert.deepEqual(
       res.body.releases.map((r: { version: string }) => r.version),

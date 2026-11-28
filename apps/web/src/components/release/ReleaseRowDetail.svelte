@@ -28,6 +28,7 @@
   import Button from '../ui/Button.svelte';
   import PublishingNote from '../publish/PublishingNote.svelte';
   import Skeleton from '../ui/Skeleton.svelte';
+  import ReleaseCommits from '../release-links/ReleaseCommits.svelte';
   import Rollout from './Rollout.svelte';
   import RolloutObserved from './RolloutObserved.svelte';
 
@@ -174,6 +175,8 @@
       {/if}
     </section>
   {/if}
+
+  <ReleaseCommits {api} {workspaceId} appId={row.appId} version={row.version} />
 
   <section class="wide" aria-label={t('release:row.builds')}>
     <h4>{t('release:row.builds')} <span class="muted">{t('release:row.buildsNote')}</span></h4>

@@ -72,6 +72,8 @@ export type LifecycleSeriesApi = {
 };
 
 export type LifecycleEventApi = TimelineEvent & {
+  /** Release events: where the day came from, the store or (for a release the store has no date for) the git tag. Null for other events. */
+  dateSource?: 'store' | 'git_tag' | null;
   impact: Record<string, LifecycleImpactApi | null>;
 };
 

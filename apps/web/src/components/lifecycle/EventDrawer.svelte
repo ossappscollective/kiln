@@ -5,11 +5,15 @@
   such as a rating is compared, not tested). The verdict is also marked good or bad news by the direction that is bad for that vital, in words
   and not only in colour. The wording never says the event caused the change: it is a comparison of two windows with the anchor day left out.
   A person's own title and note are text a team member wrote: they are shown as plain text (escaped), never as markup.
-  Props: event (selected or null), api, win, onselect (another event of the same weeks), onclear.
+  A release event also offers its commits (ReleaseCommits, read only when asked) and says when its day came from a git tag, because the store had no
+  date for that release (docs/adr/0073-release-identity.md).
+  Props: event (selected or null), api, win, onselect (another event of the same weeks), onclear, workspaceId and client (to read commits).
 -->
 <script lang="ts">
   import type { TimelineEventKind } from '@kiln/core';
+  import type { Api } from '../../lib/api.ts';
   import { formatDay } from '../../lib/analytics/analytics.ts';
+  import { dateFromTagText } from '../../lib/release-links/release-links.ts';
   import { t } from '../../lib/i18n/t.ts';
   import {
     type ImpactRow,
@@ -23,6 +27,7 @@
     worseMark,
   } from '../../lib/lifecycle/lifecycle.ts';
   import { eventHref, eventText, kindIcons, kindLabelKeys } from '../../lib/timeline/timeline.ts';
+  import ReleaseCommits from '../release-links/ReleaseCommits.svelte';
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
 
@@ -33,9 +38,14 @@
     kinds = null,
     onselect,
     onclear,
+    workspaceId,
+    client,
   }: {
     event: LifecycleEventApi | null;
     api: LifecycleApi;
+    /** The workspace and the API client, to read the commits of a release on demand. */
+    workspaceId: string;
+    client: Api;
     win: number;
     /** The kinds of change that are on (the others are not listed). */
     kinds?: ReadonlySet<TimelineEventKind> | null | undefined;
@@ -69,6 +79,7 @@
       {:else if event.liveDay && event.liveDay !== event.day}
         <p class="muted small">{t('lifecycle:drawer.liveOn', { date: formatDay(event.liveDay, true) })}</p>
       {/if}
+      {#if dateFromTagText(event.dateSource)}<p class="muted small">{dateFromTagText(event.dateSource)}</p>{/if}
       <div class="row actions">
         {#if href}<a href={href}>{t('lifecycle:drawer.open')}</a>{/if}
         <Button variant="ghost" size="sm" onclick={onclear}>{t('lifecycle:drawer.clear')}</Button>
@@ -100,6 +111,10 @@
         {/if}
       {/if}
     </section>
+
+    {#if event.kind === 'release' && event.version}
+      <ReleaseCommits api={client} {workspaceId} appId={api.app.id} version={event.version} />
+    {/if}
 
     <section aria-label={t('lifecycle:drawer.sameWeeks')}>
       <p class="eyebrow">{t('lifecycle:drawer.sameWeeks')}</p>

@@ -749,6 +749,7 @@
   "settings.part.notifications": "Notifications",
   "settings.part.playBucket": "Reports bucket",
   "settings.part.playReleases": "Google Play releases",
+  "settings.part.releaseLinks": "Release links",
   "settings.part.repository": "Repository",
   "settings.part.stores": "Stores",
   "settings.saveBar.dirty": "You have unsaved changes.",

@@ -130,6 +130,7 @@ test('the rail lists only the sections that exist, in groups with no empty group
     'Store listing',
     'Expo and RevenueCat',
     'Release defaults',
+    'Release links',
     'Notifications',
     'Appearance',
   ]);
@@ -139,6 +140,7 @@ test('the rail lists only the sections that exist, in groups with no empty group
     'Store listing',
     'Expo and RevenueCat',
     'Release defaults',
+    'Release links',
     'Google Play releases',
     'Reports bucket',
     'Notifications',

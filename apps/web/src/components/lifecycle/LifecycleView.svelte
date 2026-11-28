@@ -212,7 +212,7 @@
           <div class="plot">
             <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {markers} {selected} win={params.window} onselect={(e) => (selectedId = e ? e.id : null)} />
           </div>
-          <EventDrawer event={selected} api={data} win={params.window} kinds={kindsOn} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
+          <EventDrawer event={selected} api={data} {workspaceId} client={api} win={params.window} kinds={kindsOn} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
         </div>
 
         <div class="foot">

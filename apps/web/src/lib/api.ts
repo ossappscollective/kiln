@@ -164,6 +164,11 @@ import type { PublishReadiness } from './publish-readiness.ts';
 import type { PublishingList } from './publishing.ts';
 import type { HealthView, RatingsView } from './ratings/ratings.ts';
 import type { EditableRelease, ReleaseCandidates } from './release-candidates.ts';
+import type {
+  ReleaseCommitsApi,
+  ReleaseLinksApi,
+  ReleaseLinkView,
+} from './release-links/release-links.ts';
 import type { NotesHistory } from './release-notes.ts';
 import type { TranslateNotesBody, TranslateNotesResult } from './release-notes-translate.ts';
 import type { AppPipeline, PipelineSummary } from './release-pipeline.ts';
@@ -3199,6 +3204,39 @@ export function createApi(options: ApiOptions = {}) {
       request<LifecycleApi>(
         'GET',
         `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/lifecycle?from=${from}&to=${to}&days=${days}`,
+      ),
+    // Release links and the commits of a release (docs/api/release-links.md): the tags are read from the local clone, GitHub as the fall back; the
+    // commits are read when asked and never stored. Reading needs `apps.read`, confirming, fixing and removing a link `apps.write`.
+    releaseLinks: (workspaceId: string, appId: string) =>
+      request<ReleaseLinksApi>(
+        'GET',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/release-links`,
+      ),
+    confirmReleaseLink: (workspaceId: string, appId: string, version: string) =>
+      request<{ link: ReleaseLinkView }>(
+        'POST',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/release-links/${encodeURIComponent(version)}/confirm`,
+      ),
+    setReleaseLink: (
+      workspaceId: string,
+      appId: string,
+      version: string,
+      body: { gitTag?: string | null; buildNumber?: string | null },
+    ) =>
+      request<{ link: ReleaseLinkView }>(
+        'PUT',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/release-links/${encodeURIComponent(version)}`,
+        body,
+      ),
+    deleteReleaseLink: (workspaceId: string, appId: string, version: string) =>
+      request<{ ok: true }>(
+        'DELETE',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/release-links/${encodeURIComponent(version)}`,
+      ),
+    releaseCommits: (workspaceId: string, appId: string, version: string) =>
+      request<ReleaseCommitsApi>(
+        'GET',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/releases/${encodeURIComponent(version)}/commits`,
       ),
     createTimelineEvent: (
       workspaceId: string,
