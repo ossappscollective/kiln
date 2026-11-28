@@ -90,6 +90,8 @@ added, ones the store no longer reports removed). It is read-only toward the sto
   app. Syncs of one app do not overlap (`409 sync_in_progress`) and are rate limited per workspace.
 - A job's audit actor is `system`; the user who queued it is recorded as `requestedBy`
   ([open-decisions.md](open-decisions.md)).
+- What runs and how far it is: sync paths and jobs report into one in-memory progress record (`services/job-progress.ts`), listed by
+  `GET /workspaces/{id}/activity` and the top bar activity button ([ADR 0070](adr/0070-job-progress.md), [api/activity](api/activity.md)).
 - Only SQLite has run this, against fixtures ([docs/phase-2.md](phase-2.md)).
 
 ## Security hardening of the hosted server
@@ -169,5 +171,5 @@ The dashboard groups states into preparing, in review, ready to release and live
   guides)
 - API notes: [apps](api/apps.md), [listing](api/listing.md), [assets](api/assets.md), [repositories](api/repositories.md), [members](api/members.md),
   [credentials](api/credentials.md), [credential tests](api/credential-tests.md), [tokens](api/tokens.md), [events](api/events.md),
-  [webhooks](api/webhooks.md), [OpenAPI](api/openapi.md)
+  [webhooks](api/webhooks.md), [OpenAPI](api/openapi.md), [activity](api/activity.md)
 - Decisions waiting for a person: [open-decisions.md](open-decisions.md)

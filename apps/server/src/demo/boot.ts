@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { type AppDeps, createApp } from '../app.ts';
 import type { AppEnv } from '../http.ts';
 import { createWorker } from '../jobs.ts';
+import { trackedHandlers } from '../modules/activity/kinds.ts';
 import { runAlertEvaluator } from '../modules/alerts/evaluator.ts';
 import { ALERT_PASS_INTERVAL_MS, createAlertRunner } from '../modules/alerts/runner.ts';
 import {
@@ -220,58 +221,61 @@ export async function createDemoRuntime(
       const worker = createWorker({
         sql: db,
         now,
-        handlers: {
-          [APP_SYNC_QUEUE]: createAppSyncHandler({
-            db,
-            masterKey: config.masterKey,
-            now,
-            connectorFactory: seams.syncFactory,
-            timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
-          }),
-          [LISTING_READ_QUEUE]: createListingReadHandler({
-            db,
-            masterKey: config.masterKey,
-            now,
-            connectorFactory: seams.syncFactory,
-            timeoutMs: DEFAULT_LISTING_TIMEOUT_MS,
-            intervalMs: 0,
-          }),
-          [REVIEW_SYNC_QUEUE]: createReviewSyncHandler({
-            db,
-            masterKey: config.masterKey,
-            now,
-            connectorFactory: seams.reviewFactory as never,
-            timeoutMs: DEFAULT_REVIEW_TIMEOUT_MS,
-            translation: { fetch: seams.translateFetch, resolve: seams.resolve } as never,
-          }),
-          [ASO_REFRESH_QUEUE]: createAsoRefreshHandler({
-            db,
-            now,
-            sources: seams.aso,
-            limits: DEFAULT_ASO_LIMITS,
-          }),
-          [COMPETITOR_REVIEWS_QUEUE]: createCompetitorReviewsHandler({
-            db,
-            now,
-            sources: seams.aso,
-          }),
-          [ANALYTICS_SYNC_QUEUE]: createAnalyticsSyncHandler({
-            db,
-            masterKey: config.masterKey,
-            now,
-            connectors: seams.analytics,
-            timeoutMs: DEFAULT_ANALYTICS_TIMEOUT_MS,
-          }),
-          [WEBHOOK_QUEUE]: createWebhookHandler({
-            db,
-            masterKey: config.masterKey,
-            now,
-            allowPrivate: false,
-            resolve: seams.resolve,
-            send: async () => ({ ok: true, status: 200, body: 'received by the demo' }),
-          } as never),
-          [CI_POLL_QUEUE]: createCiPollHandler(ci),
-        },
+        handlers: trackedHandlers(
+          {
+            [APP_SYNC_QUEUE]: createAppSyncHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              connectorFactory: seams.syncFactory,
+              timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
+            }),
+            [LISTING_READ_QUEUE]: createListingReadHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              connectorFactory: seams.syncFactory,
+              timeoutMs: DEFAULT_LISTING_TIMEOUT_MS,
+              intervalMs: 0,
+            }),
+            [REVIEW_SYNC_QUEUE]: createReviewSyncHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              connectorFactory: seams.reviewFactory as never,
+              timeoutMs: DEFAULT_REVIEW_TIMEOUT_MS,
+              translation: { fetch: seams.translateFetch, resolve: seams.resolve } as never,
+            }),
+            [ASO_REFRESH_QUEUE]: createAsoRefreshHandler({
+              db,
+              now,
+              sources: seams.aso,
+              limits: DEFAULT_ASO_LIMITS,
+            }),
+            [COMPETITOR_REVIEWS_QUEUE]: createCompetitorReviewsHandler({
+              db,
+              now,
+              sources: seams.aso,
+            }),
+            [ANALYTICS_SYNC_QUEUE]: createAnalyticsSyncHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              connectors: seams.analytics,
+              timeoutMs: DEFAULT_ANALYTICS_TIMEOUT_MS,
+            }),
+            [WEBHOOK_QUEUE]: createWebhookHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              allowPrivate: false,
+              resolve: seams.resolve,
+              send: async () => ({ ok: true, status: 200, body: 'received by the demo' }),
+            } as never),
+            [CI_POLL_QUEUE]: createCiPollHandler(ci),
+          },
+          now,
+        ),
         onError: (message, error) => console.error(`[demo] ${message}`, error),
       });
       worker.start();

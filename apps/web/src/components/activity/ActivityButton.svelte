@@ -47,6 +47,14 @@
   const running = $derived(activityStore.running);
   const groups = $derived(groupsOf(activityStore.list));
   const label = $derived(running > 0 ? t('shell:activity.button.labelRunning', { count: running }) : t('shell:activity.button.label'));
+  const summary = $derived(
+    [
+      running > 0 ? t('shell:activity.summary.running', { count: running }) : '',
+      activityStore.list.queued > 0 ? t('shell:activity.summary.waiting', { count: activityStore.list.queued }) : '',
+    ]
+      .filter(Boolean)
+      .join(', '),
+  );
   const nothing = $derived(activityStore.list.activities.length === 0);
 
   /** "Analytics sync for Acme (iOS)", or the kind alone for work that belongs to no app. */
@@ -149,9 +157,7 @@
     <div id="activity-menu" class="panel" role="group" aria-label={t('shell:activity.panel')} use:floating={{ anchor: button ?? null, align: 'end', gap: 8 }}>
       <div class="head">
         <strong>{t('shell:activity.title')}</strong>
-        <span class="muted summary" role="status">
-          {#if running > 0}{t('shell:activity.summary.running', { count: running })}{/if}{#if running > 0 && activityStore.list.queued > 0}, {/if}{#if activityStore.list.queued > 0}{t('shell:activity.summary.waiting', { count: activityStore.list.queued })}{/if}
-        </span>
+        <span class="muted summary" role="status">{summary}</span>
       </div>
       {#if error}<p class="problem" role="alert">{error}</p>{/if}
       {#if nothing}
