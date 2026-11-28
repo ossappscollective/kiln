@@ -14,6 +14,7 @@ import type {
   StagedRolloutMode,
   StoreImagesView,
 } from '@kiln/core';
+import type { ActivityList } from './activity/activity.ts';
 import type {
   AdsAccount,
   AdsCampaignsResponse,
@@ -1031,6 +1032,9 @@ export function createApi(options: ApiOptions = {}) {
         'GET',
         `${workspace(workspaceId)}/sync/activity`,
       ),
+    /** What the server does in the background: the runs in progress with their steps, what waits, and the last that ended (docs/api/activity.md). */
+    activity: (workspaceId: string) =>
+      request<ActivityList>('GET', `${workspace(workspaceId)}/activity`),
     /** The one "Sync" of an app: queues its jobs (critical first) and answers at once with the plan (docs/api/apps.md). `without: 'app'` when the caller ran the app sync itself; `kinds` (and, for analytics, `sources`) when only those are wanted (the page-scoped Sync). */
     syncAppAll: (
       workspaceId: string,
