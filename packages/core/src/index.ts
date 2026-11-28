@@ -53,6 +53,7 @@ export * from './release/metadata-lock.ts';
 export * from './release/play-release-checks.ts';
 export * from './release/play-rollout-offer.ts';
 export * from './release/release-fields.ts';
+export * from './release/release-identity.ts';
 export * from './release/release-pipeline.ts';
 export * from './release/release-plan.ts';
 export * from './release/review-information.ts';
