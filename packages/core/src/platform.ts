@@ -141,6 +141,11 @@ export const CAPABILITIES = [
    * (docs/adr/0049-testflight-feedback.md).
    */
   'testflightFeedbackApi',
+  /**
+   * An error tracker (Sentry, GlitchTip, Bugsink) can be connected to the app (docs/adr/0075-error-tracker.md). A tracker reads the app's crashes
+   * whatever the store, so every platform says yes; the row is here so a platform that cannot be tracked says no.
+   */
+  'errorTrackerApi',
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 export type PlatformCapabilities = Readonly<Record<Capability, boolean>>;
@@ -173,6 +178,7 @@ const APPLE_CAPABILITIES: PlatformCapabilities = {
   revenueCat: true,
   storeExperimentsApi: true,
   testflightFeedbackApi: true,
+  errorTrackerApi: true,
 };
 
 const GOOGLE_CAPABILITIES: PlatformCapabilities = {
@@ -203,6 +209,7 @@ const GOOGLE_CAPABILITIES: PlatformCapabilities = {
   revenueCat: true,
   storeExperimentsApi: false,
   testflightFeedbackApi: false,
+  errorTrackerApi: true,
 };
 
 export const PLATFORM_META: Readonly<Record<Platform, PlatformMeta>> = {

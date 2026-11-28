@@ -16,7 +16,17 @@ import { addDays, dateToDay, daysBetween, dayToMs } from './analytics.ts';
 import { dayMap, type SeriesLike, type TimelineEvent } from './timeline-events.ts';
 import type { DayValues, ImpactKind } from './timeline-impact.ts';
 
-export const lifecycleMetricIds = ['visits', 'installs', 'uninstalls', 'crash', 'rating'] as const;
+export const lifecycleMetricIds = [
+  'visits',
+  'installs',
+  'uninstalls',
+  'crash',
+  'rating',
+  // The error tracker's crash vital (docs/adr/0075-error-tracker.md): its own measure, NEVER merged with the store's `crash`. One of the two exists for an app:
+  // crash-free users or sessions where the backend has release health, else crash events per day.
+  'tracker_crash_free',
+  'tracker_crash_events',
+] as const;
 export type LifecycleMetricId = (typeof lifecycleMetricIds)[number];
 export const isLifecycleMetricId = (v: unknown): v is LifecycleMetricId =>
   typeof v === 'string' && (lifecycleMetricIds as readonly string[]).indexOf(v) !== -1;
@@ -42,6 +52,10 @@ export const lifecycleNoteCodes = [
   'crash_days_withheld', // Apple sends crash numbers only for days with at least 5 crashing users
   'crash_rate_per_session', // Apple: crashes over sessions; Google: share of users (a different measure)
   'uninstalls_estimate', // Apple deletions: opted-in users only, noisy under about 5 a day, report shape UNVERIFIED
+  'tracker_sdk_only', // the tracker sees only the users and sessions that run the SDK; store numbers see everyone who opted in
+  'tracker_events_not_a_rate', // events per day (a count), not a crash-free rate: the backend has no release health
+  'tracker_events_counted', // GlitchTip: the events were counted from the events list under a cap, so the oldest days of a long read are left out
+  'tracker_all_events', // Bugsink: every event of the project per day, not only crashes (the backend cannot tell them apart in a count)
 ] as const;
 export type LifecycleNoteCode = (typeof lifecycleNoteCodes)[number];
 
@@ -119,7 +133,41 @@ export const lifecycleMetricDefs: readonly Def[] = [
       google: ['rating_running_average'],
     },
   },
+  // The tracker's vitals are supplied by the server (`lifecycleMetricsFrom` input `tracker`), not read from the store's analytics series.
+  {
+    id: 'tracker_crash_free',
+    unit: 'ratio',
+    worse: 'down',
+    kind: { apple: 'level', google: 'level' },
+    estimate: { apple: false, google: false },
+    parts: { apple: null, google: null },
+    notes: { apple: ['tracker_sdk_only'], google: ['tracker_sdk_only'] },
+  },
+  {
+    id: 'tracker_crash_events',
+    unit: 'count',
+    worse: 'up',
+    kind: { apple: 'count', google: 'count' },
+    estimate: { apple: false, google: false },
+    parts: { apple: null, google: null },
+    notes: {
+      apple: ['tracker_sdk_only', 'tracker_events_not_a_rate'],
+      google: ['tracker_sdk_only', 'tracker_events_not_a_rate'],
+    },
+  },
 ];
+
+/** The two vitals that come from an error tracker. They are not store series: the server supplies them and they have their own source. */
+export const isTrackerMetricId = (id: LifecycleMetricId): boolean =>
+  id === 'tracker_crash_free' || id === 'tracker_crash_events';
+
+/** What the server reads from the tracker's stored days, for `lifecycleMetricsFrom`. */
+export type LifecycleTrackerInput = {
+  /** Crash-free rate (0 to 1) per day: users when the backend gives them, else sessions. */
+  crashFree?: { metric: 'crash_free_users' | 'crash_free_sessions'; values: DayValues } | undefined;
+  /** Crash events per day, with the notes that say how they were counted. */
+  crashEvents?: { values: DayValues; notes: LifecycleNoteCode[] } | undefined;
+};
 
 export type LifecycleMetric = {
   id: LifecycleMetricId;
@@ -160,11 +208,13 @@ export function lifecycleMetricsFrom(input: {
   family: LifecycleFamily;
   series: ReadonlyArray<SeriesLike>;
   rating?: DayValues | undefined;
+  tracker?: LifecycleTrackerInput | undefined;
 }): LifecycleMetric[] {
   const byId = new Map<string, SeriesLike>();
   for (const s of input.series) byId.set(s.id, s);
   const out: LifecycleMetric[] = [];
   for (const def of lifecycleMetricDefs) {
+    if (isTrackerMetricId(def.id)) continue;
     const part = def.parts[input.family];
     let values: DayValues;
     let denominators: DayValues | undefined;
@@ -198,6 +248,25 @@ export function lifecycleMetricsFrom(input: {
       denominators,
       notes: def.notes[input.family],
       days: values.size,
+    });
+  }
+  const free = input.tracker?.crashFree;
+  const events = input.tracker?.crashEvents;
+  for (const def of lifecycleMetricDefs) {
+    if (!isTrackerMetricId(def.id)) continue;
+    const given = def.id === 'tracker_crash_free' ? free : events;
+    if (!given || given.values.size === 0) continue;
+    out.push({
+      id: def.id,
+      unit: def.unit,
+      worse: def.worse,
+      kind: def.kind[input.family],
+      estimate: false,
+      parts: def.id === 'tracker_crash_free' && free ? [free.metric] : ['crash_events'],
+      values: given.values,
+      denominators: undefined,
+      notes: events && def.id === 'tracker_crash_events' ? events.notes : def.notes[input.family],
+      days: given.values.size,
     });
   }
   return out;

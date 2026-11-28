@@ -1266,6 +1266,83 @@ const appleAds: CredentialGuide = {
   checkedOn: '2026-11-23',
 };
 
+const errorTracker: CredentialGuide = {
+  summary:
+    'Lets the tool read the crash numbers, the releases and the biggest issues of your apps from an error tracker (Sentry, GlitchTip or Bugsink), to draw them next to the store numbers. It only reads: it never resolves, mutes, deletes or changes anything, and it keeps no stack trace and no user data.',
+  prerequisites: [
+    'An account on the tracker that can see the projects of your apps, and the address of the tracker (sentry.io, or the host of your own server).',
+    'The SDK of the tracker in your apps, with a release name that holds the version, for example com.acme.notes@2.8.0+412, so a tracker release can be matched to a store version.',
+    'A secure place for the token, because most trackers show it only once.',
+  ],
+  steps: [
+    {
+      title: 'Open the tracker',
+      body: 'Sign in to your tracker with an account that can see the project of the app. The address you use in the browser is the address you enter here.',
+    },
+    {
+      title: 'Create a read only token',
+      body: 'Sentry: an internal integration under Developer Settings; GlitchTip: Auth Tokens in your profile; Bugsink: Tokens in the menu. Allow read access only.',
+      link: { label: 'Sentry: API documentation', url: 'https://docs.sentry.io/api/' },
+    },
+    {
+      title: 'Choose read scopes only',
+      body: 'Choose read scopes only: organisations, projects, releases, issues and events. A token that cannot write cannot resolve or delete anything if it ever leaks.',
+    },
+    {
+      title: 'Copy the token',
+      body: 'Create the token and copy it. A tracker may show it only once.',
+    },
+    {
+      title: 'Enter the address and the token here',
+      body: 'Paste the address and the token into the form. Leave the backend empty to let the tool detect it, or name it: sentry, glitchtip or bugsink.',
+    },
+    {
+      title: 'Check the connection',
+      body: 'Use Test connection. The tool asks the tracker which backend it is and which of its projects the token sees, and then says what it will and will not show for that backend.',
+    },
+    {
+      title: 'Choose the project of an app',
+      body: 'In the settings of an app, choose this credential, then the organisation and the project (and the environment, if you want only production). The tool reads that project for that app only.',
+    },
+  ],
+  permissions: [
+    'Read only: organisations, projects, releases, issues and events. Sentry needs org:read, project:read and event:read.',
+    'Never grant a write scope (event:write, project:write, issue management). This tool never changes anything in the tracker.',
+    'A token reaches every project its owner can see. Prefer an integration or a service account that sees only the projects of your apps, and revoke the token in the tracker if someone who knew it leaves.',
+  ],
+  troubleshooting: [
+    {
+      problem: 'The test says the tracker did not accept the token.',
+      fix: 'The token was copied incompletely, was revoked, or belongs to another tracker. Create a new token and enter it again.',
+    },
+    {
+      problem: 'The test says the token may not read that.',
+      fix: 'A read scope is missing. Allow reading organisations, projects, releases and issues for the token, or create a new one with them.',
+    },
+    {
+      problem: 'The test says the address is not a tracker it knows.',
+      fix: 'Enter the address of the tracker itself, without a path to a project, and check the backend: sentry, glitchtip or bugsink.',
+    },
+    {
+      problem: 'The test says the address is not allowed.',
+      fix: 'The tool talks to https addresses only, and not to private addresses unless the server switch KILN_TRACKER_ALLOW_PRIVATE_URLS is on. Use the public https address of the tracker.',
+    },
+    {
+      problem: 'No crash-free rate is drawn, only crash events.',
+      fix: 'Only Sentry has release health (crash-free users and sessions). GlitchTip and Bugsink give events, so the page draws crash events per day and says so.',
+    },
+    {
+      problem: 'The tracker releases are not matched to the store versions.',
+      fix: 'Set the release name in the SDK to the bundle id, the version and the build, for example com.acme.notes@2.8.0+412, and make it equal the store version.',
+    },
+  ],
+  links: [
+    { label: 'Sentry: API documentation', url: 'https://docs.sentry.io/api/' },
+    { label: 'Bugsink: API documentation', url: 'https://www.bugsink.com/docs/api/' },
+  ],
+  checkedOn: '2026-11-28',
+};
+
 export const credentialGuides: Record<CredentialKind, CredentialGuide> = {
   app_store_connect: appStoreConnect,
   google_play: googlePlay,
@@ -1281,6 +1358,7 @@ export const credentialGuides: Record<CredentialKind, CredentialGuide> = {
   expo,
   revenuecat,
   apple_ads: appleAds,
+  error_tracker: errorTracker,
 };
 
 export function guideFor(kind: CredentialKind): CredentialGuide {

@@ -17,6 +17,9 @@ export const kilnEventKinds = [
   // Derived from the written reviews Kiln stored (lifecycle.ts, docs/adr/0072-lifecycle.md): read by the Lifecycle page only.
   'review_spike',
   'rating_shift',
+  // From the error tracker (docs/adr/0075-error-tracker.md): a release only the tracker knows, and a new issue above the volume bar. Lifecycle page only.
+  'tracker_release',
+  'tracker_issue',
 ] as const;
 export const manualEventKinds = [
   'ad_campaign',
@@ -69,13 +72,15 @@ const kindRank: Record<TimelineEventKind, number> = {
   competitor_change: 7,
   review_spike: 8,
   rating_shift: 9,
-  ad_campaign: 10,
-  price_change: 11,
-  press: 12,
-  campaign: 13,
-  feature: 14,
-  outage: 15,
-  other: 16,
+  tracker_release: 10,
+  tracker_issue: 11,
+  ad_campaign: 12,
+  price_change: 13,
+  press: 14,
+  campaign: 15,
+  feature: 16,
+  outage: 17,
+  other: 18,
 };
 
 /** Is it a change of the store page that could move the download rate (graphics or listing text)? */

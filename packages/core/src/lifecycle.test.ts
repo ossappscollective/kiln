@@ -171,3 +171,44 @@ test('rating shift: two blocks with 30 reviews each and a move of 0.3 stars; few
   });
   assert.deepEqual(open, []);
 });
+
+test('the tracker vitals are supplied by the server, are their own vitals and are never merged with the store crash rate', () => {
+  const day = '2026-11-01';
+  const store = [series('crashes', day, [1, 2]), series('sessions', day, [100, 100])];
+  const values = (v: number[]) =>
+    new Map(v.map((x, i) => [addDays(day, i), x] as [string, number]));
+  const out = lifecycleMetricsFrom({
+    family: 'apple',
+    series: store,
+    tracker: {
+      crashFree: { metric: 'crash_free_users', values: values([0.99, 0.98]) },
+      crashEvents: { values: values([3, 4]), notes: ['tracker_events_counted'] },
+    },
+  });
+  const ids = out.map((m) => m.id);
+  assert.deepEqual(ids, ['crash', 'tracker_crash_free', 'tracker_crash_events']);
+  const crash = out.find((m) => m.id === 'crash');
+  const free = out.find((m) => m.id === 'tracker_crash_free');
+  assert.deepEqual(crash?.parts, ['crashes', 'sessions']);
+  assert.deepEqual(free?.parts, ['crash_free_users']);
+  assert.equal(free?.worse, 'down');
+  assert.equal(out.find((m) => m.id === 'tracker_crash_events')?.worse, 'up');
+  assert.deepEqual(out.find((m) => m.id === 'tracker_crash_events')?.notes, [
+    'tracker_events_counted',
+  ]);
+  assert.ok(lifecycleValue(free as never, day) === 0.99);
+});
+
+test('without tracker input there is no tracker vital, and an empty tracker series is no vital', () => {
+  assert.deepEqual(lifecycleMetricsFrom({ family: 'google', series: [] }), []);
+  assert.deepEqual(
+    lifecycleMetricsFrom({
+      family: 'google',
+      series: [],
+      tracker: { crashEvents: { values: new Map(), notes: [] } },
+    }),
+    [],
+  );
+  assert.equal(isLifecycleMetricId('tracker_crash_free'), true);
+  assert.equal(timelineEventKinds.indexOf('tracker_issue' as never) !== -1, true);
+});

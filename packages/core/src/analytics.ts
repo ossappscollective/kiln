@@ -17,6 +17,8 @@ export const analyticsSources = [
   'apple_subscriptions',
   'play_earnings',
   'play_subscriptions',
+  // An error tracker (docs/adr/0075-error-tracker.md): not a store, so it is in no platform's `sourcesForPlatform`; the tracker module writes it and Lifecycle reads it.
+  'error_tracker',
 ] as const;
 export type AnalyticsSource = (typeof analyticsSources)[number];
 export const isAnalyticsSource = (v: unknown): v is AnalyticsSource =>
@@ -83,6 +85,10 @@ export const analyticsMetrics = [
   'play_subscriptions_active',
   'play_subscriptions_new',
   'play_subscriptions_cancelled',
+  // Error tracker (source `error_tracker`): crash-free users and sessions where the backend has release health, else crash events per day (docs/adr/0075).
+  'crash_free_users',
+  'crash_free_sessions',
+  'crash_events',
 ] as const;
 export type AnalyticsMetric = (typeof analyticsMetrics)[number];
 export const isAnalyticsMetric = (v: unknown): v is AnalyticsMetric =>
@@ -400,6 +406,27 @@ export const metricInfo: Record<AnalyticsMetric, MetricInfo> = {
     aggregation: 'sum',
     delayDays: 7,
     label: 'Cancelled subscriptions',
+  },
+  crash_free_users: {
+    source: 'error_tracker',
+    unit: 'ratio',
+    aggregation: 'mean',
+    delayDays: 0,
+    label: 'Crash-free users (error tracker)',
+  },
+  crash_free_sessions: {
+    source: 'error_tracker',
+    unit: 'ratio',
+    aggregation: 'mean',
+    delayDays: 0,
+    label: 'Crash-free sessions (error tracker)',
+  },
+  crash_events: {
+    source: 'error_tracker',
+    unit: 'count',
+    aggregation: 'sum',
+    delayDays: 0,
+    label: 'Crash events (error tracker)',
   },
 };
 
