@@ -140,6 +140,7 @@ import type {
   InsightsView,
   ListingChecksView,
 } from './insights/insights.ts';
+import type { LifecycleApi } from './lifecycle/lifecycle.ts';
 import type { ListingFixesView } from './listing/fixes.ts';
 import type { McpStatus } from './mcp.ts';
 import type {
@@ -3188,6 +3189,12 @@ export function createApi(options: ApiOptions = {}) {
       request<TimelineApi>(
         'GET',
         `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/timeline?from=${from}&to=${to}&days=7`,
+      ),
+    // The Lifecycle page (docs/api/lifecycle.md): the vitals of one app record and its events with their impact, from what is stored.
+    appLifecycle: (workspaceId: string, appId: string, from: string, to: string, days: number) =>
+      request<LifecycleApi>(
+        'GET',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/lifecycle?from=${from}&to=${to}&days=${days}`,
       ),
     createTimelineEvent: (
       workspaceId: string,
