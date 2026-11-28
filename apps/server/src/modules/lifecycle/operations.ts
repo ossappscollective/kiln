@@ -379,6 +379,8 @@ const suspectsSchema = z.object({
   app: z.object({ id: z.string(), name: z.string(), platform: z.enum(PLATFORMS) }),
   vital: metricId,
   unit: z.enum(['count', 'ratio', 'rating']),
+  kind: z.enum(['count', 'ratio', 'level']),
+  estimate: z.boolean(),
   worse: z.enum(['up', 'down']).nullable(),
   move: z.object({
     anchor: day.describe(

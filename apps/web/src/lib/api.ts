@@ -148,6 +148,7 @@ import type {
   ListingChecksView,
 } from './insights/insights.ts';
 import type { LifecycleApi } from './lifecycle/lifecycle.ts';
+import type { SuspectsApi } from './suspects/suspects.ts';
 import type { ListingFixesView } from './listing/fixes.ts';
 import type { McpStatus } from './mcp.ts';
 import type {
@@ -3210,6 +3211,17 @@ export function createApi(options: ApiOptions = {}) {
       request<LifecycleApi>(
         'GET',
         `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/lifecycle?from=${from}&to=${to}&days=${days}`,
+      ),
+    // What could explain a move of a vital (docs/api/lifecycle.md, docs/adr/0076-suspects.md): ranked leads read when asked (the tracker's latest events of a few issues, the files of the
+    // release from the local clone), never stored. `day` is the day the move starts, `days` the window on each side.
+    lifecycleSuspects: (
+      workspaceId: string,
+      appId: string,
+      query: { vital: string; day: string; days: number; version?: string | null | undefined },
+    ) =>
+      request<SuspectsApi>(
+        'GET',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/lifecycle/suspects?vital=${encodeURIComponent(query.vital)}&day=${encodeURIComponent(query.day)}&days=${query.days}${query.version ? `&version=${encodeURIComponent(query.version)}` : ''}`,
       ),
     // Release links and the commits of a release (docs/api/release-links.md): the tags are read from the local clone, GitHub as the fall back; the
     // commits are read when asked and never stored. Reading needs `apps.read`, confirming, fixing and removing a link `apps.write`.

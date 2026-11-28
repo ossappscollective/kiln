@@ -247,6 +247,8 @@
   "http.serverError": "Der Server hatte ein Problem. Versuchen Sie es erneut.",
   "http.tooManyRequests": "Zu viele Anfragen. Versuchen Sie es in {{wait}} erneut.",
   "invitations.singleUser": "Einladungen sind im Einzelnutzermodus nicht verfügbar.",
+  "lifecycle.noData": "Für diese Kennzahl gibt es für diese App noch keine Zahlen, daher gibt es keine Veränderung zu erklären.",
+  "lifecycle.versionNotFound": "Diese Version hat auf der Lifecycle-Seite dieser App kein Release.",
   "listing.appGone": "Die App, für die dieser Änderungssatz übernommen wurde, gibt es nicht mehr.",
   "listing.appRelinked": "Die App ist jetzt mit einem anderen Repository verknüpft, daher kann dieser Änderungssatz nicht neu berechnet werden.",
   "listing.branchCreated": "Für diesen Änderungssatz wurde ein Branch erstellt, daher kann er nicht ersetzt werden. Korrigieren Sie ihn nach (das fügt dem Branch einen Commit hinzu) mit dem neu berechneten Inhalt, oder verwerfen Sie ihn und übernehmen Sie erneut.",

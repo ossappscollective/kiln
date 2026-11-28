@@ -753,6 +753,8 @@ function viewOf(i: {
     app: i.app,
     vital: i.vital,
     unit: i.metric.unit,
+    kind: i.metric.kind,
+    estimate: i.metric.estimate,
     worse: i.metric.worse,
     move: {
       anchor: i.move.anchor,

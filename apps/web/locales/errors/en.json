@@ -247,6 +247,8 @@
   "http.serverError": "The server had a problem. Try again.",
   "http.tooManyRequests": "Too many requests. Try again in {{wait}}.",
   "invitations.singleUser": "Invitations are not available in single-user mode.",
+  "lifecycle.noData": "That vital has no numbers for this app yet, so there is no move to explain.",
+  "lifecycle.versionNotFound": "That version has no release on the Lifecycle page of this app.",
   "listing.appGone": "The app this change set was pulled for is not there any more.",
   "listing.appRelinked": "The app is linked to another repository now, so this change set cannot be recomputed.",
   "listing.branchCreated": "A branch was created for this change set, so it cannot be replaced. Fix it up (it adds one commit to the branch) with the recomputed content, or discard it and pull again.",

@@ -29,6 +29,7 @@
   import PublishingNote from '../publish/PublishingNote.svelte';
   import Skeleton from '../ui/Skeleton.svelte';
   import ReleaseCommits from '../release-links/ReleaseCommits.svelte';
+  import { suspectsHref } from '../../lib/suspects/suspects.ts';
   import Rollout from './Rollout.svelte';
   import RolloutObserved from './RolloutObserved.svelte';
 
@@ -177,6 +178,8 @@
   {/if}
 
   <ReleaseCommits {api} {workspaceId} appId={row.appId} version={row.version} />
+  <!-- Leads for a change in crashes after this release: the Lifecycle page opens them (read when asked, never a verdict). -->
+  <p class="wide muted"><a href={suspectsHref(row.appId, 'crash', row.version)} data-testid="release-suspects-link">{t('suspects:link.release')}</a></p>
 
   <section class="wide" aria-label={t('release:row.builds')}>
     <h4>{t('release:row.builds')} <span class="muted">{t('release:row.buildsNote')}</span></h4>

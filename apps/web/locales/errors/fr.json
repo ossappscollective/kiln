@@ -254,6 +254,8 @@
   "http.serverError": "Le serveur a rencontré un problème. Réessayez.",
   "http.tooManyRequests": "Trop de requêtes. Réessayez dans {{wait}}.",
   "invitations.singleUser": "Les invitations ne sont pas disponibles en mode mono-utilisateur.",
+  "lifecycle.noData": "Cet indicateur n’a pas encore de chiffres pour cette app, il n’y a donc aucun mouvement à expliquer.",
+  "lifecycle.versionNotFound": "Cette version n’a pas de sortie sur la page Lifecycle de cette app.",
   "listing.appGone": "L’application pour laquelle ce lot de modifications a été récupéré n’existe plus.",
   "listing.appRelinked": "L’application est désormais liée à un autre dépôt, ce lot de modifications ne peut donc pas être recalculé.",
   "listing.branchCreated": "Une branche a été créée pour ce lot de modifications, il ne peut donc pas être remplacé. Corrigez-le (cela ajoute un commit à la branche) avec le contenu recalculé, ou abandonnez-le et récupérez à nouveau.",

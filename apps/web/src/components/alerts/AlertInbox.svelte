@@ -9,6 +9,7 @@
   import { type InboxAlert, groupInbox, inboxHeadline, lowerFirst, severityLabel, severityTone, snoozeChoices } from '../../lib/alerts/alerts.ts';
   import { fullTime, timeAgo } from '../../lib/format.ts';
   import { t } from '../../lib/i18n/t.ts';
+  import { suspectsHref } from '../../lib/suspects/suspects.ts';
   import Alert from '../ui/Alert.svelte';
   import Badge from '../ui/Badge.svelte';
   import Button from '../ui/Button.svelte';
@@ -143,6 +144,10 @@
                   {#if a.count > 1}<Badge tone="neutral">{t('workspace:alerts.times', { count: a.count })}</Badge>{/if}
                 </p>
                 {#if a.body}<p class="body">{a.body}</p>{/if}
+                <!-- A version that crashes more than the one before: a lead search on the Lifecycle page (what could explain it), never a verdict. -->
+                {#if a.type === 'health.crash_regression' && a.appId}
+                  <p class="body"><a href={suspectsHref(a.appId, 'crash')} data-testid="alert-suspects-link">{t('suspects:link.alert')}</a></p>
+                {/if}
                 <p class="meta muted">
                   {#if a.appId}{appName(a.appId)} · {/if}
                   <time datetime={new Date(a.lastAt).toISOString()} title={fullTime(a.lastAt)}>{timeAgo(a.lastAt)}</time>

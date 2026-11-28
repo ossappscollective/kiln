@@ -46,6 +46,7 @@
     withParams,
     worseMark,
   } from '../../lib/lifecycle/lifecycle.ts';
+  import { eventForSuspects, suspectsParam } from '../../lib/suspects/suspects.ts';
   import { eventText, kindIcons, kindLabelKeys } from '../../lib/timeline/timeline.ts';
   import type { AppSummary } from '../../lib/types.ts';
   import RangeControl from '../analytics/RangeControl.svelte';
@@ -127,6 +128,25 @@
   let splitOn = $state(false);
   const split = $derived(params.layout === 'stacked' && splitOn ? (data?.tracker?.versionSplit ?? null) : null);
   let selectedId = $state<string | null>(null);
+  // `?suspects=<vital>` (the crash alert, the Releases page) selects the release and opens its leads for that vital. Only that event keeps them open.
+  const deep = $derived(suspectsParam(address.hash));
+  let deepFor = $state<{ eventId: string; vital: LifecycleMetricId } | null>(null);
+  let deepMissing = $state(false);
+  let deepDone = '';
+  $effect(() => {
+    const d = deep;
+    const read = data;
+    const key = d && read ? `${app.id}/${d.vital}/${d.version ?? ''}/${read.from}/${read.to}` : '';
+    if (key === '' || key === deepDone || !read || !d) return;
+    deepDone = key;
+    const id = eventForSuspects(read.events, d, today);
+    untrack(() => {
+      deepMissing = id === null;
+      deepFor = id === null ? null : { eventId: id, vital: d.vital };
+      if (id !== null) selectedId = id;
+    });
+  });
+  const suspectsFor = $derived(deepFor && selectedId === deepFor.eventId ? deepFor.vital : null);
   let showTable = $state(false);
   let noteOpen = $state(false);
 
@@ -182,6 +202,7 @@
   </div>
 
   {#if fit.cut}<Alert tone="info">{t('lifecycle:range.cut', { days: 372 })}</Alert>{/if}
+  {#if deepMissing && deep}<Alert tone="info">{t('suspects:deepLink.notShown')}</Alert>{/if}
 
   {#if !loaded}
     <div role="status" aria-label={t('lifecycle:loading')} class="loading">
@@ -233,7 +254,7 @@
           <div class="plot">
             <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {markers} {selected} win={params.window} {split} onselect={(e) => (selectedId = e ? e.id : null)} />
           </div>
-          <EventDrawer event={selected} api={data} {workspaceId} client={api} win={params.window} kinds={kindsOn} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
+          <EventDrawer event={selected} api={data} {workspaceId} client={api} win={params.window} kinds={kindsOn} suspectsVital={suspectsFor} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
         </div>
 
         <div class="foot">

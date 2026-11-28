@@ -7,10 +7,12 @@
   A person's own title and note are text a team member wrote: they are shown as plain text (escaped), never as markup.
   A release event also offers its commits (ReleaseCommits, read only when asked) and says when its day came from a git tag, because the store had no
   date for that release (docs/adr/0073-release-identity.md).
-  Props: event (selected or null), api, win, onselect (another event of the same weeks), onclear, workspaceId and client (to read commits).
+  When a vital moved clearly after a live event, the drawer offers "What could explain this?" (Suspects, read only when asked): ranked leads with their evidence,
+  never a verdict (docs/adr/0076-suspects.md). `suspectsVital` (from the address) opens it at once for that vital.
+  Props: event (selected or null), api, win, onselect (another event of the same weeks), onclear, workspaceId and client (to read commits), suspectsVital? (open the leads of this vital).
 -->
 <script lang="ts">
-  import { dateToDay, type TimelineEventKind } from '@kiln/core';
+  import { dateToDay, type LifecycleMetricId, type TimelineEventKind } from '@kiln/core';
   import type { Api } from '../../lib/api.ts';
   import { formatDay } from '../../lib/analytics/analytics.ts';
   import { safeLink } from '../../lib/error-tracker/error-tracker.ts';
@@ -32,6 +34,7 @@
   import ReleaseCommits from '../release-links/ReleaseCommits.svelte';
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
+  import Suspects from './Suspects.svelte';
 
   let {
     event,
@@ -42,6 +45,7 @@
     onclear,
     workspaceId,
     client,
+    suspectsVital = null,
   }: {
     event: LifecycleEventApi | null;
     api: LifecycleApi;
@@ -53,6 +57,8 @@
     kinds?: ReadonlySet<TimelineEventKind> | null | undefined;
     onselect: (event: LifecycleEventApi) => void;
     onclear: () => void;
+    /** The address asked for the leads of this vital: open them at once (the crash alert and the Releases page link here). */
+    suspectsVital?: LifecycleMetricId | null | undefined;
   } = $props();
 
   const rows = $derived<ImpactRow[]>(event ? impactRows(event, api.series) : []);
@@ -65,6 +71,25 @@
   const issue = $derived(event?.kind === 'tracker_issue' ? (event.tracker ?? null) : null);
   const issueLink = $derived(safeLink(issue?.permalink));
   const trackerRelease = $derived(event?.kind === 'tracker_release' ? String(event.label?.params.release ?? '') : '');
+  // The vitals that moved clearly after a live event: a lead search makes sense only for them. The one that is bad news comes first.
+  const movers = $derived(
+    event && event.liveDay
+      ? rows.filter((r) => r.verdict === 'higher' || r.verdict === 'lower').sort((a, b) => (a.tone === 'bad' ? 0 : 1) - (b.tone === 'bad' ? 0 : 1))
+      : [],
+  );
+  let picked = $state<LifecycleMetricId | null>(null);
+  const suspectVital = $derived(
+    movers.find((m) => m.id === picked)?.id ?? movers.find((m) => m.id === suspectsVital)?.id ?? movers[0]?.id ?? null,
+  );
+  // Another event starts with the default vital (the address's, else the first mover).
+  let pickedFor = '';
+  $effect(() => {
+    const id = event?.id ?? '';
+    if (id !== pickedFor) {
+      pickedFor = id;
+      picked = null;
+    }
+  });
   const worseOf = (id: ImpactRow['id']) => worseMark(api.series.find((s) => s.id === id)?.worse ?? null);
 </script>
 
@@ -151,6 +176,29 @@
         {/if}
       {/if}
     </section>
+
+    {#if event.liveDay && suspectVital}
+      <div class="suspects-block">
+        {#if movers.length > 1}
+          <label class="vital-pick">
+            <span class="muted small">{t('suspects:panel.vital')}</span>
+            <select value={suspectVital} onchange={(e) => (picked = e.currentTarget.value as LifecycleMetricId)}>
+              {#each movers as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+            </select>
+          </label>
+        {/if}
+        <Suspects
+          api={client}
+          {workspaceId}
+          appId={api.app.id}
+          vital={suspectVital}
+          day={event.liveDay}
+          days={win}
+          version={event.kind === 'release' ? (event.version ?? null) : null}
+          autoOpen={suspectsVital !== null && suspectsVital === suspectVital}
+        />
+      </div>
+    {/if}
 
     {#if event.kind === 'release' && event.version}
       <ReleaseCommits api={client} {workspaceId} appId={api.app.id} version={event.version} />
@@ -333,6 +381,19 @@
 
   .hint {
     grid-column: 1 / 3;
+  }
+
+  .suspects-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .vital-pick {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
   }
 
   .caveats {

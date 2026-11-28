@@ -254,6 +254,8 @@
   "http.serverError": "El servidor tuvo un problema. Inténtalo de nuevo.",
   "http.tooManyRequests": "Demasiadas solicitudes. Inténtalo de nuevo en {{wait}}.",
   "invitations.singleUser": "Las invitaciones no están disponibles en el modo de un solo usuario.",
+  "lifecycle.noData": "Ese indicador aún no tiene cifras para esta app, así que no hay ningún cambio que explicar.",
+  "lifecycle.versionNotFound": "Esa versión no tiene ninguna versión publicada en la página Lifecycle de esta app.",
   "listing.appGone": "La app para la que se trajo este conjunto de cambios ya no existe.",
   "listing.appRelinked": "La app ahora está vinculada a otro repositorio, así que este conjunto de cambios no se puede recalcular.",
   "listing.branchCreated": "Se creó una rama para este conjunto de cambios, así que no se puede sustituir. Corrígelo (añade un commit a la rama) con el contenido recalculado, o descártalo y vuelve a traer los datos.",
