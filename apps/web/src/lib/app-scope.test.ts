@@ -115,6 +115,7 @@ test('visibleSections follows the actions a role has', () => {
       'products',
       'reviews',
       'insights',
+      'lifecycle',
       'aso',
       'analytics',
       'builds',

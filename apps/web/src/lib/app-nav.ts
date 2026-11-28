@@ -5,11 +5,12 @@ import { k, t } from './i18n/t.ts';
 import type { IconName } from './icons.ts';
 
 /**
- * The navigation of an open app as pure functions: the seven entries of the left panel, the views inside the pages that merge several
+ * The navigation of an open app as pure functions: the eight entries of the left panel, the views inside the pages that merge several
  * old pages (Store listing, Insights, Builds), the redirects from the old addresses, and the titles of the slim page header.
  * Nothing here touches `location`, the DOM or the network.
  *
- * Left panel: Overview, Releases, Store listing, Products, Reviews, Insights, Builds. Pending changes is not an entry: it is the pending bar
+ * Left panel: Overview, Releases, Store listing, Products, Reviews, Insights, Lifecycle, Builds (Lifecycle is the eighth: a deliberate decision,
+ * docs/adr/0070-lifecycle.md; the Insights Timeline tab stays as it is). Pending changes is not an entry: it is the pending bar
  * under the header (the address `#/portfolio/<id>/pending` stays). The old pages keep their addresses and redirect:
  *   workflows   -> builds?view=workflows        test-builds -> builds?view=tests
  *   assets      -> listing?view=graphics        analytics   -> insights
@@ -37,6 +38,12 @@ export const primaryNav: readonly NavEntry[] = [
     id: 'insights',
     labelKey: k('app:nav.insights'),
     icon: 'trending-up',
+    requires: 'analytics.read',
+  },
+  {
+    id: 'lifecycle',
+    labelKey: k('app:nav.lifecycle'),
+    icon: 'activity',
     requires: 'analytics.read',
   },
   { id: 'builds', labelKey: k('app:nav.builds'), icon: 'pipeline', requires: 'apps.read' },
@@ -320,6 +327,7 @@ const TITLES: Readonly<Record<AppSection, string>> = {
   products: k('app:nav.products'),
   reviews: k('app:nav.reviews'),
   insights: k('app:nav.insights'),
+  lifecycle: k('app:nav.lifecycle'),
   builds: k('app:nav.builds'),
   pending: k('app:title.pending'),
   settings: k('app:title.settings'),

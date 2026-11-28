@@ -42,6 +42,7 @@ test('a section maps to the page that syncs what it shows', () => {
   assert.equal(syncPageFor('insights', 'ratings'), 'health');
   // Timeline and reports: the app read (releases, listing history), reviews and analytics.
   assert.equal(syncPageFor('insights', 'timeline'), 'timeline');
+  assert.equal(syncPageFor('lifecycle'), 'timeline', 'Lifecycle reads what the Timeline reads');
   assert.deepEqual([...PAGE_KINDS.timeline], ['app', 'reviews', 'analytics']);
   assert.equal(syncPageFor('insights', 'countries'), 'analytics');
   assert.deepEqual([...PAGE_KINDS.health], ['reviews', 'analytics']);

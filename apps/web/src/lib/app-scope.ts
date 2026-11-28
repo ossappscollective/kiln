@@ -56,6 +56,7 @@ export type AppSection =
   | 'products'
   | 'reviews'
   | 'insights'
+  | 'lifecycle'
   | 'aso'
   | 'analytics'
   | 'builds'
@@ -72,6 +73,7 @@ export const appSections: readonly AppSection[] = [
   'products',
   'reviews',
   'insights',
+  'lifecycle',
   'aso',
   'analytics',
   'builds',
@@ -83,7 +85,7 @@ export const appSections: readonly AppSection[] = [
 export type SectionDef = { id: AppSection; labelKey: string; icon: IconName; requires: Action };
 
 /**
- * Every page an app address can name, in order: the six of the left panel (lib/app-nav.ts), the ones reached from elsewhere
+ * Every page an app address can name, in order: the eight of the left panel (lib/app-nav.ts), the ones reached from elsewhere
  * (pending changes, settings) and the old ones that now redirect (workflows, assets, aso, analytics, test-builds: `canonicalAppHash`).
  * Listing and assets have their own right; the rest need the app.
  */
@@ -107,6 +109,12 @@ export const appSectionDefs: readonly SectionDef[] = [
     icon: 'trending-up',
     requires: 'analytics.read',
   },
+  {
+    id: 'lifecycle',
+    labelKey: k('app:nav.lifecycle'),
+    icon: 'activity',
+    requires: 'analytics.read',
+  },
   { id: 'aso', labelKey: k('app:section.aso'), icon: 'trending-up', requires: 'aso.read' },
   {
     id: 'analytics',
@@ -124,7 +132,7 @@ export const appSectionDefs: readonly SectionDef[] = [
   { id: 'settings', labelKey: k('app:rail.settings'), icon: 'settings', requires: 'apps.read' },
 ];
 
-/** The pages a person may open (the left panel shows six of them: `visibleNav` in lib/app-nav.ts). */
+/** The pages a person may open (the left panel shows eight of them: `visibleNav` in lib/app-nav.ts). */
 export const visibleSections = (allowed: (action: Action) => boolean): SectionDef[] =>
   appSectionDefs.filter((s) => allowed(s.requires));
 
