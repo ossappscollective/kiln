@@ -26,6 +26,7 @@
     oneChart,
     spreadLabels,
     stackedPanels,
+    SPLIT_DASHES,
     stepDay,
     tickText,
     tooltipRows,
@@ -43,6 +44,7 @@
     markers,
     selected,
     win,
+    split = null,
     onselect,
   }: {
     api: LifecycleApi;
@@ -53,6 +55,8 @@
     markers: Marker[];
     selected: LifecycleEventApi | null;
     win: number;
+    /** The split of the tracker's vital by version, drawn in its panel (stacked layout only); null when it is off or the backend cannot give it. */
+    split?: NonNullable<LifecycleApi['tracker']>['versionSplit'] | undefined;
     onselect: (event: LifecycleEventApi | null) => void;
   } = $props();
 
@@ -73,7 +77,7 @@
 
   const x = (i: number): number => (n <= 1 ? PL : PL + ((width - PL - PR) * i) / (n - 1));
   const one = $derived(oneChart(api, { shown, scale, average }));
-  const panels = $derived(stackedPanels(api, { shown }));
+  const panels = $derived(stackedPanels(api, { shown, split }));
   const height = $derived(layout === 'one' ? TOP + plotH + AXIS : TOP + panels.length * (PANEL + GAP) + AXIS - GAP + 6);
   const axisY = $derived(height - AXIS);
 
@@ -207,7 +211,7 @@
       {/each}
       {#each one.lines as line (line.id)}
         {@const cut = line.provisionalFrom}
-        <path class="line" d={pathOf(line.values, oneY, 0, cut === null ? n - 1 : cut - 1)} style="stroke: {line.color}" />
+        <path class="line" class:tracker={line.tracker} d={pathOf(line.values, oneY, 0, cut === null ? n - 1 : cut - 1)} style="stroke: {line.color}" />
         {#if cut !== null}<path class="line lag" d={pathOf(line.values, oneY, cut - 1, n - 1)} style="stroke: {line.color}" />{/if}
       {/each}
       {#each labels as l (l.line.id)}
@@ -223,8 +227,13 @@
           <line class="grid" x1={PL} x2={width - PR} y1={y(tick)} y2={y(tick)} />
           <text class="tick" x={PL - 8} y={y(tick) + 4} text-anchor="end">{tickText('real', api.series.find((s) => s.id === p.id)?.unit ?? 'count', tick)}</text>
         {/each}
-        <path class="line" d={pathOf(p.values, y, 0, cut === null ? n - 1 : cut - 1)} style="stroke: {p.color}" />
+        <path class="line" class:tracker={p.tracker} d={pathOf(p.values, y, 0, cut === null ? n - 1 : cut - 1)} style="stroke: {p.color}" />
         {#if cut !== null}<path class="line lag" d={pathOf(p.values, y, cut - 1, n - 1)} style="stroke: {p.color}" />{/if}
+        {#each p.split as line, li (line.version)}
+          <path class="line split" d={pathOf(line.values, y, 0, n - 1)} style="stroke: {p.color}; stroke-dasharray: {SPLIT_DASHES[li % SPLIT_DASHES.length]}" />
+          {@const end = lastIndex(line.values)}
+          {#if end >= 0}<text class="tick split-label" x={x(end) + 4} y={y(line.values[end] as number) + 4}>{line.version}</text>{/if}
+        {/each}
       {/each}
     {/if}
 
@@ -336,6 +345,19 @@
   }
 
   /* The end the store may still change: dashed, so the lag is drawn and not only written. */
+  .line.tracker {
+    stroke-dasharray: 7 3;
+  }
+
+  .line.split {
+    stroke-width: 1.4;
+    opacity: 0.85;
+  }
+
+  .split-label {
+    text-anchor: start;
+  }
+
   .line.lag {
     stroke-dasharray: 4 3;
   }

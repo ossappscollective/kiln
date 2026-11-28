@@ -10,10 +10,13 @@
  * lower, never that the event caused it; the direction that is bad news (uninstalls and crashes up, rating down) is marked, so a rising line is
  * never read as good by default.
  */
+
+import type { TrackerCapabilities } from '@kiln/core';
 import {
   addDays,
   type ImpactCaveat,
   type ImpactVerdict,
+  isTrackerMetricId,
   type LifecycleMetricId,
   type LifecycleWorse,
   type Platform,
@@ -71,10 +74,46 @@ export type LifecycleSeriesApi = {
   points: { date: string; value: number | null }[];
 };
 
+/** The issue behind a `tracker_issue` marker: ids, counts and dates; the issue title is the event's `title` (untrusted text), the release names are the tracker's own. */
+export type LifecycleTrackerIssueApi = {
+  issueId: string;
+  shortId: string | null;
+  level: string;
+  status: string;
+  events: number;
+  /** Null when the backend does not report users: never zero. */
+  users: number | null;
+  firstSeen: number | null;
+  lastSeen: number | null;
+  firstRelease: string | null;
+  firstReleaseVersion: string | null;
+  permalink: string | null;
+};
+
 export type LifecycleEventApi = TimelineEvent & {
-  /** Release events: where the day came from, the store or (for a release the store has no date for) the git tag. Null for other events. */
-  dateSource?: 'store' | 'git_tag' | null;
+  /** Release events: where the day came from, the store or (for a release the store has no date for) the git tag, or the tracker (a release only it knows). Null for other events. */
+  dateSource?: 'store' | 'git_tag' | 'tracker' | null;
+  /** Tracker issue markers only. */
+  tracker?: LifecycleTrackerIssueApi | null;
   impact: Record<string, LifecycleImpactApi | null>;
+};
+
+/** The error tracker of the app on this page (docs/api/error-tracker.md). */
+export type LifecycleTrackerApi = {
+  state: 'not_connected' | 'waiting' | 'ready' | 'error';
+  backend: 'sentry' | 'glitchtip' | 'bugsink' | null;
+  /** UNTRUSTED TEXT: the name the tracker gives the project. */
+  projectName: string | null;
+  environment: string | null;
+  crashKind: 'crash_free' | 'crash_events' | 'none' | null;
+  lastSuccessAt: number | null;
+  lastError: string | null;
+  lastSeriesDay: string | null;
+  capabilities: TrackerCapabilities | null;
+  versionSplit: {
+    metric: 'tracker_crash_free' | 'tracker_crash_events';
+    versions: { version: string; points: { date: string; value: number | null }[] }[];
+  } | null;
 };
 
 export type LifecycleApi = {
@@ -86,6 +125,7 @@ export type LifecycleApi = {
   missing: { id: LifecycleMetricId; reason: 'no_data' | 'source_not_connected' }[];
   setup: string[];
   events: LifecycleEventApi[];
+  tracker?: LifecycleTrackerApi | undefined;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -98,6 +138,8 @@ export const metricOrder: readonly LifecycleMetricId[] = [
   'uninstalls',
   'crash',
   'rating',
+  'tracker_crash_free',
+  'tracker_crash_events',
 ];
 
 /** One colour per measure in both layouts: the validated categorical palette of the page (`--s1` to `--s5`, styles/theme.css). */
@@ -107,7 +149,14 @@ export const metricColor: Record<LifecycleMetricId, string> = {
   installs: 'var(--s3)',
   uninstalls: 'var(--s4)',
   rating: 'var(--s5)',
+  // The tracker's crash vital is the same hue as the store's crash rate, NOT a sixth one: the page keeps its five. It is told apart by its dashed line, its own name
+  // ("Tracker: ...") and its own source on every label, never by colour alone (docs/adr/0075-error-tracker.md).
+  tracker_crash_free: 'var(--s2)',
+  tracker_crash_events: 'var(--s2)',
 };
+
+/** The tracker's vitals are drawn dashed all along, so they are never mistaken for the store's line of the same hue. */
+export const isTrackerMetric = (id: LifecycleMetricId): boolean => isTrackerMetricId(id);
 
 const metricKeys: Record<LifecycleMetricId, string> = {
   visits: k('lifecycle:metric.visits'),
@@ -115,6 +164,8 @@ const metricKeys: Record<LifecycleMetricId, string> = {
   uninstalls: k('lifecycle:metric.uninstalls'),
   crash: k('lifecycle:metric.crash'),
   rating: k('lifecycle:metric.rating'),
+  tracker_crash_free: k('lifecycle:metric.trackerCrashFree'),
+  tracker_crash_events: k('lifecycle:metric.trackerCrashEvents'),
 };
 
 /** The name of a vital; an estimate says so. */
@@ -124,10 +175,18 @@ export const metricName = (s: Pick<LifecycleSeriesApi, 'id' | 'estimate'>): stri
 /** The name without the estimate mark (chips and end labels carry it as a separate word). */
 export const metricBase = (id: LifecycleMetricId): string => t(metricKeys[id]);
 
+const trackerPartKeys: Record<string, string> = {
+  crash_free_users: k('lifecycle:detail.trackerCrashFreeUsers'),
+  crash_free_sessions: k('lifecycle:detail.trackerCrashFreeSessions'),
+  crash_events: k('lifecycle:detail.trackerCrashEvents'),
+};
+
 /** What the vital is made of ("Product page views"), from the analytics series it reads; the rating history of Apple has its own name. */
 export function metricDetail(s: Pick<LifecycleSeriesApi, 'parts' | 'source'>): string {
   const part = s.parts[0];
   if (part === undefined) return t('lifecycle:detail.ratingHistory');
+  if (s.source === 'error_tracker')
+    return t(trackerPartKeys[part] ?? k('lifecycle:detail.trackerOther'));
   return metricLabel(part, part);
 }
 
@@ -141,6 +200,10 @@ const noteKeys: Record<string, string> = {
   crash_days_withheld: k('lifecycle:note.crashDaysWithheld'),
   crash_rate_per_session: k('lifecycle:note.crashRatePerSession'),
   uninstalls_estimate: k('lifecycle:note.uninstallsEstimate'),
+  tracker_sdk_only: k('lifecycle:note.trackerSdkOnly'),
+  tracker_events_not_a_rate: k('lifecycle:note.trackerEventsNotARate'),
+  tracker_events_counted: k('lifecycle:note.trackerEventsCounted'),
+  tracker_all_events: k('lifecycle:note.trackerAllEvents'),
 };
 
 /** The sentences of a series' note codes: its own codes, else the analytics ones. A code nobody knows is left out, never shown raw. */
@@ -300,6 +363,8 @@ export type Line = {
   real: (number | null)[];
   /** Index of the first day the store may still change (after the vital's `latest`), or null when every day is final. */
   provisionalFrom: number | null;
+  /** The error tracker's vital: drawn dashed along its whole length. */
+  tracker: boolean;
 };
 
 /** Index of the first day after the newest final day of a vital, or null: the end of the line the store may still move. */
@@ -345,6 +410,7 @@ export function oneChart(
       values: normalise(drawn, options.scale),
       real,
       provisionalFrom: provisionalFrom(s, datesOf(api)),
+      tracker: isTrackerMetricId(s.id),
     });
   }
   const baseline = options.scale === 'sigma' ? 0 : 100;
@@ -360,12 +426,21 @@ export function oneChart(
   };
 }
 
-export type Panel = Line & { domain: Domain };
+/** One line of the split of the tracker's vital by store version: its real values, drawn in the vital's panel, told apart by dash pattern and a label, not by a hue. */
+export type SplitLine = { version: string; values: (number | null)[] };
+export type Panel = Line & { domain: Domain; split: SplitLine[] };
+
+/** The dash patterns of the version split, in order of the version's rank: the palette keeps its five hues, so the lines differ by pattern and by label. */
+export const SPLIT_DASHES: readonly string[] = ['2 3', '8 3 2 3', '1 4', '10 4'];
 
 /** The stacked layout: one panel per vital with its own y axis in real units. Counts start at or near zero; a rating or a rate follows its data. */
 export function stackedPanels(
   api: Pick<LifecycleApi, 'series'>,
-  options: { shown?: ReadonlySet<LifecycleMetricId> | undefined } = {},
+  options: {
+    shown?: ReadonlySet<LifecycleMetricId> | undefined;
+    /** The split of the tracker's vital by version (stacked layout only), when the person asked for it. */
+    split?: NonNullable<LifecycleTrackerApi['versionSplit']> | null | undefined;
+  } = {},
 ): Panel[] {
   const dates = datesOf(api);
   const out: Panel[] = [];
@@ -374,6 +449,15 @@ export function stackedPanels(
     const real = realOf(s);
     const a = present(real);
     if (a.length === 0) continue;
+    const split: SplitLine[] =
+      options.split && options.split.metric === s.id
+        ? options.split.versions.map((v) => ({
+            version: v.version,
+            values: v.points.map((p) => p.value),
+          }))
+        : [];
+    // The domain holds the split too, so a version that does worse than the total is not drawn outside the panel.
+    for (const line of split) for (const v of present(line.values)) a.push(v);
     let lo = Math.min(...a);
     let hi = Math.max(...a);
     const pad = (hi - lo) * 0.12 || Math.max(Math.abs(hi) * 0.05, 1e-6);
@@ -386,6 +470,8 @@ export function stackedPanels(
       real,
       domain: { lo, hi, ticks: ticksFor(lo, hi, niceStep((hi - lo) * 1.2)) },
       provisionalFrom: provisionalFrom(s, dates),
+      tracker: isTrackerMetricId(s.id),
+      split,
     });
   }
   return out;

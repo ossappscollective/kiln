@@ -129,6 +129,12 @@ import type {
 import type { EasWorkflowDispatchBody, EasWorkflowRunRead } from './eas/eas-workflows.ts';
 import { codedText, type ErrorBody, explicitText, legacyText, waitText } from './error-text.ts';
 import type {
+  SetTrackerBody,
+  TrackerLinkApi,
+  TrackerProbeApi,
+  TrackerStatusApi,
+} from './error-tracker/error-tracker.ts';
+import type {
   ExperimentNote,
   ExperimentsSyncResult,
   ExperimentsView,
@@ -3227,6 +3233,47 @@ export function createApi(options: ApiOptions = {}) {
         'PUT',
         `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/release-links/${encodeURIComponent(version)}`,
         body,
+      ),
+    // The error tracker (docs/api/error-tracker.md): one workspace credential, a project per app. A probe and a pick READ the tracker with the credential;
+    // nothing there is changed. Reading the status needs `apps.read`; probing, picking and removing `apps.write`; a sync (a job) `apps.sync`.
+    errorTracker: (workspaceId: string, appId: string) =>
+      request<TrackerStatusApi>(
+        'GET',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/error-tracker`,
+      ),
+    probeErrorTracker: (workspaceId: string, credentialId: string) =>
+      request<{ probe: TrackerProbeApi }>('POST', `${workspace(workspaceId)}/error-tracker/probe`, {
+        credentialId,
+      }),
+    errorTrackerEnvironments: (
+      workspaceId: string,
+      body: {
+        credentialId: string;
+        organization: string | null;
+        projectId: string;
+        projectSlug: string;
+      },
+    ) =>
+      request<{ environments: string[] }>(
+        'POST',
+        `${workspace(workspaceId)}/error-tracker/environments`,
+        body,
+      ),
+    setErrorTracker: (workspaceId: string, appId: string, body: SetTrackerBody) =>
+      request<{ link: TrackerLinkApi }>(
+        'PUT',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/error-tracker`,
+        body,
+      ),
+    removeErrorTracker: (workspaceId: string, appId: string) =>
+      request<void>(
+        'DELETE',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/error-tracker`,
+      ),
+    syncErrorTracker: (workspaceId: string, appId: string) =>
+      request<{ queued: true }>(
+        'POST',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/error-tracker/sync`,
       ),
     deleteReleaseLink: (workspaceId: string, appId: string, version: string) =>
       request<{ ok: true }>(
