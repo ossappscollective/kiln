@@ -5,7 +5,7 @@
  * Written for the ES2017 web build.
  *
  * The rules: a proposal is not a link (it is marked, and nothing counts until a person confirms it); a release no rule fits stays "unmatched" and
- * says why; a date says where it came from (the store wins, the git tag only fills a gap); `null` is not known, never zero; commit subjects and
+ * says why; a date says where it came from (the store's own date, else the git tag, else the day Kiln first saw it: approximate); `null` is not known, never zero; commit subjects and
  * author names are text a third party wrote: they are plain text here (the screens escape them) and already capped by the server.
  */
 import type { Platform, ReleaseLinkRule } from '@kiln/core';
@@ -50,7 +50,9 @@ export type UnmatchedReason =
   | 'no_repository'
   | 'unreadable';
 
-export type ReleaseDateSource = 'store' | 'git_tag';
+/** Where the day of a release came from: the store's own release date, its git tag, or the day Kiln first saw it live (approximate). */
+export type ReleaseDateSource = 'store' | 'tag' | 'first_seen';
+export type ReleaseDated = { day: string; source: ReleaseDateSource; approximate: boolean };
 
 export type ReleaseLinkRow = {
   version: string;
@@ -60,7 +62,7 @@ export type ReleaseLinkRow = {
   link: ReleaseLinkView | null;
   proposal: ReleaseProposalView | null;
   unmatched: { reason: UnmatchedReason; tags: string[] } | null;
-  date: { day: string; source: ReleaseDateSource } | null;
+  date: ReleaseDated | null;
 };
 
 export type ReleaseLinksApi = {
@@ -143,12 +145,19 @@ export function unmatchedText(u: NonNullable<ReleaseLinkRow['unmatched']>): stri
 
 const dateSourceKeys: Record<ReleaseDateSource, string> = {
   store: k('release-links:dateSource.store'),
-  git_tag: k('release-links:dateSource.gitTag'),
+  tag: k('release-links:dateSource.tag'),
+  first_seen: k('release-links:dateSource.firstSeen'),
 };
 export const dateSourceText = (source: ReleaseDateSource): string => t(dateSourceKeys[source]);
 
 /** A UTC day (YYYY-MM-DD) as a date in the person's language. */
 export const dayText = (day: string): string => formatDay(day, true);
+
+/** The day of a release as shown: a real date as it is, the day Kiln first saw the version as "first seen <date>" (never as a release date). */
+export const releaseDayText = (date: { day: string; source: ReleaseDateSource }): string =>
+  date.source === 'first_seen'
+    ? t('release-links:date.firstSeen', { date: dayText(date.day) })
+    : dayText(date.day);
 
 export type RowTone = 'ok' | 'info' | 'warn' | 'none';
 
@@ -215,7 +224,7 @@ export function rowView(row: ReleaseLinkRow): RowView {
       : proposal
         ? confidenceLabel(proposal.confidence)
         : '—',
-    date: row.date ? dayText(row.date.day) : null,
+    date: row.date ? releaseDayText(row.date) : null,
     dateSource: row.date ? dateSourceText(row.date.source) : null,
     flags,
     reason: row.unmatched ? unmatchedText(row.unmatched) : null,
@@ -355,6 +364,10 @@ export const shortCommit = (sha: string): string => sha.slice(0, 7);
 export const proposalNote = (c: Pick<ReleaseCommitsApi, 'link' | 'to'>): string | null =>
   c.link === 'proposal' && c.to ? t('release-links:commits.proposal', { tag: c.to.tag }) : null;
 
-/** The tag a release event of the Lifecycle drawer was dated from, in words; null when the store dated it. */
-export const dateFromTagText = (dateSource: ReleaseDateSource | null | undefined): string | null =>
-  dateSource === 'git_tag' ? t('release-links:dateFromTag') : null;
+/** What a release event of the Lifecycle drawer says about its day when the store did not date it: from the git tag, or only the day Kiln first saw it. */
+export const dateNoteText = (dateSource: ReleaseDateSource | null | undefined): string | null =>
+  dateSource === 'tag'
+    ? t('release-links:dateFromTag')
+    : dateSource === 'first_seen'
+      ? t('release-links:dateApproximate')
+      : null;

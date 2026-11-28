@@ -161,6 +161,7 @@ const releaseView = (r: Json): Json =>
     'storeUpdatedAt',
     'statusSince',
     'releasedAt',
+    'date',
     'syncedAt',
   ]);
 

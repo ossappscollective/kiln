@@ -5,6 +5,7 @@ import {
   assignRows,
   DEFAULT_PARAMS,
   datesOf,
+  eventDayText,
   fitRange,
   impactRows,
   indexBase,
@@ -510,4 +511,13 @@ test('a range longer than the API reads with the impact window is cut to its new
   assert.equal(cut.cut, true);
   assert.equal(cut.to, '2026-03-01');
   assert.equal(cut.from, addDays('2026-03-01', -371));
+});
+
+test('eventDayText: a release day only first seen by Kiln reads "first seen", a store or tag day is a plain date', () => {
+  const e = (extra: Partial<Parameters<typeof eventDayText>[0]> = {}) =>
+    eventDayText({ day: '2026-10-09', liveDay: null, ...extra }, true);
+  assert.match(e(), /^[^f].*2026/);
+  assert.doesNotMatch(e(), /first seen/);
+  assert.match(e({ approximate: true }), /^first seen .*Oct 9, 2026/);
+  assert.doesNotMatch(e({ approximate: false }), /first seen/);
 });

@@ -13,13 +13,14 @@
   import type { TimelineEventKind } from '@kiln/core';
   import type { Api } from '../../lib/api.ts';
   import { formatDay } from '../../lib/analytics/analytics.ts';
-  import { dateFromTagText } from '../../lib/release-links/release-links.ts';
+  import { dateNoteText } from '../../lib/release-links/release-links.ts';
   import { t } from '../../lib/i18n/t.ts';
   import {
     type ImpactRow,
     type LifecycleApi,
     type LifecycleEventApi,
     caveatText,
+    eventDayText,
     impactRows,
     metricColor,
     SAME_WEEKS_MAX,
@@ -70,7 +71,7 @@
     <div class="head">
       <p class="eyebrow">
         <Icon name={kindIcons[event.kind]} size="sm" />
-        {t(kindLabelKeys[event.kind])} · {formatDay(event.liveDay ?? event.day, true)}
+        {t(kindLabelKeys[event.kind])} · {eventDayText(event, true)}
       </p>
       <h3>{eventText(event)}</h3>
       {#if event.origin === 'manual' && event.note}<p class="note">{event.note}</p>{/if}
@@ -79,7 +80,7 @@
       {:else if event.liveDay && event.liveDay !== event.day}
         <p class="muted small">{t('lifecycle:drawer.liveOn', { date: formatDay(event.liveDay, true) })}</p>
       {/if}
-      {#if dateFromTagText(event.dateSource)}<p class="muted small">{dateFromTagText(event.dateSource)}</p>{/if}
+      {#if dateNoteText(event.dateSource)}<p class="muted small">{dateNoteText(event.dateSource)}</p>{/if}
       <div class="row actions">
         {#if href}<a href={href}>{t('lifecycle:drawer.open')}</a>{/if}
         <Button variant="ghost" size="sm" onclick={onclear}>{t('lifecycle:drawer.clear')}</Button>
@@ -125,7 +126,7 @@
           {#each near.slice(0, SAME_WEEKS_MAX) as e (e.id)}
             <li>
               <button type="button" class="bare link" onclick={() => onselect(e)}>
-                <span class="tabular">{formatDay(e.liveDay ?? e.day)}</span> · {eventText(e)}
+                <span class="tabular">{eventDayText(e)}</span> · {eventText(e)}
               </button>
             </li>
           {/each}

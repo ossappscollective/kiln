@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  type DateSource,
   dateToDay,
   isIsoDate,
   isManualEventKind,
@@ -8,15 +7,13 @@ import {
   type ManualEventKind,
   manualEventKinds,
   TIMELINE_NOTE_MAX_CHARS as NOTE_MAX,
-  releaseDay,
   SECTION_LOCALE,
   type TimelineEvent,
   type TimelineEventKind,
 } from '@kiln/core';
 import type { Sql } from '@kiln/db';
 import { z } from 'zod';
-import { listAppReleases, type ManagedApp } from '../../services/apps.ts';
-import { datedLinks } from '../release-links/store.ts';
+import { listAppReleases, type ManagedApp, type ReleaseDated } from '../../services/apps.ts';
 
 export { MAX_EVENTS_PER_APP, NOTE_MAX };
 
@@ -89,16 +86,10 @@ export async function kilnEvents(
     .filter((r) => r.status === 'live' || r.status === 'rolling_out')
     .sort((a, b) => b.syncedAt - a.syncedAt)
     .slice(0, KIND_LIMIT);
-  const tagAt = new Map(
-    (await datedLinks(sql, workspaceId, app.id, app.platform)).map((l) => [l.version, l.tagAt]),
-  );
   for (const r of releases) {
     const version = clip(r.version, 40);
-    const dated = releaseDay({
-      storeAt: r.releasedAt,
-      tagAt: tagAt.get(r.version) ?? null,
-      firstSeenAt: r.statusSince ?? r.syncedAt,
-    }) as { day: string; source: DateSource };
+    // Live or rolling out, so `date` is set (the filter above is the same test).
+    const dated = r.date as ReleaseDated;
     out.push(
       base(
         `k:release:${r.id}`,

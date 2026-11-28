@@ -460,6 +460,18 @@ dbTest(
     assert.equal(other?.dateSource ?? null, null);
     assert.equal(other?.approximate ?? false, false);
 
+    // The app's releases carry the same date and its source.
+    const app = await t.call(t.owner, 'GET', `/apps/${appId}`);
+    const dateOf = (v: string) =>
+      app.body.releases.find((r: { version: string }) => r.version === v).date;
+    assert.equal(dateOf('2.8.0').source, 'store');
+    assert.equal(dateOf('2.7.1').source, 'tag');
+    assert.deepEqual(dateOf('2.6.0'), {
+      day: dateToDay(today - 10 * DAY),
+      source: 'first_seen',
+      approximate: true,
+    });
+
     // The Release links list says the same, per version.
     const list = await t.call(t.owner, 'GET', linksPath(appId));
     const date = (v: string) =>

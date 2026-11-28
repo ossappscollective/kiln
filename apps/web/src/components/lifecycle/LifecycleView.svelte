@@ -15,7 +15,7 @@
   import { type LifecycleMetricId, type Role, type TimelineEventKind, can, dateToDay } from '@kiln/core';
   import { untrack } from 'svelte';
   import { address, replaceHash } from '../../lib/address.svelte.ts';
-  import { type RangeChoice, formatDay, resolveRange } from '../../lib/analytics/analytics.ts';
+  import { type RangeChoice, resolveRange } from '../../lib/analytics/analytics.ts';
   import { type Api, ApiError } from '../../lib/api.ts';
   import { t } from '../../lib/i18n/t.ts';
   import {
@@ -33,6 +33,7 @@
     missingLine,
     noteLines,
     pageState,
+    eventDayText,
     parseParams,
     seriesSummary,
     setupLine,
@@ -185,7 +186,7 @@
           <p class="eyebrow">{t('lifecycle:empty.events')}</p>
           <ul class="events">
             {#each recent as e (e.id)}
-              <li><Icon name={kindIcons[e.kind]} size="sm" /> <span class="tabular muted">{formatDay(e.liveDay ?? e.day, true)}</span> {eventText(e)}</li>
+              <li><Icon name={kindIcons[e.kind]} size="sm" /> <span class="tabular muted">{eventDayText(e, true)}</span> {eventText(e)}</li>
             {/each}
           </ul>
         </section>

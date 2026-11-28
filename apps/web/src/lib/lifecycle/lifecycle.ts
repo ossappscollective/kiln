@@ -22,6 +22,7 @@ import {
   timelineEventKinds,
 } from '@kiln/core';
 import {
+  formatDay,
   formatExact,
   formatValue,
   lagText,
@@ -72,8 +73,10 @@ export type LifecycleSeriesApi = {
 };
 
 export type LifecycleEventApi = TimelineEvent & {
-  /** Release events: where the day came from, the store or (for a release the store has no date for) the git tag. Null for other events. */
-  dateSource?: 'store' | 'git_tag' | null;
+  /** Release events: where the day came from: the store's release date, the git tag, or the day Kiln first saw it (approximate). Null for other events. */
+  dateSource?: 'store' | 'tag' | 'first_seen' | null;
+  /** True when the day is only the day Kiln first saw the version live (`first_seen`): the release may be older. */
+  approximate?: boolean;
   impact: Record<string, LifecycleImpactApi | null>;
 };
 
@@ -87,6 +90,15 @@ export type LifecycleApi = {
   setup: string[];
   events: LifecycleEventApi[];
 };
+
+/** The day of an event as shown: the day it reached the store, and for a release only first seen by Kiln "first seen <date>" (approximate, never a release date). */
+export function eventDayText(
+  e: Pick<LifecycleEventApi, 'day' | 'liveDay' | 'approximate'>,
+  withYear = false,
+): string {
+  const day = formatDay(e.liveDay ?? e.day, withYear);
+  return e.approximate ? t('release-links:date.firstSeen', { date: day }) : day;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Words and colours of the vitals

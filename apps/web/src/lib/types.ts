@@ -456,8 +456,12 @@ export type ReleaseSummary = {
   rolloutFraction: number | null;
   versionCodes: string[] | null;
   storeUpdatedAt: number | null;
-  /** When the server first saw the release in its current state (Google Play gives no release date). Absent from older servers. */
+  /** When the server first saw the release in its current state: when a sync noticed it, not when it went out. Absent from older servers. */
   statusSince?: number | null;
+  /** A real release date the store API gave (App Store phased release start, public lookup of the current version); null when it gave none. Absent from older servers. */
+  releasedAt?: number | null;
+  /** The day the release went out and where the day came from (store, git tag, or first seen: approximate); null for a release that is not out. Absent from older servers. */
+  date?: { day: string; source: 'store' | 'tag' | 'first_seen'; approximate: boolean } | null;
   /** Google Play: when this app sent the release to Google (last 7 days). The review state itself is not reported by Google. */
   sentForReviewAt?: number | null;
   syncedAt: number;

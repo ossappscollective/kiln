@@ -6,9 +6,8 @@
   Props: markers (lib/lifecycle/lifecycle.ts markersFor), xs (pixel position of each marker), width (of the chart), selectedId, onselect.
 -->
 <script lang="ts">
-  import { formatDay } from '../../lib/analytics/analytics.ts';
   import { t } from '../../lib/i18n/t.ts';
-  import { type LifecycleEventApi, type Marker, assignRows } from '../../lib/lifecycle/lifecycle.ts';
+  import { type LifecycleEventApi, type Marker, assignRows, eventDayText } from '../../lib/lifecycle/lifecycle.ts';
   import { eventText, kindIcons, kindLabelKeys } from '../../lib/timeline/timeline.ts';
   import Icon from '../ui/Icon.svelte';
 
@@ -44,8 +43,8 @@
         class:on
         style="left: {(xs[i] ?? 0) - SIZE / 2}px; top: {(rows[i] ?? 0) * SIZE + 3}px"
         aria-pressed={on}
-        aria-label={t('lifecycle:lane.marker', { day: formatDay(first.day, true), kind: t(kindLabelKeys[first.kind]), text: eventText(first), events: m.events.length })}
-        title="{formatDay(first.day, true)} · {eventText(first)}"
+        aria-label={t('lifecycle:lane.marker', { day: eventDayText(first, true), kind: t(kindLabelKeys[first.kind]), text: eventText(first), events: m.events.length })}
+        title="{eventDayText(first, true)} · {eventText(first)}"
         onclick={() => onselect(m.events.find((e) => e.id === selectedId) ? (m.events[(m.events.findIndex((e) => e.id === selectedId) + 1) % m.events.length] as LifecycleEventApi) : first)}
       >
         <Icon name={kindIcons[first.kind]} size="sm" />

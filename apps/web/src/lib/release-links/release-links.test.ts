@@ -12,13 +12,14 @@ import {
   commitsSummary,
   confirmableVersions,
   cutText,
-  dateFromTagText,
+  dateNoteText,
   filesText,
   moreCommits,
   proposalNote,
   type ReleaseCommitsApi,
   type ReleaseLinkRow,
   rangeText,
+  releaseDayText,
   repositoryNotice,
   rowView,
   tallies,
@@ -49,7 +50,7 @@ const linked = (over: Partial<ReleaseLinkRow> = {}): ReleaseLinkRow => ({
   },
   proposal: null,
   unmatched: null,
-  date: { day: '2026-10-09', source: 'store' },
+  date: { day: '2026-10-09', source: 'store', approximate: false },
   ...over,
 });
 const proposed: ReleaseLinkRow = {
@@ -78,7 +79,7 @@ const unmatched: ReleaseLinkRow = {
   link: null,
   proposal: null,
   unmatched: { reason: 'ambiguous_tags', tags: ['v2.6.0', 'release-2.6.0'] },
-  date: { day: '2026-01-02', source: 'git_tag' },
+  date: { day: '2026-01-02', source: 'tag', approximate: false },
 };
 
 test('a stored link, a proposal and an unmatched release read differently, and say where the date came from', () => {
@@ -90,7 +91,7 @@ test('a stored link, a proposal and an unmatched release read differently, and s
   assert.equal(a.source, 'Rule, confirmed: the tag is the version');
   assert.equal(a.confidence, 'Medium');
   assert.match(a.date ?? '', /Oct 9, 2026/);
-  assert.equal(a.dateSource, 'store, first seen live');
+  assert.equal(a.dateSource, 'store, release date given by the store');
   assert.equal(a.removable, true);
   assert.equal(a.confirmable, false);
   const b = rowView(proposed);
@@ -108,7 +109,7 @@ test('a stored link, a proposal and an unmatched release read differently, and s
     c.reason ?? '',
     /Several tags fit and point to different commits: v2.6.0, release-2.6.0/,
   );
-  assert.equal(c.dateSource, 'git tag (the store has no date)');
+  assert.equal(c.dateSource, 'git tag (the store gave no release date)');
 });
 
 test('a person link says so; a moved or missing tag is flagged and turns the row to a warning', () => {
@@ -277,10 +278,14 @@ test('commit text stays plain text: no markup is made of it', () => {
 
 test('a Lifecycle release event dated from its git tag says so; one the store dated says nothing', () => {
   useLocale('en');
-  assert.match(dateFromTagText('git_tag') ?? '', /Dated from its git tag/);
-  assert.equal(dateFromTagText('store'), null);
-  assert.equal(dateFromTagText(null), null);
-  assert.equal(dateFromTagText(undefined), null);
+  assert.match(dateNoteText('tag') ?? '', /Dated from its git tag/);
+  assert.match(
+    dateNoteText('first_seen') ?? '',
+    /Approximate: this is the day Kiln first saw the version live, not a release date/,
+  );
+  assert.equal(dateNoteText('store'), null);
+  assert.equal(dateNoteText(null), null);
+  assert.equal(dateNoteText(undefined), null);
 });
 
 test('German, Spanish and French have every sentence of the view', () => {
@@ -291,4 +296,20 @@ test('German, Spanish and French have every sentence of the view', () => {
     assert.ok(commitsStateText('no_repository').length > 10, lang);
   }
   useLocale('en');
+});
+
+test('a day Kiln only first saw is shown as "first seen", never as a release date; the others are plain dates', () => {
+  useLocale('en');
+  assert.match(
+    releaseDayText({ day: '2026-10-09', source: 'first_seen' }),
+    /^first seen .*Oct 9, 2026/,
+  );
+  assert.match(releaseDayText({ day: '2026-10-09', source: 'store' }), /^Oct 9, 2026$/);
+  assert.match(releaseDayText({ day: '2026-10-09', source: 'tag' }), /^Oct 9, 2026$/);
+  const seen = rowView({
+    ...unmatched,
+    date: { day: '2026-10-09', source: 'first_seen', approximate: true },
+  });
+  assert.match(seen.date ?? '', /^first seen /);
+  assert.match(seen.dateSource ?? '', /approximate: not a release date/);
 });

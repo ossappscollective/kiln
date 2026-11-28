@@ -233,8 +233,13 @@ export type ReleaseRow = {
   rolloutText: string | null;
   /** The date shown: the store's own date (the build upload, on the App Store), else when this server first saw the release in its state; null when neither is known. */
   at: number | null;
-  /** `store`: the store gave the date. `seen`: this server first saw the release then (the store gives no date). */
+  /** `store`: the store gave the date (the build upload, on the App Store). `seen`: this server first saw the release then (the store gives no date). */
   atSource: 'store' | 'seen' | null;
+  /**
+   * When the release is out (live or rolling out): the day it went out and where the day came from (the store's release date, the git tag, or the
+   * day first seen: approximate). It replaces `at` in the table; null for a release that is not out or from an older server.
+   */
+  date: NonNullable<ReleaseSummary['date']> | null;
   ci: CiCell;
   plan: PlanCell;
   /** Left behind by what is live (the state model says so: `AppState.obsolete`): never current, shown as outdated with advice. */
@@ -308,6 +313,7 @@ export function buildReleaseTable(input: TableInput): VersionGroup[] {
           : release.statusSince !== undefined && release.statusSince !== null
             ? 'seen'
             : null,
+      date: release.date ?? null,
       ci: ciFor(release, input.builds[release.appId] ?? null),
       plan: planCell(found, input.plans !== null),
       obsolete: input.obsolete?.[release.id] ?? null,

@@ -21,6 +21,7 @@ import {
   type ActorType,
   byFamily,
   compareBuildNumbers,
+  type DateSource,
   SYNC_ERROR_MAX_CHARS as MAX_ERROR_LENGTH,
   needsStoreAppId,
   PLATFORM_META,
@@ -29,6 +30,7 @@ import {
   parsePlatform,
   platformLabel,
   type ReleaseState,
+  releaseDay,
   type StoreCredentialKind,
   supports,
 } from '@kiln/core';
@@ -42,6 +44,7 @@ import { deleteProposalStates } from '../modules/listing/asset-proposal.ts';
 import { deleteListingData, syncListing } from '../modules/listing/live.ts';
 import { recordAppliedChangeSets } from '../modules/listing/repo.ts';
 import { deleteAppRuns } from '../modules/publish/publish-runs.ts';
+import { datedLinks } from '../modules/release-links/store.ts';
 import { deleteReviewData } from '../modules/reviews/service.ts';
 import { deleteAppAppearance } from './app-appearance.ts';
 import { deleteAppIcon } from './app-icon-store.ts';
@@ -167,6 +170,11 @@ export type AppRelease = {
   /** A real release date the store API gave (an App Store phased release's start, the iTunes lookup's date of the current version). Null: it gave none. */
   releasedAt: number | null;
   /**
+   * The day the release went out and where that came from (`releaseDay`): the store's `releasedAt`, else the date of the linked git tag, else the
+   * day this server first saw it live (`approximate`). Null for a release that is not live or rolling out.
+   */
+  date: ReleaseDated | null;
+  /**
    * Google Play: when this server sent the release to Google (a release started from here, in the last 7 days, for these version
    * codes in this track). Google Play does not report the review state through its API, so this is all that is known: a release
    * read as live or rolling out may still be waiting for Google's review. Null for everything else.
@@ -235,6 +243,9 @@ const parseDetails = (raw: unknown): Details => {
   }
 };
 
+/** The day a release went out, where it came from, and whether it is only the day Kiln first saw it (`first_seen`). */
+export type ReleaseDated = { day: string; source: DateSource; approximate: boolean };
+
 const toRelease = (r: Row): AppRelease => {
   const details = parseDetails(r.details_json);
   return {
@@ -251,6 +262,7 @@ const toRelease = (r: Row): AppRelease => {
     storeUpdatedAt: mapOrNull(r.store_updated_at, Number),
     statusSince: mapOrNull(r.status_since, Number),
     releasedAt: mapOrNull(r.released_at, Number),
+    date: null,
     syncedAt: Number(r.synced_at),
   };
 };
@@ -297,13 +309,38 @@ export async function listAppReleases(
     [appId, workspaceId],
   );
   const sent = await releasesSentHere(sql, workspaceId, appId);
+  const first = rows[0] ? oneOf(rows[0].platform, PLATFORMS, 'platform') : undefined;
+  const tagAt = new Map(
+    first === undefined
+      ? []
+      : (await datedLinks(sql, workspaceId, appId, first)).map((l) => [l.version, l.tagAt]),
+  );
   return rows.map((r) => {
     const release = toRelease(r);
-    if (!supports(release.platform, 'releaseTracks')) return release;
-    const overlay = sentOverlay(sent, release);
-    if (overlay.sentForReviewAt === null) return release;
-    return { ...release, status: overlay.status, sentForReviewAt: overlay.sentForReviewAt };
+    const overlaid = !supports(release.platform, 'releaseTracks')
+      ? release
+      : (() => {
+          const overlay = sentOverlay(sent, release);
+          return overlay.sentForReviewAt === null
+            ? release
+            : { ...release, status: overlay.status, sentForReviewAt: overlay.sentForReviewAt };
+        })();
+    return { ...overlaid, date: releaseDated(overlaid, tagAt.get(overlaid.version) ?? null) };
   });
+}
+
+/** The date of a release that is out (live or rolling out): store date, else tag, else the day it was first seen. Null for any other state. */
+function releaseDated(
+  release: Pick<AppRelease, 'status' | 'releasedAt' | 'statusSince' | 'syncedAt'>,
+  tagAt: number | null,
+): ReleaseDated | null {
+  if (release.status !== 'live' && release.status !== 'rolling_out') return null;
+  const dated = releaseDay({
+    storeAt: release.releasedAt,
+    tagAt,
+    firstSeenAt: release.statusSince ?? release.syncedAt,
+  });
+  return dated ? { ...dated, approximate: dated.source === 'first_seen' } : null;
 }
 
 /**

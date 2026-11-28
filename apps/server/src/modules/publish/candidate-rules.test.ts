@@ -18,6 +18,7 @@ const release = (over: Partial<AppRelease>): AppRelease => ({
   storeUpdatedAt: null,
   statusSince: null,
   releasedAt: null,
+  date: null,
   syncedAt: 0,
   ...over,
 });
