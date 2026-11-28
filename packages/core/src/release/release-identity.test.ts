@@ -348,17 +348,33 @@ test('tags with a bad sha are ignored', () => {
   assert.deepEqual(r.proposals, []);
 });
 
-test('dating: the store wins, the tag only dates a release the store has no date for, and no date is no date', () => {
+test('dating: store date, then the git tag, then the day Kiln first saw it; no date is no date', () => {
   const day = Date.UTC(2026, 9, 9, 15);
-  assert.deepEqual(releaseDate({ storeAt: day, tagAt: day - 86_400_000 * 3 }), {
+  const tag = day - 86_400_000 * 3;
+  const seen = day + 86_400_000 * 20;
+  assert.deepEqual(releaseDate({ storeAt: day, tagAt: tag, firstSeenAt: seen }), {
     at: day,
     source: 'store',
   });
-  assert.deepEqual(releaseDate({ storeAt: null, tagAt: day }), { at: day, source: 'git_tag' });
+  assert.deepEqual(
+    releaseDate({ storeAt: null, tagAt: tag, firstSeenAt: seen }),
+    { at: tag, source: 'tag' },
+    'a tag from last month beats a version first seen today',
+  );
+  assert.deepEqual(releaseDate({ storeAt: null, tagAt: null, firstSeenAt: seen }), {
+    at: seen,
+    source: 'first_seen',
+  });
+  assert.deepEqual(releaseDate({ storeAt: null, tagAt: tag }), { at: tag, source: 'tag' });
   assert.equal(releaseDate({ storeAt: null, tagAt: null }), null);
+  assert.equal(releaseDate({ storeAt: null, tagAt: null, firstSeenAt: null }), null);
   assert.deepEqual(releaseDay({ storeAt: null, tagAt: day }), {
     day: '2026-10-09',
-    source: 'git_tag',
+    source: 'tag',
+  });
+  assert.deepEqual(releaseDay({ storeAt: null, tagAt: null, firstSeenAt: day }), {
+    day: '2026-10-09',
+    source: 'first_seen',
   });
   assert.deepEqual(
     releaseDay({ storeAt: 0, tagAt: day }),

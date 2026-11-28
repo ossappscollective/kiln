@@ -237,6 +237,8 @@ export const appReleases = sqliteTable(
     storeUpdatedAt: integer('store_updated_at'),
     /** When the sync first saw the version (or track release) in its current state, state name or build (migration 28). */
     statusSince: integer('status_since'),
+    /** A real release date the store API gave (migration 76); null when it gave none. */
+    releasedAt: integer('released_at'),
     syncedAt: integer('synced_at').notNull(),
   },
   (t) => [

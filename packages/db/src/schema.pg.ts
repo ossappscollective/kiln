@@ -249,6 +249,8 @@ export const appReleases = pgTable(
     storeUpdatedAt: epochMs('store_updated_at'),
     /** When the sync first saw the version (or track release) in its current state, state name or build (migration 28). */
     statusSince: epochMs('status_since'),
+    /** A real release date the store API gave (migration 76); null when it gave none. */
+    releasedAt: epochMs('released_at'),
     syncedAt: epochMs('synced_at').notNull(),
   },
   (t) => [

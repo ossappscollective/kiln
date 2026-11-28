@@ -9,7 +9,7 @@
 // - A tag that names another app (`other@2.8.0`) or another platform (`android/2.8.0` for an iOS app) is not a candidate.
 // - A person's link always wins and is never overwritten: its version is not proposed again and its tag is not offered to another version.
 // - A build number that a tag carries and the store contradicts is a conflict, not a link.
-// - The store's live date wins; the date of a git tag dates a release only when the store has none (`releaseDate`).
+// - A release is dated by, in order: the store's real release date, the date of its git tag, the day Kiln first saw it live (`releaseDate`).
 import { dateToDay } from '../analytics.ts';
 import type { Platform } from '../platform.ts';
 import { type CompiledPattern, matchName } from './build-patterns.ts';
@@ -345,26 +345,33 @@ export function resolveReleases(input: IdentityInput): Resolution {
 /** True for a tag name whose prefix names this app or platform (`notes@2.8.0`, `ios/2.8.0`): the name itself says whose release it is. */
 const scopedName = (name: string) => SCOPE.test(name) || PLATFORM_WORD.test(name);
 
-export type DateSource = 'store' | 'git_tag';
+/** Where the date of a release came from: the store's own release date, the date of its git tag, or the day Kiln first saw the version live. */
+export const DATE_SOURCES = ['store', 'tag', 'first_seen'] as const;
+export type DateSource = (typeof DATE_SOURCES)[number];
+
+type DateInput = {
+  /** A real release date the store API gave (epoch milliseconds), or null. NOT the day Kiln first saw the version. */
+  storeAt: number | null;
+  /** The date of the linked git tag, or null. */
+  tagAt: number | null;
+  /** The day Kiln first saw the version live (`status_since`): when a sync noticed it, never when it went out. */
+  firstSeenAt?: number | null;
+};
 
 /**
- * The date of a release (epoch milliseconds) and where it came from. The store's live date wins; the date of a git tag is used ONLY when the
- * store has no date for the release. Null when neither has one (a gap is a gap, never "today").
+ * The date of a release (epoch milliseconds) and where it came from, in this order: 1) a real release date from the store API, 2) the date of
+ * the linked git tag, 3) the day Kiln first saw the version live (`first_seen`: a lower bound, so callers show it as approximate). Null when none
+ * has one (a gap is a gap, never "today").
  */
-export function releaseDate(input: {
-  storeAt: number | null;
-  tagAt: number | null;
-}): { at: number; source: DateSource } | null {
-  if (input.storeAt !== null) return { at: input.storeAt, source: 'store' };
-  if (input.tagAt !== null) return { at: input.tagAt, source: 'git_tag' };
+export function releaseDate(input: DateInput): { at: number; source: DateSource } | null {
+  if (input.storeAt != null) return { at: input.storeAt, source: 'store' };
+  if (input.tagAt != null) return { at: input.tagAt, source: 'tag' };
+  if (input.firstSeenAt != null) return { at: input.firstSeenAt, source: 'first_seen' };
   return null;
 }
 
 /** The same as a UTC calendar day (YYYY-MM-DD). */
-export function releaseDay(input: {
-  storeAt: number | null;
-  tagAt: number | null;
-}): { day: string; source: DateSource } | null {
+export function releaseDay(input: DateInput): { day: string; source: DateSource } | null {
   const dated = releaseDate(input);
   return dated ? { day: dateToDay(dated.at), source: dated.source } : null;
 }
