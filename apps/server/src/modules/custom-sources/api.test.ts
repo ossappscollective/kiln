@@ -4,7 +4,6 @@ import { dbTest } from '@kiln/db/testing';
 import { bootExperiments } from '../experiments/test-helpers.ts';
 import { runWatches } from '../watches/service.ts';
 
-// biome-ignore lint/suspicious/noExplicitAny: JSON answers are inspected loosely
 type Any = any;
 type Boot = Awaited<ReturnType<typeof bootExperiments>>;
 type Db = Parameters<typeof bootExperiments>[0];
@@ -667,6 +666,14 @@ dbTest(
     assert.equal(checkpoint.overlaps[0].kind, 'custom');
     assert.equal(checkpoint.overlaps[0].key, `c:${source.id}:${addDays(live, 2)}`);
     assert.equal(checkpoint.metrics.find((m: Any) => m.metric === 'installs').verdict, 'lower');
+    // Text from outside never reaches an event or an alert: the verdict event holds ids, days, verdicts and relative changes.
+    const events = await db.query("SELECT payload FROM events WHERE type = 'watch.verdict'");
+    assert.ok(events.length > 0, 'the drop is a clear reading, so an event was published');
+    assert.ok(
+      !events.some(
+        (e) => String(e.payload).includes('viral') || String(e.payload).includes('Posts'),
+      ),
+    );
   },
 );
 

@@ -9,7 +9,8 @@ export const id = z
     'An id: letters, digits, dot, underscore, colon or dash, at most 100.',
   )
   .describe('An id returned by another tool.');
-export const appId = id.describe('The id of the app (from list_apps).');
+// Short on purpose: it is in the catalog of every tool that takes an app, and the catalog is a budget (docs/api/mcp.md).
+export const appId = id.describe('App id (list_apps).');
 export const locale = z
   .string()
   .regex(/^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8}){0,2}$/, 'A language tag such as en-US.')

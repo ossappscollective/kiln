@@ -15,7 +15,6 @@ import { clearHistoryCaches } from '../release-links/history.ts';
 import { queueCustomSourceSyncs } from './schedule.ts';
 import { syncSource } from './sync.ts';
 
-// biome-ignore lint/suspicious/noExplicitAny: JSON answers are inspected loosely
 type Any = any;
 type Db = Parameters<typeof bootRepoApp>[0];
 
