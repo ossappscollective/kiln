@@ -669,6 +669,13 @@ export async function deleteApp(
       input.id,
       input.workspaceId,
     ]);
+    // The outside sources of the app's Lifecycle and their marks (modules/custom-sources): marks first.
+    for (const table of ['custom_marks', 'custom_sources']) {
+      await tx.execute(`DELETE FROM ${table} WHERE app_id = ? AND workspace_id = ?`, [
+        input.id,
+        input.workspaceId,
+      ]);
+    }
     // Insights cards the app's people dismissed (modules/insights).
     await tx.execute('DELETE FROM insight_dismissals WHERE app_id = ? AND workspace_id = ?', [
       input.id,

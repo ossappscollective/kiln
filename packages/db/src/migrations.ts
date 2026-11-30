@@ -11,6 +11,7 @@ import { ciArtifactOriginMigrations } from './migrations-ci-artifact-origin.ts';
 import { ciProviderMigrations } from './migrations-ci-provider.ts';
 import { competitorChangesMigrations } from './migrations-competitor-changes.ts';
 import { competitorReviewsMigrations } from './migrations-competitor-reviews.ts';
+import { customSourceMigrations } from './migrations-custom-sources.ts';
 import { easMigrations } from './migrations-eas.ts';
 import { easArtifactMigrations } from './migrations-eas-artifact.ts';
 import { easStatusMigrations } from './migrations-eas-status.ts';
@@ -1882,4 +1883,5 @@ export const migrations: Migration[] = [
   ...releaseDatesMigrations,
   ...errorTrackerMigrations,
   ...watchMigrations,
+  ...customSourceMigrations,
 ];

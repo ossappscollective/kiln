@@ -3540,3 +3540,70 @@ export const watchCheckpointMetrics = pgTable(
     index('watch_checkpoint_metrics_workspace_idx').on(t.workspaceId),
   ],
 );
+
+/**
+ * A source of outside events for an app's Lifecycle (migration 79, docs/adr/0078-custom-sources.md): a git path (a website followed through history), an ingest
+ * (marks pushed in) or a feed (RSS or Atom). `config` is JSON without secrets. `shape` is `marks` now, `series` is reserved (phase L7). `windowDays` is the trailing
+ * window: only that many days back are read again on a sync.
+ */
+export const customSources = pgTable(
+  'custom_sources',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    name: text('name').notNull(),
+    type: text('type').notNull(),
+    shape: text('shape').notNull().default('marks'),
+    config: text('config').notNull().default('{}'),
+    watch: integer('watch').notNull().default(0),
+    colour: text('colour'),
+    lane: text('lane'),
+    enabled: integer('enabled').notNull().default(1),
+    windowDays: integer('window_days').notNull().default(0),
+    lastSyncAt: epochMs('last_sync_at'),
+    lastErrorCode: text('last_error_code'),
+    truncated: integer('truncated').notNull().default(0),
+    createdBy: text('created_by'),
+    createdAt: epochMs('created_at').notNull(),
+    updatedAt: epochMs('updated_at').notNull(),
+  },
+  (t) => [index('custom_sources_app_idx').on(t.workspaceId, t.appId)],
+);
+
+/**
+ * A dated point of a custom source (migration 79). `ref` is the commit sha, the feed item's guid or the externalId a webhook sent (unique per source when set);
+ * `title` is NULL for a git mark (Kiln never stores commit text) and untrusted text for the others. `deletedAt` is a soft delete.
+ */
+export const customMarks = pgTable(
+  'custom_marks',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => customSources.id),
+    day: text('day').notNull(),
+    at: epochMs('at'),
+    ref: text('ref'),
+    title: text('title'),
+    url: text('url'),
+    label: text('label'),
+    via: text('via').notNull(),
+    deletedAt: epochMs('deleted_at'),
+    deletedBy: text('deleted_by'),
+    fetchedAt: epochMs('fetched_at').notNull(),
+    createdAt: epochMs('created_at').notNull(),
+    updatedAt: epochMs('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('custom_marks_source_ref_idx').on(t.sourceId, t.ref),
+    index('custom_marks_source_day_idx').on(t.sourceId, t.day),
+    index('custom_marks_app_day_idx').on(t.workspaceId, t.appId, t.day),
+  ],
+);
