@@ -28,6 +28,7 @@ export * from './insights/engine.ts';
 export * from './insights/language-coverage.ts';
 export * from './insights/listing-checks.ts';
 export * from './insights/review-themes.ts';
+export * from './issue-growth.ts';
 export * from './lifecycle.ts';
 export * from './listing/asset-sync.ts';
 export * from './listing/draft-readiness.ts';

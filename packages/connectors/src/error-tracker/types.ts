@@ -98,6 +98,23 @@ export type DailySeries = {
   notes: string[];
 };
 
+/** One issue and the days its counts are wanted for (UTC days, inclusive). */
+export type IssueCountRequest = { issueId: string; from: string; to: string };
+
+/** The events of one issue per day. Only days the backend gave or that were counted exactly are listed: a day not listed is NOT zero, it was not read. */
+export type IssueDailyCounts = {
+  issueId: string;
+  counts: Array<{ day: string; count: number }>;
+};
+
+export type IssueDailyResult = {
+  /** `not_available`: the backend (or this version of it) cannot give an issue's events per day; nothing is invented from it. */
+  state: 'ok' | 'not_available';
+  issues: IssueDailyCounts[];
+  /** Fixed notes: `events_counted` (counted from an events list, not given as a statistic), `cut` (the read stopped at its cap, the oldest days are left out). */
+  notes: string[];
+};
+
 export type SeriesQuery = {
   /** UTC days, inclusive. */
   from: string;
@@ -128,4 +145,13 @@ export type TrackerAdapter = {
   /** The latest event of an issue with its top in-app frame, or null when the backend gives none. */
   latestEvent(ref: TrackerProjectRef, issueId: string): Promise<TrackerLatestEvent | null>;
   dailyCrashSeries(ref: TrackerProjectRef, query: SeriesQuery): Promise<DailySeries>;
+  /**
+   * The events per day of some issues (docs/adr/0079-tracker-daily-counts.md). Sentry: one `events-stats` call per issue (UNVERIFIED). GlitchTip: counted from the
+   * events list of the project, ONE read for all the issues asked (and shared with the crash series when it covers the same days). Bugsink: counted from the events
+   * list of each issue (UNVERIFIED). A backend that cannot says `not_available` and invents nothing.
+   */
+  issueDailyCounts(
+    ref: TrackerProjectRef,
+    requests: readonly IssueCountRequest[],
+  ): Promise<IssueDailyResult>;
 };

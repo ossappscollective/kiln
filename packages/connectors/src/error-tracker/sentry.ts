@@ -3,6 +3,7 @@ import { TrackerError } from './errors.ts';
 import { nextFromLinkHeader, type TrackerHttp } from './http.ts';
 import {
   arr,
+  dayOf,
   exceptionOf,
   ms,
   num,
@@ -17,6 +18,9 @@ import {
 import type {
   DailyPoint,
   DailySeries,
+  IssueCountRequest,
+  IssueDailyCounts,
+  IssueDailyResult,
   IssuePage,
   IssueQuery,
   ProbeResult,
@@ -39,6 +43,10 @@ import type {
  *   `intervals` and `groups[].series`, a rate from 0 to 1 or `null`. The interval is one day at most; 10,000 points an answer.
  * - the latest event `GET /api/0/organizations/{org}/issues/{id}/events/latest/`, with `entries[].data.values[].stacktrace.frames[]` (`inApp`, `filename`).
  * - `Link` pagination (`results="false"` ends it); `X-Sentry-Rate-Limit-*` headers (http.ts pauses on them).
+ * - the events of one issue per day (docs/adr/0079-tracker-daily-counts.md): `GET /api/0/organizations/{org}/events-stats/?project={id}&query=issue.id:{id}&yAxis=count()
+ *   &interval=1d&start=&end=` answers `{ data: [[epochSeconds, [{ count }]], ...] }`, zero filled, one bucket per UTC day. **UNVERIFIED** (written from memory of the Discover API and from
+ *   the published `events-timeseries` page, whose newer shape is not used: no live account was available to tell which of the two a given Sentry serves). A `404` or `400` there
+ *   is `not_available` (an old self-hosted Sentry): nothing is read from the issue list's `stats` instead, because those buckets are not days.
  * A suspect-commit route is not documented and is not used.
  */
 
@@ -52,6 +60,8 @@ const CAPS: Record<string, 'yes' | 'partial' | 'no'> = {
   daily_crash_events: 'no',
   daily_by_release: 'yes',
   release_health: 'yes',
+  // `events-stats`, one call per issue, a count per day (zero filled). UNVERIFIED: no Sentry token was available; the endpoint is not in Sentry's published API reference.
+  issue_daily_counts: 'yes',
 };
 export const SENTRY_CAPABILITIES = Object.fromEntries(
   TRACKER_CAPABILITIES.map((c) => [c, CAPS[c] ?? 'no']),
@@ -255,6 +265,44 @@ export function createSentryAdapter(http: TrackerHttp): TrackerAdapter {
           : null;
       // Sentry fills a day with no session with `null`: that day is a gap, never a zero (the loops above skip it).
       return { kind: 'crash_free', points, covered, notes: [] };
+    },
+
+    async issueDailyCounts(ref, requests: readonly IssueCountRequest[]): Promise<IssueDailyResult> {
+      const issues: IssueDailyCounts[] = [];
+      for (const r of requests) {
+        const params = [
+          `project=${segment(ref.projectId)}`,
+          `query=${encodeURIComponent(`issue.id:${r.issueId.replace(/[^A-Za-z0-9_-]/g, '')}`)}`,
+          `yAxis=${encodeURIComponent('count()')}`,
+          'interval=1d',
+          `start=${encodeURIComponent(`${r.from}T00:00:00`)}`,
+          `end=${encodeURIComponent(`${r.to}T23:59:59`)}`,
+        ];
+        if (ref.environment) params.push(`environment=${encodeURIComponent(ref.environment)}`);
+        const res = await http.get(
+          `/api/0/organizations/${needOrg(ref)}/events-stats/?${params.join('&')}`,
+          { allow: [400, 404] },
+        );
+        // An answer that says no (the route or the query is not served) is "not available" for every issue: no later call is made.
+        if (res.status === 400 || res.status === 404)
+          return { state: 'not_available', issues: [], notes: [] };
+        const body = rec(res.body);
+        const data = body && Array.isArray(body.data) ? body.data : null;
+        if (!data) throw unreadable();
+        const counts: IssueDailyCounts['counts'] = [];
+        for (const bucket of data) {
+          const pair = arr(bucket);
+          const t = num(pair[0]);
+          const first = rec(arr(pair[1])[0]);
+          const count = first ? num(first.count) : null;
+          if (t === null || count === null) continue;
+          const day = dayOf(t * 1000);
+          if (day < r.from || day > r.to) continue;
+          counts.push({ day, count });
+        }
+        issues.push({ issueId: r.issueId, counts });
+      }
+      return { state: 'ok', issues, notes: [] };
     },
   };
   return adapter;

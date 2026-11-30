@@ -325,3 +325,100 @@ test('an organisation or an id that could change the path is refused before any 
   );
   assert.equal(fake.calls.length, 0);
 });
+
+// ---------------------------------------------------------------------------------------------
+// The events of an issue per day (docs/adr/0079-tracker-daily-counts.md)
+
+test('the events list names the issue of each event (`groupID`, on the real 7.0.0 fixture): that is what the per-issue counts rest on', () => {
+  const events =
+    glitchtipFixture<Array<{ groupID: string; dateCreated: string }>>('project-events-page');
+  assert.deepEqual(
+    events.map((e) => e.groupID),
+    ['4172', '4172', '4327'],
+  );
+  assert.equal(GLITCHTIP_CAPABILITIES.issue_daily_counts, 'partial');
+});
+
+test('per-issue counts are COUNTED from the events list in one read for every issue: a quiet day is a written zero', async () => {
+  const events = glitchtipFixture<Ev[]>('project-events-page');
+  const { adapter, fake } = adapterFor({
+    '/api/0/projects/acme/scanner/events/': (url) => {
+      assert.equal(url.searchParams.get('start'), '2026-11-26T00:00:00Z');
+      assert.equal(url.searchParams.get('end'), '2026-11-29T00:00:00Z');
+      return { body: events };
+    },
+  });
+  const res = await (await adapter).issueDailyCounts(REF, [
+    { issueId: '4172', from: '2026-11-26', to: '2026-11-28' },
+    { issueId: '4327', from: '2026-11-27', to: '2026-11-28' },
+    { issueId: '9999', from: '2026-11-28', to: '2026-11-28' },
+  ]);
+  assert.equal(fake.calls.length, 1, 'one read for three issues');
+  assert.equal(res.state, 'ok');
+  assert.deepEqual(res.notes, ['events_counted']);
+  const by = new Map(res.issues.map((i) => [i.issueId, i.counts]));
+  assert.deepEqual(by.get('4172'), [
+    { day: '2026-11-26', count: 0 },
+    { day: '2026-11-27', count: 0 },
+    { day: '2026-11-28', count: 2 },
+  ]);
+  assert.deepEqual(by.get('4327'), [
+    { day: '2026-11-27', count: 0 },
+    { day: '2026-11-28', count: 1 },
+  ]);
+  assert.deepEqual(by.get('9999'), [{ day: '2026-11-28', count: 0 }]);
+});
+
+test('the crash series and the issue counts of one sync share the events read when it covers the same days', async () => {
+  const events = glitchtipFixture<Ev[]>('project-events-page');
+  const { adapter, fake } = adapterFor({
+    '/api/0/projects/acme/scanner/events/': () => ({ body: events }),
+  });
+  const a = await adapter;
+  await a.dailyCrashSeries(REF, { from: '2026-11-25', to: '2026-11-28' });
+  const res = await a.issueDailyCounts(REF, [
+    { issueId: '4172', from: '2026-11-26', to: '2026-11-28' },
+  ]);
+  assert.equal(fake.calls.length, 1, 'the second ask is inside the first read');
+  assert.equal(res.issues[0]?.counts.at(-1)?.count, 2);
+  // A wider ask is a new read.
+  await a.issueDailyCounts(REF, [{ issueId: '4172', from: '2026-11-01', to: '2026-11-28' }]);
+  assert.equal(fake.calls.length, 2);
+});
+
+test('a read cut at the page cap leaves out the oldest day it saw, for the counts as for the series', async () => {
+  let page = 0;
+  const { adapter } = adapterFor({
+    '/api/0/projects/acme/scanner/events/': (url) => {
+      const n = page++;
+      const day = n < 2 ? '2026-11-28' : '2026-11-27';
+      const evs = Array.from({ length: GLITCHTIP_EVENT_PAGE }, (_v, i) => ({
+        ...event(`${day}T${String(10 + (i % 10)).padStart(2, '0')}:00:00Z`, 'r@2', null),
+        groupID: '4172',
+      }));
+      const next = new URL(url.toString());
+      next.searchParams.set('cursor', String(n + 1));
+      return { body: evs, headers: { link: `<${next.toString()}>; rel="next"; results="true"` } };
+    },
+  });
+  const res = await (await adapter).issueDailyCounts(REF, [
+    { issueId: '4172', from: '2026-11-27', to: '2026-11-28' },
+  ]);
+  assert.ok(res.notes.includes('cut'));
+  assert.deepEqual(res.issues[0]?.counts, [{ day: '2026-11-28', count: GLITCHTIP_EVENT_PAGE * 2 }]);
+});
+
+test('no requests, or a range that is not a range, read nothing and invent nothing', async () => {
+  const { adapter, fake } = adapterFor({});
+  const a = await adapter;
+  assert.deepEqual(await a.issueDailyCounts(REF, []), {
+    state: 'ok',
+    issues: [],
+    notes: ['events_counted'],
+  });
+  const res = await a.issueDailyCounts(REF, [
+    { issueId: '4172', from: '2026-11-28', to: '2026-11-27' },
+  ]);
+  assert.deepEqual(res.issues, []);
+  assert.equal(fake.calls.length, 0);
+});
