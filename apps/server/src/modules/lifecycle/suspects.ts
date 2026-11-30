@@ -6,11 +6,13 @@ import {
   daysBetween,
   dayToMs,
   type Impact,
+  type IssueGrowth,
   impactOf,
   isBigIssue,
   isIsoDate,
   isLifecycleMetricId,
   isStoreVersion,
+  issueGrowthOf,
   isTrackerMetricId,
   type LifecycleMetric,
   type LifecycleMetricId,
@@ -348,6 +350,12 @@ export async function readSuspects(
     framesCached: 0,
     framesState: null as null | 'ok' | 'not_supported' | 'rate_limited' | 'error',
     framesError: null as string | null,
+    // The events per day step of the last sync (docs/adr/0079-tracker-daily-counts.md): what growth after the release rests on.
+    dailyCounts: {
+      state: link?.dailyCounts.state ?? null,
+      lastReadAt: link?.dailyCounts.at ?? null,
+      lastError: link?.dailyCounts.error ?? null,
+    },
   };
   const issueCandidates: {
     id: string;
@@ -355,6 +363,7 @@ export async function readSuspects(
     issue: trackerStore.StoredIssue;
     frame: FrameRead | null;
     frameError: boolean;
+    growth: GrowthRead;
   }[] = [];
   if (link) {
     const byRelease = moveRelease
@@ -386,7 +395,25 @@ export async function readSuspects(
       trackerView,
     );
     const moveNames = moveRelease ? new Set(namesOf(moveRelease.version)) : new Set<string>();
+    // The events per day of these issues around the day the release went live: from what the sync stored, nothing is fetched here.
+    const countDays = moveRelease
+      ? await trackerStore.readIssueDays(
+          ctx.db,
+          input.workspaceId,
+          app.id,
+          chosen.map((i) => i.trackerIssueId),
+          addDays(moveRelease.day, -days),
+          addDays(moveRelease.day, days),
+        )
+      : new Map<string, Map<string, number>>();
     for (const issue of chosen) {
+      const growth = growthOf({
+        link,
+        moveRelease,
+        values: countDays.get(issue.trackerIssueId),
+        days,
+        today,
+      });
       const frame = frames.get(issue.trackerIssueId) ?? null;
       let file: Extract<SuspectFacts, { kind: 'tracker_issue' }>['file'];
       if (frame === null) file = { state: 'not_read' };
@@ -405,6 +432,7 @@ export async function readSuspects(
         id: `issue:${issue.trackerIssueId}`,
         issue,
         frame,
+        growth,
         frameError: frame === null,
         facts: {
           kind: 'tracker_issue',
@@ -422,6 +450,7 @@ export async function readSuspects(
               ? split
               : null,
           unhandled: frame ? (frame.handled === null ? null : !frame.handled) : null,
+          growth: growth.facts,
         },
       });
     }
@@ -543,6 +572,7 @@ export async function readSuspects(
                 twin: match.twin,
                 others: match.others,
               },
+        growth: ic.growth.view,
         commits,
         // `unknown`: the source cannot say which commit changed which file (GitHub's compare). `none_listed`: the files are known but no listed commit changed the file.
         commitsState:
@@ -573,6 +603,79 @@ export async function readSuspects(
       suspects,
       days,
     }),
+  };
+}
+
+type GrowthRead = {
+  facts: NonNullable<Extract<SuspectFacts, { kind: 'tracker_issue' }>['growth']>;
+  /** What the panel shows: the state and the two windows, or why there is no answer. */
+  view: Record<string, unknown>;
+};
+
+const round1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
+
+/**
+ * Whether one issue's events a day grew after the release of the move (docs/adr/0079-tracker-daily-counts.md): its stored daily counts, the days before the release
+ * day against the days after it (`issueGrowthOf`, the rules of an event's before and after). Nothing is fetched; no count stored, or a tracker that gives none, is
+ * "unknown" with the reason and never a zero.
+ */
+function growthOf(i: {
+  link: trackerStore.TrackerLink | null;
+  moveRelease: { version: string; day: string } | null;
+  values: ReadonlyMap<string, number> | undefined;
+  days: number;
+  today: string;
+}): GrowthRead {
+  const unknown = (reason: string): GrowthRead => ({
+    facts: { state: 'unknown', reason },
+    view: { state: 'not_enough_data', reason },
+  });
+  if (
+    !i.link ||
+    i.link.capabilities.issue_daily_counts === 'no' ||
+    i.link.dailyCounts.state === 'not_available'
+  )
+    return unknown('not_available');
+  if (!i.moveRelease) return unknown('no_release');
+  const values = i.values ?? new Map<string, number>();
+  let newest: string | null = null;
+  for (const day of values.keys()) if (newest === null || day > newest) newest = day;
+  // Today is partial until the next sync; a stale sync is read as less data after the release, not as gaps.
+  const yesterday = addDays(i.today, -1);
+  const latest = newest === null ? yesterday : newest < yesterday ? newest : yesterday;
+  const g: IssueGrowth = issueGrowthOf({
+    values,
+    anchor: i.moveRelease.day,
+    latest,
+    days: i.days,
+  });
+  const view = {
+    state: g.state,
+    reason: g.reason,
+    release: { version: i.moveRelease.version, day: i.moveRelease.day },
+    days: g.days,
+    before: { ...g.before, perDay: round1(g.before.perDay) },
+    after: { ...g.after, perDay: round1(g.after.perDay) },
+    daysAfter: g.daysAfter,
+    change: g.change === null ? null : Math.round(g.change * 1000) / 1000,
+    confidence: g.confidence === null ? null : Math.round(g.confidence * 1000) / 1000,
+    caveats: g.caveats,
+    // The days that were read, oldest first: enough to draw the two windows.
+    series: [...values.entries()]
+      .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+      .map(([day, events]) => ({ day, events })),
+  };
+  if (g.state === 'not_enough_data')
+    return { facts: { state: 'unknown', reason: g.reason ?? 'too_early' }, view };
+  return {
+    facts: {
+      state: g.state,
+      release: i.moveRelease.version,
+      before: round1(g.before.perDay) ?? 0,
+      after: round1(g.after.perDay) ?? 0,
+      days: g.days,
+    },
+    view,
   };
 }
 

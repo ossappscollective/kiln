@@ -32,6 +32,10 @@ export type GrowthState = (typeof GROWTH_STATES)[number];
 export const GROWTH_REASONS = ['no_counts', 'no_before', 'no_after', 'too_early', 'gaps'] as const;
 export type GrowthReason = (typeof GROWTH_REASONS)[number];
 
+/** The reasons a suspect says "unknown": the ones above, and two that come before any window is read: no release for the move, or a tracker that gives no daily counts. */
+export const GROWTH_UNKNOWN_REASONS = [...GROWTH_REASONS, 'no_release', 'not_available'] as const;
+export type GrowthUnknownReason = (typeof GROWTH_UNKNOWN_REASONS)[number];
+
 export type GrowthCaveat = 'short_window' | 'gaps' | 'small_numbers' | 'approximate_test';
 
 export type GrowthWindow = {

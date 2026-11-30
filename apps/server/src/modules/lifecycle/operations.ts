@@ -3,6 +3,7 @@ import {
   coverageNoteCodes,
   DATE_SOURCES,
   FILE_MATCH_CLASSES,
+  GROWTH_UNKNOWN_REASONS,
   lifecycleMetricIds,
   lifecycleNoteCodes,
   lifecycleSetupCodes,
@@ -260,6 +261,15 @@ const commitSchema = z.object({
   at: z.number().int().nullable().describe('Epoch milliseconds.'),
 });
 
+const growthWindow = z.object({
+  from: day,
+  to: day,
+  calendarDays: z.number().int(),
+  dataDays: z.number().int(),
+  sum: z.number().int(),
+  perDay: z.number().nullable().describe('Events per day with a stored count; null without data.'),
+});
+
 const suspectSchema = z.object({
   id: z
     .string()
@@ -354,6 +364,33 @@ const suspectSchema = z.object({
           others: z.number().int().describe('Other changed files that match as well as this one.'),
         })
         .nullable(),
+      growth: z
+        .object({
+          state: z.enum(['grew', 'flat', 'shrank', 'not_enough_data']),
+          reason: z
+            .enum(GROWTH_UNKNOWN_REASONS)
+            .nullable()
+            .describe(
+              'Why there is no answer: no stored count, nothing before or after the release, under a week after it, too many unread days, no release for the move, or a tracker that gives no daily counts.',
+            ),
+          release: z.object({ version: z.string(), day }).optional(),
+          days: z.number().int().optional(),
+          before: growthWindow.optional(),
+          after: growthWindow.optional(),
+          daysAfter: z.number().int().optional(),
+          change: z.number().nullable().optional(),
+          confidence: z.number().nullable().optional(),
+          caveats: z.array(z.string()).optional(),
+          series: z
+            .array(z.object({ day, events: z.number().int() }))
+            .optional()
+            .describe(
+              'The days that were read (a day that is missing was not read; it is not zero).',
+            ),
+        })
+        .describe(
+          'Whether the issue’s events a day grew after the release went live: the days before it against the days after it, by the before and after rules of an event. More events after a release is a lead, never a cause.',
+        ),
       commits: z
         .array(
           commitSchema.extend({
@@ -444,6 +481,13 @@ const suspectsSchema = z.object({
       .describe('Frames served from the five minute memory of this server.'),
     framesState: z.enum(['ok', 'not_supported', 'rate_limited', 'error']).nullable(),
     framesError: z.string().nullable().describe('A code, never the tracker’s text.'),
+    dailyCounts: z
+      .object({
+        state: z.enum(['ok', 'not_available', 'failed']).nullable(),
+        lastReadAt: z.number().int().nullable(),
+        lastError: z.string().nullable().describe('A code, never the tracker’s text.'),
+      })
+      .describe('The events per day step of the last tracker sync, which growth rests on.'),
   }),
   range: z.object({
     state: z.enum([
