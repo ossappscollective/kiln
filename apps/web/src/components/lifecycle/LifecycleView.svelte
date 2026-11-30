@@ -168,9 +168,14 @@
   let watchOutOfRange = $state(false);
   function openWatch(w: WatchApi): boolean {
     const id = eventForWatch(w, new Set((data?.events ?? []).map((e) => e.id)));
-    watchOutOfRange = id === null;
-    if (id !== null) selectedId = id;
-    return id !== null;
+    if (id !== null) {
+      selectedId = id;
+      watchOutOfRange = false;
+      return true;
+    }
+    // A change already selected (the same watch, read again with another range) is still shown: only say so when nothing of this watch is.
+    watchOutOfRange = !w.subjects.some((s) => s.key === selectedId);
+    return false;
   }
   const watchWanted = $derived(watchParam(address.hash));
   let watchDone = '';

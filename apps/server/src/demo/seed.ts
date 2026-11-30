@@ -3,6 +3,7 @@ import type { Database } from '@kiln/db';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../http.ts';
 import { createTrackerSyncHandler } from '../modules/error-tracker/index.ts';
+import { runWatches } from '../modules/watches/service.ts';
 import { seedAlertRules, seedAlerts } from './alerts.ts';
 import { DEMO_WORKSPACE_NAME } from './config.ts';
 import { COMPETITORS, DEMO_APPS, type DemoApp, KEYWORDS, type Platform } from './content.ts';
@@ -421,6 +422,31 @@ export async function seedDemo(input: {
         call('POST', `/apps/${weatherLinked}/release-links/2.8.1/confirm`),
       );
   }
+
+  // A note of a person's own, four days after Demo Weather's 2.8.1 reached the store: another change inside the windows of its watch, so the demo shows an overlap
+  // (the watch says it cannot tell the two apart) next to a clean one for Demo Notes.
+  at(0, -0.7);
+  const weatherTimeline = apps['weather:ios'];
+  if (weatherTimeline)
+    await soft(
+      'timeline note weather',
+      call('POST', `/apps/${weatherTimeline}/timeline/events`, {
+        kind: 'campaign',
+        day: new Date(T - 10 * DAY).toISOString().slice(0, 10),
+        title: 'Rain-alert campaign',
+      }),
+    );
+
+  // ---- watches (docs/adr/0077-watches.md): the pass the scheduler runs, once, so the Lifecycle page and the dashboard open with the follow-ups of the demo's changes ----------
+  at(0, -0.6);
+  for (const [k, id] of Object.entries(apps)) {
+    try {
+      await runWatches({ db, now: world.now }, { workspaceId, appId: id });
+    } catch (error) {
+      warnings.push(`watches ${k}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  log('watches');
 
   // ---- CI: read the runs so they are stored; the in-progress and the stalled one come from the repository fake --------------------
   at(0, -0.5);

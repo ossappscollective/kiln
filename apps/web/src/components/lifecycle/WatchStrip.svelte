@@ -10,6 +10,7 @@
 <script lang="ts">
   import { appAddress } from '../../lib/app-scope.ts';
   import { t } from '../../lib/i18n/t.ts';
+  import { platformLabel } from '../../lib/portfolio.ts';
   import {
     type WatchApi,
     checkpointLabel,
@@ -33,6 +34,7 @@
     onopen,
     activeId = null,
     lifecycleAppId = null,
+    showPlatform = false,
   }: {
     watches: readonly WatchApi[];
     enabled: boolean;
@@ -42,6 +44,8 @@
     activeId?: string | null | undefined;
     /** The app record whose Lifecycle page the heading links to (the dashboard). */
     lifecycleAppId?: string | null | undefined;
+    /** Name the platform of each watch (several records of one app are listed together). */
+    showPlatform?: boolean | undefined;
   } = $props();
 
   const ordered = $derived(stripOrder(watches));
@@ -64,7 +68,7 @@
           {#snippet row()}
             <span class="what">
               <strong class="title">{title}</strong>
-              <span class="meta muted">{[liveText(w), statusText(w)].filter((x) => x !== '').join(' · ')}</span>
+              <span class="meta muted">{[showPlatform ? platformLabel(w.platform) : '', liveText(w), w.checkpoints.length > 0 ? statusText(w) : ''].filter((x) => x !== '').join(' · ')}</span>
             </span>
             <span class="chips" title={checkpointsLine(w)}>
               {#each w.checkpoints as c (c.days)}

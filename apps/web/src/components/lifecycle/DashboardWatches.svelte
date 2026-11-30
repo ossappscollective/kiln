@@ -32,5 +32,5 @@
 </script>
 
 {#if list}
-  <WatchStrip watches={list.watches} enabled={list.enabled} limit={3} lifecycleAppId={members[0]?.id ?? null} />
+  <WatchStrip watches={list.watches} enabled={list.enabled} limit={3} showPlatform={members.length > 1} lifecycleAppId={members[0]?.id ?? null} />
 {/if}

@@ -236,6 +236,38 @@ test('the seed reads two simulated error trackers: Demo Notes a Sentry with rele
   assert.ok(((n.tracker as Json).versionSplit as Json | null) !== null, 'Sentry splits by release');
 });
 
+test("the seed follows the demo's changes as watches: one with a clear reading, one overlapped by a note of a person, the rest waiting for their store data", async () => {
+  const rt = await seeded();
+  const { call } = await session(rt);
+  const notes = await appOf(call, 'Demo Notes', 'ios');
+  const weather = await appOf(call, 'Demo Weather', 'ios');
+  const all = (await call('GET', '/watches?limit=100')).body as Json;
+  assert.equal(all.enabled, true, 'on by default');
+  const of = (id: string) => (all.watches as Json[]).filter((w) => w.appId === id);
+  const n = of(notes);
+  const w = of(weather);
+  assert.ok(n.length >= 1 && w.length >= 1, 'both apps are followed');
+  const release = n.find((x) => (x.checkpoints as Json[]).length > 0);
+  assert.ok(release, 'Demo Notes 3.4.0 has readings');
+  assert.ok(
+    (release.checkpoints as Json[]).every((c) => !c.overlapped),
+    'nothing else landed in its windows',
+  );
+  const crossed = w.find((x) => (x.checkpoints as Json[]).some((c) => c.overlapped));
+  assert.ok(crossed, "Demo Weather's watch is overlapped by the campaign note");
+  const cp = (crossed.checkpoints as Json[]).find((c) => c.overlapped) as Json;
+  assert.ok(
+    (cp.overlaps as Json[]).some((o) => o.title === 'Rain-alert campaign'),
+    'the overlap is named',
+  );
+  assert.ok(
+    (all.watches as Json[]).some((x) => x.next?.waitingUntil),
+    'a watch waits for its data and says until when',
+  );
+  // Only what Kiln stored is read: no store is contacted, and nothing says "caused".
+  assert.doesNotMatch(JSON.stringify(all), /caused/i);
+});
+
 test('the seed leaves a stalled release and an unfinished run for the demo to show', async () => {
   const rt = await seeded();
   const { call } = await session(rt);
