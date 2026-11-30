@@ -22,6 +22,7 @@ import {
   type SuspectsApi,
   scoreText,
   shortSha,
+  suspectKindText,
   suspectsHref,
   suspectsParam,
   suspectTitle,
@@ -316,6 +317,22 @@ test('titles: a release, a split, an issue (the SDK’s title as it is), an even
     }),
     'Outside Kiln: Website · Oct 8, 2026',
   );
+  assert.equal(
+    suspectKindText({
+      kind: 'other',
+      event: {
+        id: 'c:s2:2026-10-08',
+        day: '2026-10-08',
+        kind: 'custom',
+        label: null,
+        title: null,
+        version: null,
+        source: { id: 's2', name: 'Website' },
+      },
+    }),
+    'Outside Kiln',
+  );
+  assert.equal(suspectKindText({ kind: 'other' }), 'Other change');
   assert.match(
     suspectTitle({
       ...base,

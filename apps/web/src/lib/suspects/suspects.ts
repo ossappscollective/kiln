@@ -11,7 +11,7 @@
 import type { LifecycleMetricId } from '@kiln/core';
 import { formatDay } from '../analytics/analytics.ts';
 import { parseViewPath } from '../app-scope.ts';
-import { customLeadText } from '../custom-sources/custom-sources.ts';
+import { customLeadText, outsideText } from '../custom-sources/custom-sources.ts';
 import { formatDateTime, formatNumber } from '../i18n/format.ts';
 import { k, t } from '../i18n/t.ts';
 import {
@@ -234,6 +234,10 @@ const kindKeys: Record<SuspectKind, string> = {
   other: k('suspects:kind.other'),
 };
 export const kindText = (kind: SuspectKind): string => t(kindKeys[kind]);
+
+/** The badge of a lead: its kind, and for a mark from outside Kiln "Outside Kiln" (its source is in the title), never the generic "Other change". */
+export const suspectKindText = (s: Pick<SuspectApi, 'kind' | 'event'>): string =>
+  s.event?.source ? outsideText() : kindText(s.kind);
 
 /** The score as a number with two decimals. Never a percent: it only orders the list. */
 export const scoreText = (score: number): string =>

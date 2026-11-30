@@ -3254,7 +3254,7 @@ export function createApi(options: ApiOptions = {}) {
       request<WatchRevertResultApi>('POST', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}/revert`),
     // Custom sources (docs/api/custom-sources.md, docs/adr/0078-custom-sources.md): outside marks next to the store vitals. Reading needs `analytics.read`; making, changing and
     // removing a source and its marks needs `sources.write`. Everything in a source or a mark is untrusted text. A git mark has no stored title: `customMarks` with a `day` reads
-    // the commit subjects for that answer only. Pushing marks (`.../ingest`) is for tools (Zapier, n8n) with a `marks.ingest` token and is not called from here.
+    // the commit subjects for that answer only. Pushing marks (`ingestCustomMarks`) is for tools (Zapier, n8n) with a `marks.ingest` token; no screen calls it.
     customSources: (workspaceId: string, appId: string) =>
       request<{ sources: CustomSourceApi[] }>('GET', `${customSourcesPath(workspaceId, appId)}`),
     createCustomSource: (workspaceId: string, appId: string, body: CustomSourceBody) =>
@@ -3353,6 +3353,18 @@ export function createApi(options: ApiOptions = {}) {
         'POST',
         `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks/import`,
         { csv, dryRun },
+      ),
+    /** Pushes one mark or a batch of at most 100 (idempotent on `externalId`). It is the path for tools with a `marks.ingest` token; a signed-in member may use it too. */
+    ingestCustomMarks: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      marks: CustomMarkInput[],
+    ) =>
+      request<{ added: number; duplicates: number; results: { id: string; duplicate: boolean }[] }>(
+        'POST',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/ingest`,
+        marks.length === 1 ? marks[0] : { marks },
       ),
     // Release links and the commits of a release (docs/api/release-links.md): the tags are read from the local clone, GitHub as the fall back; the
     // commits are read when asked and never stored. Reading needs `apps.read`, confirming, fixing and removing a link `apps.write`.

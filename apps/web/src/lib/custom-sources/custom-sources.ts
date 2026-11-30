@@ -736,12 +736,10 @@ export function importView(r: CustomImportApi): ImportView {
   return {
     headline: t(r.dryRun ? k('sources:csv.checked') : k('sources:csv.done'), { count: r.rows }),
     lines,
-    issues: r.rejected
-      .slice(0, CSV_ISSUES_SHOWN)
-      .map((x) => ({
-        line: x.row,
-        text: t('sources:csv.line', { line: x.row, issue: csvIssueText(x.issue) }),
-      })),
+    issues: r.rejected.slice(0, CSV_ISSUES_SHOWN).map((x) => ({
+      line: x.row,
+      text: t('sources:csv.line', { line: x.row, issue: csvIssueText(x.issue) }),
+    })),
     more: Math.max(0, r.rejected.length - CSV_ISSUES_SHOWN),
   };
 }
