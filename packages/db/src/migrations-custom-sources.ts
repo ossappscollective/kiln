@@ -8,7 +8,8 @@ import type { Migration } from './migrations.ts';
  * - `custom_sources`: one per source. `type` is `git_path`, `ingest` or `feed`; `shape` is `marks` (this phase) or `series` (phase L7, reserved so a source
  *   needs no rewrite). `config` is JSON WITHOUT SECRETS (a repository id, path prefixes, a branch, a subject filter, a public feed URL). `watch` is the
  *   per-source switch of the watches (L5). `window_days` is the trailing window: the days back that may still change and are read again on a sync; older
- *   data is final. `last_sync_at`, `last_error_code` (a code, never the text of an error) and `truncated` (the first read of a git source hit its cap).
+ *   data is final. `last_sync_at`, `last_error_code` (a code, never the text of an error) and `truncated` (the first read of a git source hit its cap), `sync_state` (JSON: the validators of a conditional GET, `etag` and `lastModified`;
+ *   public values, never a secret).
  * - `custom_marks`: dated points. `day` is YYYY-MM-DD (UTC); `at` the moment in epoch milliseconds when known. `ref` is the commit sha (git), the item guid
  *   (feed) or the externalId a webhook sent (idempotency): unique per source when set. `title` is NULL for a git mark: Kiln never stores commit text. A title
  *   of any other mark is text from outside (untrusted). `deleted_at` is a SOFT delete (a pushed or typed mark cannot be read again). `fetched_at` is when the
@@ -42,6 +43,7 @@ export const customSourceMigrations: Migration[] = [
            last_sync_at ${t},
            last_error_code TEXT,
            truncated INTEGER NOT NULL DEFAULT 0,
+           sync_state TEXT,
            created_by TEXT,
            created_at ${t} NOT NULL,
            updated_at ${t} NOT NULL

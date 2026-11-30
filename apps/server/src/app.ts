@@ -19,6 +19,7 @@ import { type BuildsDeps, buildsModule } from './modules/builds/index.ts';
 import { type ChatDeps, chatModule } from './modules/chat/index.ts';
 import { ciModule } from './modules/ci/index.ts';
 import { type CiContext, createCiContext } from './modules/ci/service.ts';
+import { type CustomSourceDeps, customSourcesModule } from './modules/custom-sources/index.ts';
 import { type EasDeps, easModule } from './modules/eas/index.ts';
 import { type ErrorTrackerDeps, errorTrackerModule } from './modules/error-tracker/index.ts';
 import { type ExperimentsDeps, experimentsModule } from './modules/experiments/index.ts';
@@ -236,6 +237,8 @@ export type AppDeps = {
   eas?: EasDeps | undefined;
   /** The error tracker (docs/adr/0075-error-tracker.md): see `ErrorTrackerDeps` in modules/error-tracker. */
   errorTracker?: ErrorTrackerDeps | undefined;
+  /** Custom sources of the Lifecycle (docs/adr/0078-custom-sources.md): the network of the feed reader (tests and the demo replace it). */
+  customSources?: CustomSourceDeps | undefined;
   /** In-app purchases and subscriptions (docs/adr/0034-in-app-products.md): see `MonetizationDeps` in modules/monetization. */
   monetization?: MonetizationDeps | undefined;
   /** Price changes of in-app products (docs/adr/0062-price-writes.md): OFF unless `enabled` (KILN_PRICE_WRITES_ENABLED). Shared by the products routes and the cart. */
@@ -532,6 +535,7 @@ export function createApp(deps: AppDeps) {
   timelineModule.mount(app, services, undefined, shared);
   lifecycleModule.mount(app, services, { trackerNet: deps.errorTracker?.net }, shared);
   watchesModule.mount(app, services, undefined, shared);
+  customSourcesModule.mount(app, services, deps.customSources, shared);
   releaseLinksModule.mount(app, services, undefined, shared);
   errorTrackerModule.mount(app, services, deps.errorTracker, shared);
   testflightModule.mount(app, services, deps.testflight, shared);

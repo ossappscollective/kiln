@@ -1,5 +1,7 @@
 import {
   analyticsSources,
+  CUSTOM_COLOURS,
+  CUSTOM_SOURCE_TYPES,
   coverageNoteCodes,
   DATE_SOURCES,
   FILE_MATCH_CLASSES,
@@ -122,7 +124,7 @@ const eventSchema = z.object({
   id: z.string().describe('`m:<id>` for an event a person wrote, `k:...` for one Kiln derived.'),
   day,
   kind: z.enum(timelineEventKinds),
-  origin: z.enum(['kiln', 'manual']),
+  origin: z.enum(['kiln', 'manual', 'custom']),
   label: z
     .object({ code: z.string(), params: z.record(z.union([z.string(), z.number()])) })
     .nullable()
@@ -152,6 +154,42 @@ const eventSchema = z.object({
     .boolean()
     .describe(
       'True when the day is only the day Kiln first saw the version live (`dateSource` is `first_seen`): the release may be older.',
+    ),
+  custom: z
+    .object({
+      sourceId: z.string(),
+      sourceName: z.string().describe('UNTRUSTED TEXT: what a person called the source.'),
+      sourceType: z.enum(CUSTOM_SOURCE_TYPES),
+      lane: z
+        .string()
+        .describe('UNTRUSTED TEXT: the lane label (the source name unless a person set another).'),
+      colour: z.enum(CUSTOM_COLOURS).nullable(),
+      count: z.number().int().describe('Marks of the source on this day.'),
+      url: z.string().nullable().describe('UNTRUSTED TEXT: the link of the first mark.'),
+      markLabel: z
+        .string()
+        .nullable()
+        .describe('UNTRUSTED TEXT: the kind label of the first mark.'),
+      items: z
+        .array(
+          z.object({
+            title: z
+              .string()
+              .nullable()
+              .describe('UNTRUSTED TEXT. Null for a git mark: Kiln stores no commit text.'),
+            url: z.string().nullable(),
+            label: z.string().nullable(),
+          }),
+        )
+        .describe('The first marks of the day (at most 5; `count` is the whole).'),
+      outside: z
+        .literal(true)
+        .describe('From outside Kiln: a person or a tool wrote it, Kiln did not make this change.'),
+      watch: z.boolean().describe('The source’s own switch: a watch follows this day.'),
+    })
+    .nullable()
+    .describe(
+      '`custom` events only: marks from an outside source (docs/api/custom-sources.md), one event per source and day. No cause is implied: the impact reads like any other event’s.',
     ),
   tracker: z
     .object({
@@ -294,6 +332,12 @@ const suspectSchema = z.object({
         .nullable(),
       title: z.string().nullable().describe('UNTRUSTED TEXT: what a person wrote.'),
       version: z.string().nullable(),
+      source: z
+        .object({ id: z.string(), name: z.string().describe('UNTRUSTED TEXT.') })
+        .nullable()
+        .describe(
+          'A `custom` event: the outside source it came from (a website, a feed, posts). Null for the others.',
+        ),
     })
     .optional()
     .describe('`other` suspects: an event that happened before the move.'),
@@ -520,7 +564,7 @@ export const lifecycleOperations: Draft[] = [
         'The store vitals of an app (visits, installs, uninstalls, crash rate, rating) on one time axis with everything that changed around them: releases, rollouts, listing text and graphics pushes, experiments, competitor changes, review spikes, rating shifts and a person’s own notes. Each event carries its before and after per vital. Use it to see what moved the vitals; it never says what caused it.',
       units:
         'Days are UTC calendar days, YYYY-MM-DD. `points[].value: null` is no number for that day, never zero. Each series states its `unit`, its `source` and `delayDays` (the store may still change the newest days); `missing` lists vitals with no data. `estimate: true` (Apple uninstalls) is an estimate from opted-in users. `impact` compares `days` days before and after the event day: read `verdict`, `caveats`, `confidence` and `others` before believing a change.',
-      untrusted: ['title', 'note', 'name'],
+      untrusted: ['title', 'note', 'name', 'sourceName', 'lane', 'markLabel', 'url'],
       limits: { maxArray: 120 },
     },
     access: { action: 'analytics.read' },

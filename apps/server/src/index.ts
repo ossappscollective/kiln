@@ -34,6 +34,11 @@ import { createChatDeliveryHandler } from './modules/chat/delivery.ts';
 import { CHAT_QUEUE } from './modules/chat/destinations.ts';
 import { CI_POLL_QUEUE, createCiContext, createCiPollHandler } from './modules/ci/service.ts';
 import {
+  CUSTOM_SYNC_QUEUE,
+  createCustomSyncHandler,
+  customSourcesIntervalMs,
+} from './modules/custom-sources/index.ts';
+import {
   createEasStatusHandler,
   EAS_STATUS_QUEUE,
   easStatusIntervalMs,
@@ -345,6 +350,19 @@ const worker = createWorker({
     }),
     // The pass of watches over an app: records the changes that reached a store and reads the checkpoints that are due (stored data only; docs/api/watches.md).
     [WATCH_QUEUE]: createWatchHandler({ db: database, now: Date.now }),
+    // The scheduled and manual reads of custom sources: the commits of a website's folders and the items of a feed (read only toward the outside; docs/api/custom-sources.md).
+    [CUSTOM_SYNC_QUEUE]: createCustomSyncHandler({
+      db: database,
+      now: Date.now,
+      repo: {
+        db: database,
+        masterKey: config.masterKey,
+        now: Date.now,
+        connectorFactory: defaultConnectorFactory,
+        timeoutMs: DEFAULT_REPO_TIMEOUT_MS,
+        reads,
+      },
+    }),
     // Apple Ads reports of linked apps (read only toward Apple; docs/api/apple-ads.md). Queued by the sync plan and by hand, never by a timer.
     [ADS_SYNC_QUEUE]: createAdsSyncHandler({
       db: database,
@@ -414,6 +432,7 @@ const worker = createWorker({
     [EAS_STATUS_QUEUE]: 2,
     [TRACKER_SYNC_QUEUE]: 3,
     [WATCH_QUEUE]: 3,
+    [CUSTOM_SYNC_QUEUE]: 3,
     [ANALYTICS_SYNC_QUEUE]: 3,
     [ASO_REFRESH_QUEUE]: 3,
     [COMPETITOR_REVIEWS_QUEUE]: 3,
@@ -437,6 +456,7 @@ const scheduler = createScheduler({
   easStatusIntervalMs: easStatusIntervalMs(config.easStatusIntervalMinutes),
   trackerIntervalMs: trackerIntervalMs(config.trackerIntervalMinutes),
   watchIntervalMs: watchIntervalMs(config.watchIntervalMinutes),
+  customSourcesIntervalMs: customSourcesIntervalMs(config.customSourcesIntervalMinutes),
   asoIntervalMs: asoLimits.intervalMs,
   asoPlayEnabled: config.asoPlayUnofficialEnabled,
   asoRetentionDays: config.asoRetentionDays,
@@ -497,6 +517,11 @@ if (config.worker === 'inline') {
   if (config.watchIntervalMinutes > 0) {
     console.log(
       `Scheduled watch passes every ${config.watchIntervalMinutes} minutes (stored data only; a workspace can switch watches off with watches.enabled)`,
+    );
+  }
+  if (config.customSourcesIntervalMinutes > 0) {
+    console.log(
+      `Scheduled custom source reads every ${config.customSourcesIntervalMinutes} minutes (read-only; a website's git folders and feeds, inside each source's trailing window)`,
     );
   }
   if (config.asoIntervalMinutes > 0) {

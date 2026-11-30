@@ -3566,6 +3566,7 @@ export const customSources = pgTable(
     lastSyncAt: epochMs('last_sync_at'),
     lastErrorCode: text('last_error_code'),
     truncated: integer('truncated').notNull().default(0),
+    syncState: text('sync_state'),
     createdBy: text('created_by'),
     createdAt: epochMs('created_at').notNull(),
     updatedAt: epochMs('updated_at').notNull(),

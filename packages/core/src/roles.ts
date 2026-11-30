@@ -58,6 +58,10 @@ export const actions = [
   'alerts.read',
   'alerts.write',
   'alerts.manage',
+  // Custom sources of an app's Lifecycle (docs/adr/0078-custom-sources.md): `sources.write` makes, changes and removes them and edits their marks by hand;
+  // `marks.ingest` ONLY pushes marks into a source that takes them (a webhook, Zapier, n8n): the narrow scope a token can be given for that and nothing else.
+  'sources.write',
+  'marks.ingest',
   // In-app purchases and subscriptions (docs/adr/0034-in-app-products.md): reading them needs `apps.read`, syncing `apps.sync`;
   // editing a localized display name or description in the store needs this (owner and admin, explicit-only for tokens).
   'monetization.write',
@@ -98,6 +102,8 @@ const allowed: Record<Role, readonly Action[]> = {
     'analytics.read',
     'alerts.read',
     'alerts.write',
+    'sources.write',
+    'marks.ingest',
   ],
   viewer: [
     'workspace.read',
@@ -180,6 +186,8 @@ export const tokenExplicitOnlyActions: readonly Action[] = [
   'alerts.manage',
   'monetization.write',
   'monetization.price',
+  // Adds data to an app's Lifecycle from outside: a token gets it only when its list names it.
+  'marks.ingest',
 ];
 
 export function isTokenRole(value: unknown): value is TokenRole {

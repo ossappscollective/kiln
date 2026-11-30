@@ -3554,6 +3554,7 @@ export const customSources = sqliteTable(
     lastSyncAt: integer('last_sync_at'),
     lastErrorCode: text('last_error_code'),
     truncated: integer('truncated').notNull().default(0),
+    syncState: text('sync_state'),
     createdBy: text('created_by'),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),

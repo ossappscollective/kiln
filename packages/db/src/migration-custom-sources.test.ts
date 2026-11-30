@@ -58,6 +58,7 @@ dbTest(
       'last_sync_at',
       'name',
       'shape',
+      'sync_state',
       'truncated',
       'type',
       'updated_at',

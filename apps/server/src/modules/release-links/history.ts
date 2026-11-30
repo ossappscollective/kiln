@@ -3,6 +3,7 @@ import {
   type DatedTagList,
   datedTagsFromApi,
   type HistoryApi,
+  type PathHistory,
   type RangeFiles,
   rangeFilesFromApi,
   rangeFromApi,
@@ -74,8 +75,8 @@ export function clearHistoryCaches(): void {
   filesCache.clear();
 }
 
-/** The two reads, whichever way the repository is opened (a clone-backed client, an API connector or a test fake). */
-type HistoryClient = {
+/** The reads, whichever way the repository is opened (a clone-backed client, an API connector or a test fake). */
+export type HistoryClient = {
   listDatedTags?: (options: { limit?: number; signal?: AbortSignal }) => Promise<DatedTagList>;
   readCommitRange?: (
     from: string,
@@ -87,23 +88,30 @@ type HistoryClient = {
     to: string,
     options: { limit?: number; signal?: AbortSignal },
   ) => Promise<RangeFiles>;
+  /** Custom sources (docs/adr/0078-custom-sources.md): the commits of folders and the subject of a commit. */
+  readPathHistory?: (options: {
+    paths: readonly string[];
+    branch?: string;
+    since?: string | null;
+    limit?: number;
+    signal?: AbortSignal;
+  }) => Promise<PathHistory>;
+  readCommitSubjects?: (
+    shas: readonly string[],
+    options?: { signal?: AbortSignal },
+  ) => Promise<Map<string, string>>;
 };
 
-async function open(
+export async function open(
   ctx: RepoContext,
   workspaceId: string,
   repository: Repository,
   actor: Actor,
+  purpose = 'release.history',
 ): Promise<
   Outcome<{ client: HistoryClient & Partial<HistoryApi>; secret: string; viaClone: () => boolean }>
 > {
-  const opened = await openConnectorForRepository(
-    ctx,
-    workspaceId,
-    repository,
-    actor,
-    'release.history',
-  );
+  const opened = await openConnectorForRepository(ctx, workspaceId, repository, actor, purpose);
   if (!opened.ok) return opened;
   const client = opened.connector as unknown as HistoryClient & Partial<HistoryApi>;
   return {
@@ -116,7 +124,7 @@ async function open(
   };
 }
 
-async function guarded<T>(
+export async function guarded<T>(
   ctx: RepoContext,
   secret: string,
   work: (signal: AbortSignal) => Promise<T>,

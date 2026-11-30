@@ -73,6 +73,25 @@ export const CUSTOM_MAX_WINDOW_DAYS = 30;
 /** A source is watched by default when a person or a tool wrote the mark on purpose (ingest, manual); git and feed are noisy (one commit per fix), so off. */
 export const defaultWatchFor = (type: CustomSourceType): boolean => type === 'ingest';
 
+/** Why a read of a source failed, as a code (never the text of an error): the screens write the sentence. */
+export const CUSTOM_ERROR_CODES = [
+  'no_repository',
+  'repository_missing',
+  'repository_unreadable',
+  'branch_missing',
+  'git_failed',
+  'feed_blocked',
+  'feed_unreachable',
+  'feed_status',
+  'feed_too_large',
+  'feed_not_a_feed',
+  'feed_redirect',
+  'rate_limited',
+  'timeout',
+  'unexpected',
+] as const;
+export type CustomErrorCode = (typeof CUSTOM_ERROR_CODES)[number];
+
 /** Does the source read anything on a schedule? Ingest is pushed in. */
 export const isPolled = (type: CustomSourceType): boolean => type !== 'ingest';
 
@@ -227,10 +246,11 @@ const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
 
 /** Does a commit belong to a git source? `subject` is read from the repository for the test and never kept. */
 export function commitQualifies(
-  commit: { files: readonly string[]; subject: string },
+  commit: { files: readonly string[] | null; subject: string },
   config: Pick<GitPathConfig, 'paths' | 'subjectFilter'>,
 ): boolean {
-  if (!touchesPaths(commit.files, config.paths)) return false;
+  // `files: null`: the source already applied the paths (git's pathspec, GitHub's `path`), nothing to check.
+  if (commit.files !== null && !touchesPaths(commit.files, config.paths)) return false;
   if (config.subjectFilter === null) return config.paths.length > 0;
   const filter = compileSubjectFilter(config.subjectFilter);
   return filter.ok && filter.test(commit.subject);
@@ -515,11 +535,16 @@ export type CustomEventInfo = {
   url: string | null;
   /** The kind label of the first mark (`post`, `release notes`), or null. */
   markLabel: string | null;
+  /** The first marks of the day (at most `CUSTOM_EVENT_ITEMS`; `count` is the whole): UNTRUSTED text. A git mark has no title (null): the screen reads it on demand. */
+  items: { title: string | null; url: string | null; label: string | null }[];
   /** True: the event is from outside Kiln. Always true for a custom event; the screens say so. */
   outside: true;
   /** The source's own switch: a watch is recorded for this event. */
   watch: boolean;
 };
+
+/** The most marks of one day an event carries (the rest are counted). */
+export const CUSTOM_EVENT_ITEMS = 5;
 
 export const customEventId = (sourceId: string, day: string): string => `c:${sourceId}:${day}`;
 
@@ -559,6 +584,9 @@ export function customEvents(
         count: c.count,
         url: first.url,
         markLabel: first.label,
+        items: c.marks
+          .slice(0, CUSTOM_EVENT_ITEMS)
+          .map((m) => ({ title: m.title, url: m.url, label: m.label })),
         outside: true,
         watch: source.watch,
       },
