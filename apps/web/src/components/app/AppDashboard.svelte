@@ -39,6 +39,7 @@
   import SyncStatus from '../portfolio/SyncStatus.svelte';
   import CopyButton from '../ui/CopyButton.svelte';
   import Section from '../ui/Section.svelte';
+import DashboardWatches from '../lifecycle/DashboardWatches.svelte';
   import PlatformBadge from '../ui/PlatformBadge.svelte';
   import RunningNow from '../ci/RunningNow.svelte';
   import AnalyticsStrip from '../analytics/AnalyticsStrip.svelte';
@@ -309,6 +310,8 @@
   <ExpoOverviewCard {api} {workspaceId} {role} {members} {now} refreshKey={syncRuns} />
 
   <AnalyticsStrip {api} {workspaceId} {members} {now} refreshKey={syncRuns} />
+
+  <DashboardWatches {api} {workspaceId} {role} {members} refreshKey={syncRuns} />
 
   {#if rest.length > 0}
     <AttentionList title={t('app:dash.alsoWorth')} items={rest} {api} {workspaceId} {role} {members} />

@@ -601,6 +601,7 @@
   "webhook.event.testflightCrash": "A tester sent a TestFlight crash that was stored (ids, build and platform only; never the log)",
   "webhook.event.testflightFeedback": "A tester sent TestFlight feedback that was stored (ids, build and platform only; never the comment)",
   "webhook.event.tokenCreated": "An API token was created (its id, name and role; never the token)",
+  "webhook.event.watchVerdict": "A checkpoint of a watch was read and a vital moved after a change (ids, days, verdicts and relative changes only; never a cause)",
   "webhook.eventsAll": "All events",
   "webhook.eventsCount_one": "{{count}} event",
   "webhook.eventsCount_other": "{{count}} events",

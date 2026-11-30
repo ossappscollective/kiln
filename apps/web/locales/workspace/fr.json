@@ -620,6 +620,7 @@
   "webhook.event.testflightCrash": "Un plantage TestFlight d’un testeur a été enregistré (identifiants, build et plateforme uniquement ; jamais le journal)",
   "webhook.event.testflightFeedback": "Un retour TestFlight d’un testeur a été enregistré (identifiants, build et plateforme uniquement ; jamais le commentaire)",
   "webhook.event.tokenCreated": "Un jeton d’API a été créé (son identifiant, son nom et son rôle ; jamais le jeton)",
+  "webhook.event.watchVerdict": "Un point de contrôle d’un suivi a été lu et un indicateur a bougé après un changement (identifiants, jours, verdicts et variations relatives seulement ; jamais une cause)",
   "webhook.eventsAll": "Tous les événements",
   "webhook.eventsCount_many": "{{count}} d’événements",
   "webhook.eventsCount_one": "{{count}} événement",

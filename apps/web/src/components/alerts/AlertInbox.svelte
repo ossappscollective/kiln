@@ -9,6 +9,7 @@
   import { type InboxAlert, groupInbox, inboxHeadline, lowerFirst, severityLabel, severityTone, snoozeChoices } from '../../lib/alerts/alerts.ts';
   import { fullTime, timeAgo } from '../../lib/format.ts';
   import { t } from '../../lib/i18n/t.ts';
+  import { appAddress } from '../../lib/app-scope.ts';
   import { suspectsHref } from '../../lib/suspects/suspects.ts';
   import Alert from '../ui/Alert.svelte';
   import Badge from '../ui/Badge.svelte';
@@ -147,6 +148,10 @@
                 <!-- A version that crashes more than the one before: a lead search on the Lifecycle page (what could explain it), never a verdict. -->
                 {#if a.type === 'health.crash_regression' && a.appId}
                   <p class="body"><a href={suspectsHref(a.appId, 'crash')} data-testid="alert-suspects-link">{t('suspects:link.alert')}</a></p>
+                {/if}
+                <!-- A vital moved after a change Kiln followed: the strip of the Lifecycle page holds the watch. A reading of the numbers, never a cause. -->
+                {#if (a.type === 'watch.verdict_worse' || a.type === 'watch.verdict_better') && a.appId}
+                  <p class="body"><a href={appAddress(a.appId, 'lifecycle', null)} data-testid="alert-watch-link">{t('watches:link.alert')}</a></p>
                 {/if}
                 <p class="meta muted">
                   {#if a.appId}{appName(a.appId)} · {/if}

@@ -369,5 +369,11 @@
   "usage.of_one": "{{used}} of {{count}} character used today (UTC), {{percent}}.",
   "usage.of_other": "{{used}} of {{count}} characters used today (UTC), {{percent}}.",
   "usage.unlimited_one": "{{count}} character used today (UTC). There is no daily limit here.",
-  "usage.unlimited_other": "{{count}} characters used today (UTC). There is no daily limit here."
+  "usage.unlimited_other": "{{count}} characters used today (UTC). There is no daily limit here.",
+  "watches.description": "Kiln follows each change that reaches a store and reads the vitals a week, two weeks and four weeks later.",
+  "watches.enabledHint": "On by default. It only reads numbers Kiln already stored. A reading says what moved after a change, never why, and it never changes anything.",
+  "watches.enabledLabel": "Follow the changes that reach a store",
+  "watches.howSummary": "How watches work",
+  "watches.howText": "A release, a rollout step, new graphics or a listing text becomes a watch on the day it reaches the store. After 7, 14 and 28 days (and once the store’s own delay has passed) the vitals before and after are compared. Another change in the same days is named: the numbers cannot tell the two apart. Turning this off stops new watches and the readings still due; what was read stays.",
+  "watches.title": "Watches"
 }

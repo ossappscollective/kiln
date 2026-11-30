@@ -31,10 +31,12 @@
     worseMark,
   } from '../../lib/lifecycle/lifecycle.ts';
   import { eventHref, eventText, kindIcons, kindLabelKeys } from '../../lib/timeline/timeline.ts';
+  import { type WatchApi, watchForEvent } from '../../lib/watches/watches.ts';
   import ReleaseCommits from '../release-links/ReleaseCommits.svelte';
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
   import Suspects from './Suspects.svelte';
+  import WatchPanel from './WatchPanel.svelte';
 
   let {
     event,
@@ -46,6 +48,10 @@
     workspaceId,
     client,
     suspectsVital = null,
+    watches = [],
+    canDismiss = false,
+    canRevert = false,
+    onwatchchanged = () => {},
   }: {
     event: LifecycleEventApi | null;
     api: LifecycleApi;
@@ -59,7 +65,14 @@
     onclear: () => void;
     /** The address asked for the leads of this vital: open them at once (the crash alert and the Releases page link here). */
     suspectsVital?: LifecycleMetricId | null | undefined;
+    /** The watches of the app record: the one that follows this change is shown (docs/adr/0077-watches.md). */
+    watches?: readonly WatchApi[] | undefined;
+    canDismiss?: boolean | undefined;
+    canRevert?: boolean | undefined;
+    onwatchchanged?: (() => void) | undefined;
   } = $props();
+
+  const watch = $derived(event ? watchForEvent(watches, event.id) : null);
 
   const rows = $derived<ImpactRow[]>(event ? impactRows(event, api.series) : []);
   const near = $derived(event ? sameWeeks(api.events, event, 7, kinds) : []);
@@ -125,6 +138,10 @@
         <Button variant="ghost" size="sm" onclick={onclear}>{t('lifecycle:drawer.clear')}</Button>
       </div>
     </div>
+
+    {#if watch}
+      <WatchPanel {watch} api={client} {workspaceId} {canDismiss} {canRevert} onchanged={() => onwatchchanged?.()} />
+    {/if}
 
     {#if issue}
       <section class="tracker" aria-label={t('lifecycle:drawer.tracker.issue')} data-testid="lifecycle-tracker-issue">

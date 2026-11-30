@@ -601,6 +601,7 @@
   "webhook.event.testflightCrash": "Ein TestFlight-Absturz eines Testers wurde gespeichert (nur IDs, Build und Plattform; nie das Protokoll)",
   "webhook.event.testflightFeedback": "Ein TestFlight-Feedback eines Testers wurde gespeichert (nur IDs, Build und Plattform; nie der Kommentar)",
   "webhook.event.tokenCreated": "Ein API-Token wurde erstellt (seine ID, sein Name und seine Rolle; nie der Token)",
+  "webhook.event.watchVerdict": "Eine Messung einer Beobachtung wurde gelesen und eine Kennzahl hat sich nach einer Änderung bewegt (nur IDs, Tage, Urteile und relative Änderungen; nie eine Ursache)",
   "webhook.eventsAll": "Alle Ereignisse",
   "webhook.eventsCount_one": "{{count}} Ereignis",
   "webhook.eventsCount_other": "{{count}} Ereignisse",

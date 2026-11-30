@@ -45,6 +45,8 @@ const kindKeys: Record<string, string> = {
   eas_poll: k('shell:activity.kind.easPoll'),
   ci_poll: k('shell:activity.kind.ciPoll'),
   error_tracker_sync: k('shell:activity.kind.errorTrackerSync'),
+  // Watches (docs/adr/0077-watches.md): two steps.
+  watch_evaluate: k('shell:activity.kind.watchEvaluate'),
 };
 
 export const kindLabel = (kind: string): string =>
@@ -66,6 +68,9 @@ const stepKeys: Record<string, string> = {
   releases: k('shell:activity.step.trackerReleases'),
   series: k('shell:activity.step.trackerSeries'),
   issues: k('shell:activity.step.trackerIssues'),
+  // Watches (docs/adr/0077-watches.md): record the changes, read the checkpoints.
+  record: k('shell:activity.step.watchRecord'),
+  read: k('shell:activity.step.watchRead'),
 };
 
 /** The step that runs now in words, or null for a step this version has no words for (it is then left out, never shown as a code). */

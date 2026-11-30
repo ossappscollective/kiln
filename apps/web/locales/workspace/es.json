@@ -620,6 +620,7 @@
   "webhook.event.testflightCrash": "Se guardó un cierre inesperado de TestFlight de un probador (solo identificadores, compilación y plataforma; nunca el registro)",
   "webhook.event.testflightFeedback": "Se guardó un comentario de TestFlight de un probador (solo identificadores, compilación y plataforma; nunca el comentario)",
   "webhook.event.tokenCreated": "Se creó un token de API (su ID, nombre y rol; nunca el token)",
+  "webhook.event.watchVerdict": "Se leyó un punto de control de un seguimiento y una métrica se movió tras un cambio (solo identificadores, días, veredictos y cambios relativos; nunca una causa)",
   "webhook.eventsAll": "Todos los eventos",
   "webhook.eventsCount_many": "{{count}} de eventos",
   "webhook.eventsCount_one": "{{count}} evento",

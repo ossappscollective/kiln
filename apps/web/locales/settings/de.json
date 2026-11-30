@@ -369,5 +369,11 @@
   "usage.of_one": "{{used}} von {{count}} Zeichen heute verwendet (UTC), {{percent}}.",
   "usage.of_other": "{{used}} von {{count}} Zeichen heute verwendet (UTC), {{percent}}.",
   "usage.unlimited_one": "{{count}} Zeichen heute verwendet (UTC). Hier gibt es kein Tageslimit.",
-  "usage.unlimited_other": "{{count}} Zeichen heute verwendet (UTC). Hier gibt es kein Tageslimit."
+  "usage.unlimited_other": "{{count}} Zeichen heute verwendet (UTC). Hier gibt es kein Tageslimit.",
+  "watches.description": "Kiln verfolgt jede Änderung, die einen Store erreicht, und liest die Kennzahlen eine, zwei und vier Wochen später.",
+  "watches.enabledHint": "Standardmäßig an. Es liest nur Zahlen, die Kiln schon gespeichert hat. Eine Lesart sagt, was sich nach einer Änderung bewegt hat, nie warum, und sie ändert nichts.",
+  "watches.enabledLabel": "Änderungen verfolgen, die einen Store erreichen",
+  "watches.howSummary": "So funktionieren Beobachtungen",
+  "watches.howText": "Ein Release, ein Rollout-Schritt, neue Grafiken oder ein Listing-Text wird an dem Tag zu einer Beobachtung, an dem er den Store erreicht. Nach 7, 14 und 28 Tagen (und sobald die eigene Verzögerung des Stores vorbei ist) werden die Kennzahlen davor und danach verglichen. Eine weitere Änderung in denselben Tagen wird genannt: Die Zahlen können beide nicht auseinanderhalten. Wenn Sie das ausschalten, entstehen keine neuen Beobachtungen und fällige Messungen entfallen; was gelesen wurde, bleibt.",
+  "watches.title": "Beobachtungen"
 }

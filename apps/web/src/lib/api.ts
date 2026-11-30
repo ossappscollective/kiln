@@ -235,6 +235,7 @@ import type {
 } from './store-submit.ts';
 import type { VersionPreview, VersionResult } from './store-version.ts';
 import type { SuspectsApi } from './suspects/suspects.ts';
+import type { WatchApi, WatchDetailApi, WatchListApi, WatchRevertResultApi } from './watches/watches.ts';
 import type { SyncPlanEntry } from './sync-sources.ts';
 import type {
   CrashGroups,
@@ -3223,6 +3224,22 @@ export function createApi(options: ApiOptions = {}) {
         'GET',
         `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/lifecycle/suspects?vital=${encodeURIComponent(query.vital)}&day=${encodeURIComponent(query.day)}&days=${query.days}${query.version ? `&version=${encodeURIComponent(query.version)}` : ''}`,
       ),
+    // Watches (docs/api/watches.md, docs/adr/0077-watches.md): the follow-ups of changes, read a week, two weeks and four weeks after, from what is stored. Reading needs `analytics.read`,
+    // dismissing `aso.write`; "Prepare a revert" stages the earlier listing text as DRAFTS in the pending cart (`changesets.write`) and never publishes.
+    watches: (workspaceId: string, query: { appId?: string; status?: 'open' | 'finished' | 'all'; limit?: number } = {}) => {
+      const q = [
+        query.appId ? `appId=${encodeURIComponent(query.appId)}` : '',
+        query.status ? `status=${query.status}` : '',
+        query.limit ? `limit=${query.limit}` : '',
+      ].filter((x) => x !== '');
+      return request<WatchListApi>('GET', `${workspace(workspaceId)}/watches${q.length > 0 ? `?${q.join('&')}` : ''}`);
+    },
+    watch: (workspaceId: string, watchId: string) =>
+      request<WatchDetailApi>('GET', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`),
+    updateWatch: (workspaceId: string, watchId: string, dismissed: boolean) =>
+      request<{ watch: WatchApi; changed: boolean }>('PATCH', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`, { dismissed }),
+    prepareWatchRevert: (workspaceId: string, watchId: string) =>
+      request<WatchRevertResultApi>('POST', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}/revert`),
     // Release links and the commits of a release (docs/api/release-links.md): the tags are read from the local clone, GitHub as the fall back; the
     // commits are read when asked and never stored. Reading needs `apps.read`, confirming, fixing and removing a link `apps.write`.
     releaseLinks: (workspaceId: string, appId: string) =>

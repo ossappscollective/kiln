@@ -385,5 +385,11 @@
   "usage.of_other": "{{used}} de {{count}} caracteres usados hoy (UTC), {{percent}}.",
   "usage.unlimited_many": "{{count}} de caracteres usados hoy (UTC). Aquí no hay límite diario.",
   "usage.unlimited_one": "{{count}} carácter usado hoy (UTC). Aquí no hay límite diario.",
-  "usage.unlimited_other": "{{count}} caracteres usados hoy (UTC). Aquí no hay límite diario."
+  "usage.unlimited_other": "{{count}} caracteres usados hoy (UTC). Aquí no hay límite diario.",
+  "watches.description": "Kiln sigue cada cambio que llega a una tienda y lee las métricas una, dos y cuatro semanas después.",
+  "watches.enabledHint": "Activado por defecto. Solo lee cifras que Kiln ya guardó. Una lectura dice qué se movió tras un cambio, nunca por qué, y no cambia nada.",
+  "watches.enabledLabel": "Seguir los cambios que llegan a una tienda",
+  "watches.howSummary": "Cómo funcionan los seguimientos",
+  "watches.howText": "Una versión, un paso de despliegue, gráficos nuevos o un texto de la ficha se convierte en un seguimiento el día en que llega a la tienda. A los 7, 14 y 28 días (y cuando ha pasado el retraso propio de la tienda) se comparan las métricas de antes y después. Otro cambio en los mismos días se nombra: las cifras no pueden distinguir los dos. Desactivarlo detiene los seguimientos nuevos y las lecturas pendientes; lo ya leído se conserva.",
+  "watches.title": "Seguimientos"
 }

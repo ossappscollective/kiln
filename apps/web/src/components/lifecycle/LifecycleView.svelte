@@ -49,6 +49,7 @@
   import { eventForSuspects, suspectsParam } from '../../lib/suspects/suspects.ts';
   import { eventText, kindIcons, kindLabelKeys } from '../../lib/timeline/timeline.ts';
   import type { AppSummary } from '../../lib/types.ts';
+  import { type WatchApi, type WatchListApi, eventForWatch, watchForEvent, watchParam } from '../../lib/watches/watches.ts';
   import RangeControl from '../analytics/RangeControl.svelte';
   import UpdatedLine from '../app/UpdatedLine.svelte';
   import NoteDialog from '../timeline/NoteDialog.svelte';
@@ -61,6 +62,7 @@
   import LifecycleChart from './LifecycleChart.svelte';
   import LifecycleTable from './LifecycleTable.svelte';
   import Seg from './Seg.svelte';
+  import WatchStrip from './WatchStrip.svelte';
 
   let {
     api,
@@ -73,6 +75,7 @@
 
   const today = $derived(dateToDay(now));
   const canWrite = $derived(can(role, 'aso.write'));
+  const canRevert = $derived(can(role, 'changesets.write'));
 
   const choice = $derived(lifecycleRange(address.hash));
   const range = $derived(resolveRange(choice, now));
@@ -100,10 +103,25 @@
       if (mine === generation) loaded = true;
     }
   }
+  // The watches of this app record (docs/adr/0077-watches.md): the strip and the drawer's watch panel. A read that fails leaves the strip out; the page does not depend on it.
+  let watchList = $state<WatchListApi | null>(null);
+  let watchGeneration = 0;
+  async function loadWatches() {
+    const mine = ++watchGeneration;
+    try {
+      const read = await api.watches(workspaceId, { appId: app.id, limit: 100 });
+      if (mine === watchGeneration) watchList = read;
+    } catch {
+      if (mine === watchGeneration) watchList = null;
+    }
+  }
   const readKey = $derived(`${workspaceId}/${app.id}/${fit.from}/${fit.to}/${params.window}/${refreshKey}`);
   $effect(() => {
     void readKey;
-    untrack(() => void load());
+    untrack(() => {
+      void load();
+      void loadWatches();
+    });
   });
 
   // What is on: vitals and kinds of event. A vital the person switched off stays off across reads; the last one cannot be switched off.
@@ -144,6 +162,29 @@
       deepMissing = id === null;
       deepFor = id === null ? null : { eventId: id, vital: d.vital };
       if (id !== null) selectedId = id;
+    });
+  });
+  // A watch (the strip, a dashboard row, an alert: `?watch=<id>`) opens the drawer on its change. A change outside the days shown says so.
+  let watchOutOfRange = $state(false);
+  function openWatch(w: WatchApi): boolean {
+    const id = eventForWatch(w, new Set((data?.events ?? []).map((e) => e.id)));
+    watchOutOfRange = id === null;
+    if (id !== null) selectedId = id;
+    return id !== null;
+  }
+  const watchWanted = $derived(watchParam(address.hash));
+  let watchDone = '';
+  $effect(() => {
+    const id = watchWanted;
+    const list = watchList;
+    const read = data;
+    const key = id && list && read ? `${app.id}/${id}/${read.from}/${read.to}` : '';
+    if (key === '' || key === watchDone || !list) return;
+    watchDone = key;
+    const w = list.watches.find((x) => x.id === id);
+    untrack(() => {
+      if (w) openWatch(w);
+      else watchOutOfRange = true;
     });
   });
   const suspectsFor = $derived(deepFor && selectedId === deepFor.eventId ? deepFor.vital : null);
@@ -212,6 +253,10 @@
   {:else if failed}
     <Alert tone="error" title={t('lifecycle:error.title')}>{failed}</Alert>
   {:else if data}
+    {#if watchList}
+      <WatchStrip watches={watchList.watches} enabled={watchList.enabled} onopen={openWatch} activeId={selected ? (watchForEvent(watchList.watches, selected.id)?.id ?? null) : null} />
+      {#if watchOutOfRange}<Alert tone="info">{t('watches:strip.outOfRange')}</Alert>{/if}
+    {/if}
     {#if pageStatus === 'empty'}
       <EmptyState icon="activity" title={t('lifecycle:empty.title')} description={t('lifecycle:empty.description')}>
       </EmptyState>
@@ -254,7 +299,7 @@
           <div class="plot">
             <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {markers} {selected} win={params.window} {split} onselect={(e) => (selectedId = e ? e.id : null)} />
           </div>
-          <EventDrawer event={selected} api={data} {workspaceId} client={api} win={params.window} kinds={kindsOn} suspectsVital={suspectsFor} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
+          <EventDrawer event={selected} api={data} {workspaceId} client={api} win={params.window} kinds={kindsOn} suspectsVital={suspectsFor} watches={watchList?.watches ?? []} canDismiss={canWrite} {canRevert} onwatchchanged={() => void loadWatches()} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
         </div>
 
         <div class="foot">
