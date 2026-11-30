@@ -15,7 +15,7 @@ a CI poll) is workspace wide and is left out for it.
 | Field            | Meaning                                                                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`             | Opaque. Stable while the run lasts, not across a restart.                                                                                   |
-| `kind`           | A code: `app_sync`, `listing_read`, `review_sync`, `testflight_sync`, `analytics_sync`, `aso_refresh`, `competitor_reviews`, `ads_sync`, `eas_status`, `error_tracker_sync` (steps `projects`, `releases`, `series`, `issues`), `eas_poll`, `ci_poll`. New kinds can appear: treat an unknown one generically. |
+| `kind`           | A code: `app_sync`, `listing_read`, `review_sync`, `testflight_sync`, `analytics_sync`, `aso_refresh`, `competitor_reviews`, `ads_sync`, `eas_status`, `error_tracker_sync` (steps `projects`, `releases`, `series`, `issues`), `watch_evaluate` (steps `record`, `read`), `eas_poll`, `ci_poll`. New kinds can appear: treat an unknown one generically. |
 | `appId`, `platform` | The app (null for workspace work) and its platform.                                                                                      |
 | `source`         | `scheduled` (the server's own timer) or `manual` (a person, a token, a sync plan).                                                         |
 | `state`          | `queued`, `running`, `done` or `failed`.                                                                                                    |

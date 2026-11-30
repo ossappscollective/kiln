@@ -49,7 +49,7 @@ Answer: `app`, `from`, `to`, `days`, `series`, `missing`, `setup`, `events`, `tr
   `dateSource: null` and `approximate: false`.
   The commits of a release are read from `GET .../releases/{version}/commits` (release-links.md), not carried here.
 
-Not in this answer (later phases, docs/adr/0072-lifecycle.md): watches, keyword-set changes (Kiln stores no history of the set).
+Watches (the follow-up of each change, docs/adr/0077-watches.md) are their own read: docs/api/watches.md. Not in this answer: keyword-set changes (Kiln stores no history of the set).
 
 ## Suspects: `GET /api/workspaces/{workspaceId}/apps/{appId}/lifecycle/suspects`
 
