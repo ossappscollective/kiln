@@ -398,13 +398,23 @@ export type NewMark = {
   via: CustomMarkVia;
 };
 
-export async function insertMark(sql: Sql, mark: NewMark, now: number): Promise<string> {
+/**
+ * Adds a mark. A mark whose reference the source already holds is not added (two reads of one source at the same time, a retried push): the row that is there stays and
+ * `resolve` asks for ITS id instead of the new one (the ingest answers with it; a sync does not need it).
+ */
+export async function insertMark(
+  sql: Sql,
+  mark: NewMark,
+  now: number,
+  options: { resolve?: boolean } = {},
+): Promise<string> {
   // A git mark holds no text from a commit: refused here, so no caller can store one by mistake.
   const title = mark.via === 'git' ? null : mark.title;
   const id = randomUUID();
   await sql.execute(
     `INSERT INTO custom_marks (id, workspace_id, app_id, source_id, day, at, ref, title, url, label, via, fetched_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (source_id, ref) DO NOTHING`,
     [
       id,
       mark.workspaceId,
@@ -422,6 +432,13 @@ export async function insertMark(sql: Sql, mark: NewMark, now: number): Promise<
       now,
     ],
   );
+  if (options.resolve && mark.ref !== null) {
+    const [row] = await sql.query(
+      'SELECT id FROM custom_marks WHERE workspace_id = ? AND source_id = ? AND ref = ?',
+      [mark.workspaceId, mark.sourceId, mark.ref],
+    );
+    if (row) return String(row.id);
+  }
   return id;
 }
 

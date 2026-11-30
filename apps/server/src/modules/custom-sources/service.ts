@@ -664,6 +664,7 @@ export async function addMarks(
           via: input.via,
         },
         now,
+        { resolve: true },
       );
       if (m.ref) seen[m.ref] = id;
       added += 1;
