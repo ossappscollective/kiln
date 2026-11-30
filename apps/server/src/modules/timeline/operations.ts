@@ -7,6 +7,7 @@ import {
 } from '@kiln/core';
 import { z } from 'zod';
 import { type Draft, W } from '../../operations/shared.ts';
+import { watchCheckpointSchema, watchSubjectSchema } from '../watches/operations.ts';
 import { NOTE_MAX, TITLE_MAX } from './events.ts';
 
 /** The operations of the timeline and the reports (docs/api/timeline.md, docs/api/reports.md). The registry (operations/registry.ts) lists them. */
@@ -184,6 +185,27 @@ const reportSchema = z.object({
   ),
   reviews: z.object({ current: reviewsSide, previous: reviewsSide }),
   events: z.array(eventSchema),
+  watches: z
+    .array(
+      z.object({
+        watchId: z.string(),
+        liveDay: day.nullable(),
+        subjects: z.array(
+          watchSubjectSchema.pick({
+            kind: true,
+            key: true,
+            day: true,
+            title: true,
+            label: true,
+            version: true,
+          }),
+        ),
+        checkpoint: watchCheckpointSchema,
+      }),
+    )
+    .describe(
+      'Watched changes (docs/api/watches.md): the checkpoints read in the period, newest first, each with what changed. A reading of the numbers, never a cause; `overlapped` says another change fell in the compared days.',
+    ),
   missingDays: z.number().int(),
   downloadMetric: z.string().nullable(),
 });
@@ -305,7 +327,7 @@ export const timelineOperations: Draft[] = [
     tags: ['reports'],
     summary: 'A weekly, monthly or yearly report of an app: the period against the one before',
     description:
-      'Read-only, from what is stored. `kind` is `week` (Monday to Sunday), `month` or `year` (calendar, UTC days); `day` is any day inside the period (default: the newest period that has ended). A period still running is `partial`: it is compared with the same number of days at the start of the one before. Whole periods of different length (February against March, a leap year) say `lengthsDiffer`: totals are not like for like. A figure has a `change` only when both periods have a value for at least 80% of their days (`uncompared` says why not). Also: the top countries by downloads, the sources the store splits the numbers by (App Store), the reviews written in the period with the average and low ratings still without a reply (counts only; no review text), and the timeline events of the period.',
+      'Read-only, from what is stored. `kind` is `week` (Monday to Sunday), `month` or `year` (calendar, UTC days); `day` is any day inside the period (default: the newest period that has ended). A period still running is `partial`: it is compared with the same number of days at the start of the one before. Whole periods of different length (February against March, a leap year) say `lengthsDiffer`: totals are not like for like. A figure has a `change` only when both periods have a value for at least 80% of their days (`uncompared` says why not). Also: the watches read in the period (`watches`: a checkpoint a week, two or four weeks after a change, with the verdict per vital), the top countries by downloads, the sources the store splits the numbers by (App Store), the reviews written in the period with the average and low ratings still without a reply (counts only; no review text), and the timeline events of the period.',
     risk: 'read',
     mcp: {
       tool: 'get_app_report',

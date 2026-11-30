@@ -91,6 +91,7 @@ export async function loadWatches(
     appId?: string | undefined;
     appIds?: readonly string[] | null;
     id?: string;
+    ids?: readonly string[];
     limit?: number;
   },
 ): Promise<LoadedWatch[]> {
@@ -99,6 +100,11 @@ export async function loadWatches(
   if (filter.id) {
     where.push('id = ?');
     args.push(filter.id);
+  }
+  if (filter.ids) {
+    if (filter.ids.length === 0) return [];
+    where.push(`id IN (${marks(filter.ids.length)})`);
+    args.push(...filter.ids);
   }
   if (filter.appId) {
     where.push('app_id = ?');
@@ -362,20 +368,50 @@ export async function setDismissed(
   );
 }
 
-/** Checkpoints read between two days (inclusive), with the watch they belong to: the weekly report's section. */
+export type ReportedCheckpoint = {
+  watchId: string;
+  liveDay: string | null;
+  subjects: Pick<WatchSubject, 'kind' | 'key' | 'day' | 'title' | 'label' | 'version'>[];
+  checkpoint: StoredCheckpoint;
+};
+
+/**
+ * The checkpoints read between two days (inclusive) for an app, each with the watch it belongs to: the "Watched changes" section of the report. A watch that was
+ * dismissed since is still listed (what was read stays). Newest read first, then by checkpoint.
+ */
 export async function checkpointsReadBetween(
   sql: Sql,
   workspaceId: string,
   appId: string,
   from: string,
   to: string,
-): Promise<{ watchId: string; days: WatchCheckpoint }[]> {
+): Promise<ReportedCheckpoint[]> {
   const rows = await sql.query(
-    `SELECT watch_id, days FROM watch_checkpoints WHERE workspace_id = ? AND app_id = ? AND read_day >= ? AND read_day <= ? ORDER BY read_day, watch_id, days`,
+    `SELECT watch_id, days FROM watch_checkpoints WHERE workspace_id = ? AND app_id = ? AND read_day >= ? AND read_day <= ? ORDER BY read_day DESC, watch_id, days LIMIT 200`,
     [workspaceId, appId, from, to],
   );
-  return rows.map((r) => ({
-    watchId: String(r.watch_id),
-    days: Number(r.days) as WatchCheckpoint,
-  }));
+  const ids = Array.from(new Set(rows.map((r) => String(r.watch_id))));
+  const loaded = new Map(
+    (await loadWatches(sql, workspaceId, { ids, limit: 500 })).map((w) => [w.id, w]),
+  );
+  const out: ReportedCheckpoint[] = [];
+  for (const r of rows) {
+    const w = loaded.get(String(r.watch_id));
+    const checkpoint = w?.checkpoints.find((c) => c.days === Number(r.days));
+    if (!w || !checkpoint) continue;
+    out.push({
+      watchId: w.id,
+      liveDay: w.liveDay,
+      subjects: w.subjects.map((s) => ({
+        kind: s.kind,
+        key: s.key,
+        day: s.day,
+        title: s.title,
+        label: s.label,
+        version: s.version,
+      })),
+      checkpoint,
+    });
+  }
+  return out;
 }

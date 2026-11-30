@@ -33,6 +33,7 @@ import { getApp, type ManagedApp } from '../../services/apps.ts';
 import { recordAudit } from '../../services/audit.ts';
 import { type Failure, failure } from '../../services/repositories.ts';
 import { MAX_OVERVIEW_DAYS, type Overview, overview } from '../analytics/query.ts';
+import { checkpointsReadBetween } from '../watches/store.ts';
 import {
   countManual,
   type createEventBody,
@@ -558,6 +559,10 @@ export async function buildReport(
       sources,
       reviews,
       events,
+      // The watches read in the period (docs/adr/0077-watches.md): the checkpoints that completed in it, with what changed. A reading of the numbers, never a cause.
+      watches: cur
+        ? await checkpointsReadBetween(ctx.db, input.workspaceId, app.id, cur.from, cur.to)
+        : [],
       missingDays,
       downloadMetric: dlId ?? null,
     },

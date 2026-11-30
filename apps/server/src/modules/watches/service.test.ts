@@ -628,3 +628,39 @@ dbTest('watches: a token limited to one app reads and dismisses only its watches
   assert.equal((await bearer('POST', `/watches/${other.id}/revert`)).status, 404);
   assert.equal((await bearer('PATCH', `/watches/${mine.id}`, { dismissed: true })).status, 200);
 });
+
+dbTest(
+  'watches: the report lists the checkpoints that were read in its period, with what changed, and nothing from other weeks',
+  async (db) => {
+    const t = await bootExperiments(db);
+    const appId = await t.addApp('ios');
+    const live = addDays(today(), -14);
+    await release(db, t, appId, 'r1', '2.0', live);
+    await apple(t, db, appId, live, 40);
+    await pass(t, db, appId);
+    const day = addDays(today(), -10);
+    await db.execute('UPDATE watch_checkpoints SET read_day = ?', [day]);
+    const week = await t.call(t.owner, 'GET', `/apps/${appId}/reports?kind=week&day=${day}`);
+    assert.equal(week.status, 200, week.text);
+    assert.equal(week.body.watches.length, 1);
+    const entry = week.body.watches[0];
+    assert.equal(entry.liveDay, live);
+    assert.deepEqual(
+      entry.subjects.map((s: { kind: string; version: string }) => [s.kind, s.version]),
+      [['release', '2.0']],
+    );
+    assert.equal(entry.checkpoint.days, 7);
+    assert.equal(entry.checkpoint.overall, 'lower');
+    assert.equal(entry.checkpoint.readDay, day);
+    assert.ok(entry.checkpoint.metrics.length > 0);
+    const other = await t.call(
+      t.owner,
+      'GET',
+      `/apps/${appId}/reports?kind=week&day=${addDays(day, -14)}`,
+    );
+    assert.deepEqual(other.body.watches, []);
+    // The month holding the day lists it too.
+    const month = await t.call(t.owner, 'GET', `/apps/${appId}/reports?kind=month&day=${day}`);
+    assert.equal(month.body.watches.length, 1);
+  },
+);

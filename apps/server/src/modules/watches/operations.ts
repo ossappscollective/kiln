@@ -8,7 +8,7 @@ const day = z.string().describe('YYYY-MM-DD (UTC).');
 const verdict = z.enum(watchVerdicts);
 const label = z.object({ code: z.string(), params: z.record(z.union([z.string(), z.number()])) });
 
-const subjectSchema = z.object({
+export const watchSubjectSchema = z.object({
   kind: z
     .string()
     .describe(
@@ -78,7 +78,7 @@ const metricSchema = z.object({
   caveats: z.array(z.string()),
 });
 
-const checkpointSchema = z.object({
+export const watchCheckpointSchema = z.object({
   days: z.number().int().describe('7, 14 or 28 days after the change reached the store.'),
   windowDays: z
     .number()
@@ -119,9 +119,9 @@ const watchSchema = z.object({
     ),
   overall: verdict.nullable().describe('The newest checkpoint’s overall reading.'),
   subjects: z
-    .array(subjectSchema)
+    .array(watchSubjectSchema)
     .describe('What changed: one watch lists every change that reached the store that day.'),
-  checkpoints: z.array(checkpointSchema),
+  checkpoints: z.array(watchCheckpointSchema),
   dismissed: z.object({ at: z.number().int(), by: z.string().nullable() }).nullable(),
   createdAt: z.number().int(),
 });
