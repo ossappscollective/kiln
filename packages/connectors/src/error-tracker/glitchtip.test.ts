@@ -422,3 +422,18 @@ test('no requests, or a range that is not a range, read nothing and invent nothi
   assert.deepEqual(res.issues, []);
   assert.equal(fake.calls.length, 0);
 });
+
+test('events that name no issue cannot be attributed: not available, never a zero per issue', async () => {
+  const { adapter } = adapterFor({
+    '/api/0/projects/acme/scanner/events/': {
+      body: [
+        event('2026-11-28T10:00:00Z', 'r@2', false),
+        event('2026-11-28T09:00:00Z', 'r@2', null),
+      ],
+    },
+  });
+  const res = await (await adapter).issueDailyCounts(REF, [
+    { issueId: '4172', from: '2026-11-27', to: '2026-11-28' },
+  ]);
+  assert.deepEqual(res, { state: 'not_available', issues: [], notes: [] });
+});

@@ -344,6 +344,9 @@ export function createGlitchtipAdapter(http: TrackerHttp): TrackerAdapter {
       const last = requests.reduce((m, r) => (r.to > m ? r.to : m), requests[0]?.to ?? '');
       const read = await readEvents(ref, first, last);
       if (read === null) return { state: 'ok', issues: [], notes };
+      // Events that name no issue (another version of the API) cannot be attributed: a zero for an issue would be invented.
+      if (read.items.length > 0 && read.items.every((e) => e.group === null))
+        return { state: 'not_available', issues: [], notes: [] };
       if (read.truncated) notes.push('cut');
       // One tally for every issue: the events of the project by group (the issue) and day.
       const tally = new Map<string, Map<string, number>>();

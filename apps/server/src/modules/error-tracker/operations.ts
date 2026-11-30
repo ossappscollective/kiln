@@ -2,7 +2,7 @@ import { PLATFORMS, TRACKER_BACKENDS, TRACKER_CAPABILITIES, TRACKER_TEXT_MAX } f
 import { z } from 'zod';
 import { type Draft, none, W } from '../../operations/shared.ts';
 import { ISSUE_LIMIT, ISSUE_SORTS, SERIES_MAX_DAYS } from './read.ts';
-import { environmentsBody, probeBody, setBody } from './routes.ts';
+import { environmentsBody, probeBody, setBody, syncBody } from './routes.ts';
 
 /**
  * The operations of the error tracker (docs/api/error-tracker.md). The registry (operations/registry.ts) lists them. Reads of stored data need `analytics.read` (the issues
@@ -63,6 +63,18 @@ const link = z.object({
       .describe(
         'The newest day the daily numbers were read for. The tracker’s newest day is today and partial until the next sync.',
       ),
+    dailyCounts: z
+      .object({
+        state: z
+          .enum(['ok', 'not_available', 'failed'])
+          .nullable()
+          .describe(
+            'The events per day of the biggest new issues, read at the end of a sync. `not_available`: this backend cannot give them. `failed`: see `lastError`; the rest of the sync is not affected. Null before the first read.',
+          ),
+        lastReadAt: ts.nullable(),
+        lastError: z.string().nullable().describe('A code, never the tracker’s text.'),
+      })
+      .describe('A failure here is its own record: it does not make the sync fail.'),
   }),
 });
 
@@ -87,6 +99,14 @@ const statusSchema = z.object({
         ),
       seriesFirstDay: day.nullable(),
       seriesLastDay: day.nullable(),
+      dailyCounts: z
+        .object({
+          issues: z.number().int(),
+          days: z.number().int(),
+          firstDay: day.nullable(),
+          lastDay: day.nullable(),
+        })
+        .describe('The events per day kept for issues (ids, days and numbers).'),
     })
     .nullable(),
   today: day.describe(
@@ -270,11 +290,13 @@ export const errorTrackerOperations: Draft[] = [
     tags: ['error-tracker'],
     summary: 'Read the tracker project again now (a job; it also runs once a day)',
     description:
-      'Queues an `error_tracker.sync` job (shown in the activity panel with its steps: projects, releases, series, issues) that READS the tracker with the credential (audited as `credential.use`) and updates the daily numbers, the release names and the issues. Answers `202` `{ queued: true }`. `404` `not_linked`; `429`. Needs `apps.sync`.',
+      'Queues an `error_tracker.sync` job (shown in the activity panel with its steps: projects, releases, series, issues, counts) that READS the tracker with the credential (audited as `credential.use`) and updates the daily numbers, the release names, the issues and the events per day of the biggest new issues. The events per day are read over the whole range once and then only for the last three days; `refreshDailyCounts: true` reads the whole range again (the only way to re-read a settled day). Answers `202` `{ queued: true }`. `404` `not_linked`; `429`. Needs `apps.sync`.',
     risk: 'write',
     access: { action: 'apps.sync' },
     appScope,
     rateLimited: true,
+    body: syncBody,
+    bodyOptional: true,
     responses: { '202': { description: 'Queued.', schema: z.object({ queued: z.literal(true) }) } },
   },
   {

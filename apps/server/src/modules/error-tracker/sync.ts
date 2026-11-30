@@ -1,6 +1,7 @@
 import {
   type AnalyticsPoint,
   type DailySeries,
+  type IssueCountRequest,
   type TrackerAdapter,
   TrackerError,
   type TrackerIssue,
@@ -14,6 +15,9 @@ import {
   resolveTrackerReleases,
   supports,
   TRACKER_BACKFILL_DAYS,
+  TRACKER_COUNT_ISSUES,
+  TRACKER_COUNT_LOOKBACK_DAYS,
+  TRACKER_COUNT_WINDOW_DAYS,
   type TrackerCapabilities,
   trackerReleaseOwner,
 } from '@kiln/core';
@@ -38,13 +42,14 @@ import * as store from './store.ts';
 /**
  * The sync of one app's tracker project (docs/adr/0075-error-tracker.md): one `error_tracker.sync` job per connected app once a day, and on demand. Read only toward
  * the tracker. Steps (reported to the activity panel, ADR 0070): `projects` (the token still works, what the backend can give), `releases`, `series` (the daily crash
- * numbers), `issues`.
+ * numbers), `issues`, `counts` (the events per day of the biggest new issues, docs/adr/0079-tracker-daily-counts.md).
  *
  * - Incremental by day: the series is read from two days before the newest day stored (a day is restated by the tracker as events arrive), or from 30 days back (90 on
  *   Sentry, whose release health is cheap) the first time. The numbers go to `analytics_daily` as source `error_tracker`, the day of the sync as processing date.
  * - The lag: the tracker's numbers are fresh (the newest day is today, partial until the next sync), while the stores' are two to five days late.
  * - What is stored: ids, counts, dates and short names. The title of an issue is capped at 200 characters. No stack trace, event payload or user.
- * - A failure is recorded as a CODE (never the tracker's text) and counted; the scheduler backs off by it.
+ * - A failure is recorded as a CODE (never the tracker's text) and counted; the scheduler backs off by it. The `counts` step is the exception: it runs after everything else
+ *   was stored, and its failure is its own recorded code (`app_tracker_links.daily_counts_error`); the sync stays a success.
  */
 
 export const TRACKER_SYNC_QUEUE = 'error_tracker.sync';
@@ -78,7 +83,18 @@ export type TrackerSyncResult = {
     notes: string[];
   };
   issues: { stored: number };
+  /** The events per day step: `ok`, `not_available` (the backend cannot give them), or `failed` with the code. Its failure does not fail the sync. */
+  dailyCounts: CountsReading;
   syncedAt: number;
+};
+
+export type CountsReading = {
+  state: 'ok' | 'not_available' | 'failed';
+  /** Issues asked, days written, and the window that was read again; zero when nothing was asked. */
+  issues: number;
+  days: number;
+  code: string | null;
+  notes: string[];
 };
 
 /** Everything one read of one app needs, so the steps take one argument. */
@@ -98,10 +114,19 @@ const refOf = (l: store.TrackerLink): TrackerProjectRef => ({
   environment: l.environment,
 });
 
+export type SyncInput = {
+  workspaceId: string;
+  appId: string;
+  actor: Actor;
+  trigger: 'manual' | 'job';
+  /** Read the events per day of the issues from the start of the available range again, settled days included (the only way past the rule that old days are final). */
+  refreshDailyCounts?: boolean | undefined;
+};
+
 /** One sync of one app. The route has already checked the right and counted the request against its budget. */
 export function syncTracker(
   ctx: TrackerContext,
-  input: { workspaceId: string; appId: string; actor: Actor; trigger: 'manual' | 'job' },
+  input: SyncInput,
 ): Promise<Outcome<{ result: TrackerSyncResult }>> {
   return jobProgress.track(
     {
@@ -120,7 +145,7 @@ export function syncTracker(
 
 async function readTracker(
   ctx: TrackerContext,
-  input: { workspaceId: string; appId: string; actor: Actor; trigger: 'manual' | 'job' },
+  input: SyncInput,
 ): Promise<Outcome<{ result: TrackerSyncResult }>> {
   const { db } = ctx;
   const workspaceId = input.workspaceId;
@@ -147,7 +172,7 @@ async function readTracker(
   });
   if (!opened.ok) return failed(opened);
   const run: Run = { db, workspaceId, app, link, adapter: opened.adapter, at };
-  reportTotal(4);
+  reportTotal(5);
   try {
     // 1. projects: the token still works and says what the backend can give.
     reportStep('projects');
@@ -165,6 +190,10 @@ async function readTracker(
 
     // 4. the issues: the biggest, the newest, and what was seen since the last read.
     const issues = await readIssues(run, probe.capabilities);
+    reportAdvance('counts');
+
+    // 5. the events per day of the biggest new issues. Its failure is its own code: the rest of the sync is already stored.
+    const counts = await readCounts(run, probe.capabilities, input.refreshDailyCounts === true);
     reportAdvance();
 
     await store.recordSuccess(db, workspaceId, app.id, {
@@ -187,6 +216,7 @@ async function readTracker(
           linked: releases.linked,
           points: series.points,
           issues: issues.stored,
+          dailyCountDays: counts.days,
         },
         at,
       });
@@ -208,6 +238,7 @@ async function readTracker(
           notes: series.notes,
         },
         issues: { stored: issues.stored },
+        dailyCounts: counts,
         syncedAt: at,
       },
     };
@@ -468,9 +499,110 @@ async function readIssues(run: Run, caps: TrackerCapabilities) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The events per day of an issue (docs/adr/0079-tracker-daily-counts.md)
+
+/**
+ * The days of one issue a sync asks for, by the data rule: a saved day is never read again just because it is old. An issue with nothing stored (or a forced refresh)
+ * is read over the whole available range once; otherwise only the trailing window (`TRACKER_COUNT_WINDOW_DAYS` days ending today: a tracker restates a day as late
+ * events arrive), widened back to the day after the newest stored day when a sync was missed, so a hole is filled and a settled day is not touched. Days older than the
+ * range (`backfillDays`) are never asked for. Pure.
+ */
+export function countRange(input: {
+  today: string;
+  newestStored: string | null;
+  backfillDays: number;
+  refresh: boolean;
+}): { from: string; to: string } {
+  const floor = addDays(input.today, -(input.backfillDays - 1));
+  if (input.refresh || input.newestStored === null) return { from: floor, to: input.today };
+  const window = addDays(input.today, -(TRACKER_COUNT_WINDOW_DAYS - 1));
+  const missed = addDays(input.newestStored, 1);
+  const from = missed < window ? missed : window;
+  return { from: from < floor ? floor : from, to: input.today };
+}
+
+async function readCounts(
+  run: Run,
+  caps: TrackerCapabilities,
+  refresh: boolean,
+): Promise<CountsReading> {
+  const { db, workspaceId, app, link, at } = run;
+  const none = (state: CountsReading['state'], code: string | null = null): CountsReading => ({
+    state,
+    issues: 0,
+    days: 0,
+    code,
+    notes: [],
+  });
+  try {
+    if (caps.issue_daily_counts === 'no') {
+      await store.recordDailyCounts(db, workspaceId, app.id, {
+        state: 'not_available',
+        at,
+        error: null,
+      });
+      return none('not_available');
+    }
+    const today = dateToDay(at);
+    const backfillDays = link.backend === 'sentry' ? SENTRY_BACKFILL_DAYS : TRACKER_BACKFILL_DAYS;
+    const issues = await store.listCountIssues(db, workspaceId, app.id, {
+      firstSeenFrom: at - TRACKER_COUNT_LOOKBACK_DAYS * 86_400_000,
+      limit: TRACKER_COUNT_ISSUES,
+    });
+    const ids = issues.map((i) => i.trackerIssueId);
+    const newest = await store.newestCountDays(db, workspaceId, app.id, ids);
+    const requests: IssueCountRequest[] = ids.map((issueId) => ({
+      issueId,
+      ...countRange({
+        today,
+        newestStored: newest.get(issueId) ?? null,
+        backfillDays,
+        refresh,
+      }),
+    }));
+    const result = await run.adapter.issueDailyCounts(refOf(link), requests);
+    if (result.state === 'not_available') {
+      await store.recordDailyCounts(db, workspaceId, app.id, {
+        state: 'not_available',
+        at,
+        error: null,
+      });
+      return none('not_available');
+    }
+    const asked = new Set(ids);
+    const rows: store.IssueDayWrite[] = [];
+    for (const i of result.issues) {
+      // Only what was asked for: an answer for another issue, or a day outside the range of its request, is never written.
+      if (!asked.has(i.issueId)) continue;
+      const wanted = requests.find((r) => r.issueId === i.issueId);
+      if (!wanted) continue;
+      for (const c of i.counts)
+        if (c.day >= wanted.from && c.day <= wanted.to && c.count >= 0)
+          rows.push({ trackerIssueId: i.issueId, day: c.day, events: c.count });
+    }
+    const days = await store.upsertIssueDays(db, { workspaceId, appId: app.id, at }, rows);
+    await store.recordDailyCounts(db, workspaceId, app.id, { state: 'ok', at, error: null });
+    return { state: 'ok', issues: ids.length, days, code: null, notes: result.notes };
+  } catch (error) {
+    // The tracker's text never reaches a record: a code does. What was stored before stays; the sync itself succeeded.
+    const code = failureCode(trackerFailure(error));
+    await store
+      .recordDailyCounts(db, workspaceId, app.id, { state: 'failed', at, error: code })
+      .catch(() => undefined);
+    return { ...none('failed', code) };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // The queue
 
-export type TrackerSyncPayload = { workspaceId: string; appId: string; requestedBy: string };
+export type TrackerSyncPayload = {
+  workspaceId: string;
+  appId: string;
+  requestedBy: string;
+  /** A manual sync that reads the events per day over the whole range again. */
+  refreshDailyCounts?: boolean;
+};
 
 const isPayload = (v: unknown): v is TrackerSyncPayload =>
   typeof v === 'object' &&
@@ -487,6 +619,7 @@ export function createTrackerSyncHandler(ctx: TrackerContext): JobHandler {
       appId: payload.appId,
       actor: { type: 'system', id: TRACKER_SYNC_QUEUE },
       trigger: 'job',
+      refreshDailyCounts: payload.refreshDailyCounts === true,
     }).catch(() => undefined);
   };
 }

@@ -41,6 +41,15 @@ const respond = (c: Context<AppEnv>, f: Failure) => {
 };
 
 const slug = z.string().min(1).max(100);
+/** The optional body of a sync: read the events per day of the issues over the whole available range again, settled days included. */
+export const syncBody = z.strictObject({
+  refreshDailyCounts: z
+    .boolean()
+    .optional()
+    .describe(
+      'Read the events per day of the issues over the whole available range again, settled days included.',
+    ),
+});
 export const probeBody = z.strictObject({ credentialId: z.string().min(1).max(100) });
 export const environmentsBody = z.strictObject({
   credentialId: z.string().min(1).max(100),
@@ -170,11 +179,19 @@ export function errorTrackerRoutes(ctx: ErrorTrackerRoutesContext) {
       );
     const wait = limiter.take(ws(c));
     if (wait > 0) return tooMany(c, wait);
+    // The body is optional: `{ refreshDailyCounts: true }` reads the events per day over the whole range again.
+    const asked = syncBody.safeParse(await c.req.json().catch(() => ({})));
+    if (!asked.success) return c.json({ error: 'invalid_request' }, 422);
     // A sync can read many pages: it is a job, and the activity panel shows its steps.
     await enqueue(
       db,
       TRACKER_SYNC_QUEUE,
-      { workspaceId: ws(c), appId: param(c, 'appId'), requestedBy: c.get('user').id },
+      {
+        workspaceId: ws(c),
+        appId: param(c, 'appId'),
+        requestedBy: c.get('user').id,
+        ...(asked.data.refreshDailyCounts === true ? { refreshDailyCounts: true } : {}),
+      },
       { now: ctx.now() },
     );
     return c.json({ queued: true }, 202);
