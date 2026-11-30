@@ -203,6 +203,27 @@ test('the seed is complete: no warnings, every kind of data present', async () =
   );
 });
 
+test('the simulated Sentry gives daily counts: one Demo Notes issue grew after 3.4.0, one did not', async () => {
+  const rt = await seeded();
+  const rows = await count(rt, 'SELECT COUNT(*) AS n FROM tracker_issue_days');
+  assert.ok(rows > 100, `the seed stored the events per day of the new issues (${rows})`);
+  const { call } = await session(rt);
+  const notes = await appOf(call, 'Demo Notes', 'ios');
+  const [release] = (await rt.db.query(
+    "SELECT released_at FROM tracker_releases WHERE name LIKE '%@3.4.0'",
+  )) as Json[];
+  const day = new Date(Number(release?.released_at)).toISOString().slice(0, 10);
+  const res = await call(
+    'GET',
+    `/apps/${notes}/lifecycle/suspects?vital=tracker_crash_free&day=${day}&days=14`,
+  );
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const growth = (id: string) =>
+    ((res.body as Json).suspects as Json[]).find((s) => s.id === `issue:${id}`)?.issue as Json;
+  assert.equal((growth('1002').growth as Json).state, 'grew');
+  assert.equal((growth('1005').growth as Json).state, 'flat');
+});
+
 test('the seed reads two simulated error trackers: Demo Notes a Sentry with release health, Demo Weather a GlitchTip without it', async () => {
   const rt = await seeded();
   assert.equal(await count(rt, 'SELECT COUNT(*) AS n FROM app_tracker_links'), 2);

@@ -832,3 +832,24 @@ dbTest('reading the suspects fetches no count: the tracker is not asked for days
     'only the latest event of an issue is read, never the list',
   );
 });
+
+dbTest(
+  'an issue first seen four days before the release is compared from its first day: steady on both sides is flat, not a rise from nothing',
+  async (db) => {
+    const { suspects } = await boot(db, {
+      issues: [issue('9005', '60', '2026-11-16T09:00:00.000Z', RELEASE_91, 'Steady')],
+      events: [
+        ...perDay('9005', '2026-11-16', '2026-11-19', 3),
+        ...perDay('9005', '2026-11-21', '2026-11-27', 3),
+      ],
+    });
+    const res = await suspects('vital=crash&day=2026-11-20&days=7');
+    assert.equal(res.status, 200, res.text);
+    const growth = byId(res.body, 'issue:9005').issue.growth;
+    assert.equal(growth.state, 'flat');
+    assert.deepEqual(
+      [growth.before.from, growth.before.calendarDays, growth.before.perDay],
+      ['2026-11-16', 4, 3],
+    );
+  },
+);

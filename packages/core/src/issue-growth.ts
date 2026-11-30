@@ -4,6 +4,9 @@
 // The rules, in one place (they follow timeline-impact.ts, the before and after of an event):
 // - The release day (the anchor) is left out: it is half old and half new. The before window is the `days` days before it, the after window the `days` days after it,
 //   never past `latest`, the newest day that is read. A window still filling is compared on what it has.
+// - An issue cannot have events before it was first seen: when its first seen day falls inside the before window, with at least `MIN_EXISTING_DAYS` days of the window
+//   behind it, the before window starts that day (the days before it are not "quiet", the issue did not exist). An issue that appeared less than that before the release,
+//   or after it, is read against the whole before window, where it had none.
 // - A day with no stored count is a gap, not a zero. A day the tracker was read for and had no event is a stored zero. A window needs 80% of its days read, or the
 //   answer is `not_enough_data` (reason `gaps`).
 // - No answer on fewer than a week of days after the release (`too_early`), the same bar as an event's impact.
@@ -68,6 +71,9 @@ export type IssueGrowth = {
   caveats: GrowthCaveat[];
 };
 
+/** The days an issue must have existed before the release for its before window to start at its first seen day. */
+export const MIN_EXISTING_DAYS = 3;
+
 export type GrowthInput = {
   /** Events per day of the issue, for the days that were read (zeros included). */
   values: DayValues;
@@ -77,6 +83,8 @@ export type GrowthInput = {
   latest: string;
   /** Days on each side (7, 14 or 28). */
   days: number;
+  /** The UTC day the issue was first seen, when the tracker says. */
+  firstSeenDay?: string | null | undefined;
 };
 
 const windowOf = (
@@ -114,7 +122,10 @@ export function issueGrowthOf(input: GrowthInput): IssueGrowth {
   const afterEnd = addDays(anchor, days);
   const afterTo = input.latest < afterEnd ? input.latest : afterEnd;
   const daysAfter = afterTo >= afterStart ? daysBetween(afterStart, afterTo) + 1 : 0;
-  const before = windowOf(input.values, beforeFrom, beforeTo);
+  const first = input.firstSeenDay ?? null;
+  const existed =
+    first !== null && first > beforeFrom && daysBetween(first, beforeTo) + 1 >= MIN_EXISTING_DAYS;
+  const before = windowOf(input.values, existed && first !== null ? first : beforeFrom, beforeTo);
   const after =
     daysAfter > 0
       ? windowOf(input.values, afterStart, afterTo)

@@ -133,3 +133,36 @@ test('the window follows the move: 7 days on each side', () => {
   assert.equal(g.before.calendarDays, 7);
   assert.equal(g.after.calendarDays, 7);
 });
+
+test('an issue first seen inside the before window is compared from its first day: the days before it are not quiet days', () => {
+  // First seen 4 days before the release, 14 a day on both sides; the days before that are stored zeros (the tracker answers a zero for a day with no issue).
+  const values = days(-14, 14, (o) => (o >= -4 ? 14 : 0));
+  const g = issueGrowthOf({
+    values,
+    anchor: ANCHOR,
+    latest: addDays(ANCHOR, 14),
+    days: 14,
+    firstSeenDay: addDays(ANCHOR, -4),
+  });
+  assert.equal(g.state, 'flat');
+  assert.equal(g.before.calendarDays, 4);
+  assert.equal(g.before.from, addDays(ANCHOR, -4));
+  assert.equal(g.before.perDay, 14);
+  // Without the first seen day the same counts read as a rise from nothing.
+  assert.equal(read(values).state, 'grew');
+});
+
+test('an issue that appeared less than three days before the release, or after it, is read against the whole before window', () => {
+  const values = days(-14, 14, (o) => (o >= -2 ? 14 : 0));
+  for (const firstSeenDay of [addDays(ANCHOR, -2), addDays(ANCHOR, 3), null, undefined]) {
+    const g = issueGrowthOf({
+      values,
+      anchor: ANCHOR,
+      latest: addDays(ANCHOR, 14),
+      days: 14,
+      firstSeenDay,
+    });
+    assert.equal(g.state, 'grew', String(firstSeenDay));
+    assert.equal(g.before.calendarDays, 14);
+  }
+});

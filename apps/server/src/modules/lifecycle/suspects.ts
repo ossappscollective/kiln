@@ -413,6 +413,7 @@ export async function readSuspects(
         values: countDays.get(issue.trackerIssueId),
         days,
         today,
+        firstSeenDay: issue.firstSeen === null ? null : dateToDay(issue.firstSeen),
       });
       const frame = frames.get(issue.trackerIssueId) ?? null;
       let file: Extract<SuspectFacts, { kind: 'tracker_issue' }>['file'];
@@ -625,6 +626,7 @@ function growthOf(i: {
   values: ReadonlyMap<string, number> | undefined;
   days: number;
   today: string;
+  firstSeenDay: string | null;
 }): GrowthRead {
   const unknown = (reason: string): GrowthRead => ({
     facts: { state: 'unknown', reason },
@@ -648,6 +650,7 @@ function growthOf(i: {
     anchor: i.moveRelease.day,
     latest,
     days: i.days,
+    firstSeenDay: i.firstSeenDay,
   });
   const view = {
     state: g.state,
