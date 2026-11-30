@@ -70,6 +70,31 @@ export type SuspectIssueApi = {
   } | null;
   commits: (SuspectCommitApi & { file: string })[];
   commitsState: 'ok' | 'not_checked' | 'unknown' | 'none_listed';
+  /** Whether the issue's events a day grew after the release (docs/adr/0079-tracker-daily-counts.md). Absent from an older server. */
+  growth?: GrowthApi;
+};
+
+export type GrowthState = 'grew' | 'flat' | 'shrank' | 'not_enough_data';
+export type GrowthWindowApi = {
+  from: string;
+  to: string;
+  calendarDays: number;
+  dataDays: number;
+  sum: number;
+  perDay: number | null;
+};
+export type GrowthApi = {
+  state: GrowthState;
+  reason: string | null;
+  release?: { version: string; day: string };
+  days?: number;
+  before?: GrowthWindowApi;
+  after?: GrowthWindowApi;
+  daysAfter?: number;
+  change?: number | null;
+  confidence?: number | null;
+  caveats?: string[];
+  series?: { day: string; events: number }[];
 };
 
 export type SuspectApi = {
@@ -132,6 +157,11 @@ export type SuspectsApi = {
     framesCached: number;
     framesState: 'ok' | 'not_supported' | 'rate_limited' | 'error' | null;
     framesError: string | null;
+    dailyCounts?: {
+      state: 'ok' | 'not_available' | 'failed' | null;
+      lastReadAt: number | null;
+      lastError: string | null;
+    };
   };
   range: {
     state: RangeState;
@@ -295,10 +325,45 @@ export function evidenceText(e: EvidenceApi): string {
       return t('suspects:evidence.newIssues', { count: num(p.count) });
     case 'same_release':
       return t('suspects:evidence.sameRelease', { version: str(p.version) });
+    case 'issue_grew':
+    case 'issue_flat':
+    case 'issue_shrank':
+      return t(growthEvidenceKeys[e.code], {
+        release: str(p.release),
+        before: perDayText(num(p.before)),
+        after: perDayText(num(p.after)),
+      });
+    case 'issue_growth_unknown':
+      return t('suspects:evidence.issueGrowthUnknown', { reason: growthReasonText(str(p.reason)) });
     default:
       return e.code;
   }
 }
+
+const growthEvidenceKeys = {
+  issue_grew: k('suspects:evidence.issueGrew'),
+  issue_flat: k('suspects:evidence.issueFlat'),
+  issue_shrank: k('suspects:evidence.issueShrank'),
+} as const;
+
+/** Events per day with at most one decimal (a count a day is a rate: 0.3 is a real number). */
+export const perDayText = (n: number | null): string =>
+  n === null ? '' : formatNumber(n, { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+
+const growthReasonKeys = {
+  no_counts: k('suspects:growth.reason.noCounts'),
+  no_before: k('suspects:growth.reason.noBefore'),
+  no_after: k('suspects:growth.reason.noAfter'),
+  too_early: k('suspects:growth.reason.tooEarly'),
+  gaps: k('suspects:growth.reason.gaps'),
+  no_release: k('suspects:growth.reason.noRelease'),
+  not_available: k('suspects:growth.reason.notAvailable'),
+} as const;
+/** Why there is no answer, in words. An unknown reason (a newer server) is shown as it is. */
+export const growthReasonText = (reason: string): string =>
+  reason in growthReasonKeys
+    ? t(growthReasonKeys[reason as keyof typeof growthReasonKeys])
+    : reason;
 
 /** What a reason added to the score, as `+0.20`; a note (0 points) has none. */
 export const pointsText = (points: number): string =>
@@ -399,6 +464,33 @@ export type IssueCard = {
   commits: { sha: string; short: string; subject: string; byline: string; file: string }[];
   commitsNote: string;
   link: string | null;
+  growth: GrowthView | null;
+};
+
+export type GrowthBar = {
+  day: string;
+  events: number;
+  /** 0 to 1 of the tallest day shown. */
+  height: number;
+  /** The day is after the release day. */
+  after: boolean;
+};
+
+/** What the issue card shows about growth after the release: the state in words, the two windows, a note, and the bars. */
+export type GrowthView = {
+  state: GrowthState;
+  tone: 'bad' | 'ok' | 'neutral';
+  /** "Grew after the release", "No clear change", "Shrank after the release", "Not enough data". */
+  title: string;
+  /** "1 a day in the 14 days before · 6 a day in the 14 days after (release 2.8.0, 20 Nov)", or why there is no answer. */
+  detail: string;
+  /** "Small numbers: a hint." and the like; empty when there is nothing to add. */
+  note: string;
+  bars: GrowthBar[];
+  /** Index of the release day among the bars (the bars include the days around it), or -1. */
+  releaseIndex: number;
+  /** The text of the chart for a screen reader: the same as `detail`. */
+  label: string;
 };
 
 export const shortSha = (sha: string): string => sha.slice(0, 7);
@@ -416,6 +508,84 @@ function safeHref(url: string | null): string | null {
   } catch (_e) {
     return null;
   }
+}
+
+const growthTitleKeys: Record<GrowthState, string> = {
+  grew: k('suspects:growth.grew'),
+  flat: k('suspects:growth.flat'),
+  shrank: k('suspects:growth.shrank'),
+  not_enough_data: k('suspects:growth.notEnough'),
+};
+const growthCaveatKeys = {
+  small_numbers: k('suspects:growth.caveat.smallNumbers'),
+  short_window: k('suspects:growth.caveat.shortWindow'),
+} as const;
+
+/** The bars of the days around the release day: every day of the window that was read (a day that was not read has no bar, it is not zero). */
+export function growthBars(g: GrowthApi): { bars: GrowthBar[]; releaseIndex: number } {
+  if (!g.release || !g.series || g.series.length === 0 || g.days === undefined)
+    return { bars: [], releaseIndex: -1 };
+  const release = g.release.day;
+  const from = g.before ? g.before.from : release;
+  const to = g.after ? g.after.to : release;
+  const days = g.series.filter((p) => p.day >= from && p.day <= to);
+  const top = days.reduce((m, p) => (p.events > m ? p.events : m), 0);
+  const bars = days.map((p) => ({
+    day: p.day,
+    events: p.events,
+    height: top > 0 ? p.events / top : 0,
+    after: p.day > release,
+  }));
+  return { bars, releaseIndex: bars.findIndex((b) => b.day === release) };
+}
+
+/** The growth line of an issue card, or null when the server did not say (an older server). Never "caused": the issue has more events after the release, and that is a lead. */
+export function growthView(g: GrowthApi | undefined): GrowthView | null {
+  if (!g) return null;
+  const title = t(growthTitleKeys[g.state]);
+  const tone: GrowthView['tone'] =
+    g.state === 'grew' ? 'bad' : g.state === 'shrank' ? 'ok' : 'neutral';
+  if (g.state === 'not_enough_data' || !g.before || !g.after || !g.release) {
+    const why = g.reason ? growthReasonText(g.reason) : '';
+    return {
+      state: g.state,
+      tone,
+      title,
+      detail: why,
+      note: '',
+      bars: [],
+      releaseIndex: -1,
+      label: `${title}. ${why}`.trim(),
+    };
+  }
+  const release = t('suspects:growth.release', {
+    version: g.release.version,
+    date: formatDay(g.release.day, true),
+  });
+  const detail = t('suspects:growth.windows', {
+    before: perDayText(g.before.perDay),
+    beforeDays: g.before.dataDays,
+    after: perDayText(g.after.perDay),
+    afterDays: g.after.dataDays,
+    release,
+  });
+  const note = (g.caveats ?? [])
+    .map((c) =>
+      c in growthCaveatKeys ? t(growthCaveatKeys[c as keyof typeof growthCaveatKeys]) : '',
+    )
+    .filter((x) => x !== '')
+    .join(' ');
+  const { bars, releaseIndex } = growthBars(g);
+  return {
+    state: g.state,
+    tone,
+    title,
+    detail,
+    note,
+    bars,
+    releaseIndex,
+    label: `${title}. ${detail}`,
+  };
 }
 
 export function issueCard(i: SuspectIssueApi): IssueCard {
@@ -470,6 +640,7 @@ export function issueCard(i: SuspectIssueApi): IssueCard {
     })),
     commitsNote,
     link: safeHref(i.permalink),
+    growth: growthView(i.growth),
   };
 }
 
@@ -550,6 +721,13 @@ export function missingLines(api: Pick<SuspectsApi, 'tracker' | 'range' | 'suspe
       lines.push(t('suspects:state.framesRateLimited'));
     else if (api.tracker.framesState === 'error') lines.push(t('suspects:state.framesError'));
     if (api.tracker.issuesExamined === 0) lines.push(t('suspects:state.noIssues'));
+    else {
+      const counts = api.tracker.dailyCounts;
+      if (counts?.state === 'not_available')
+        lines.push(t('suspects:state.dailyCountsNotAvailable'));
+      else if (counts?.state === 'failed')
+        lines.push(t('suspects:state.dailyCountsFailed', { code: counts.lastError ?? '' }));
+    }
   }
   if (api.range.state !== 'ok') lines.push(rangeStateText(api.range.state));
   return lines;

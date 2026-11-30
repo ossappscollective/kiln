@@ -6,6 +6,10 @@ import {
   classText,
   eventForSuspects,
   evidenceText,
+  type GrowthApi,
+  growthBars,
+  growthReasonText,
+  growthView,
   issueCard,
   kindText,
   missingLines,
@@ -193,6 +197,10 @@ test('every evidence code of the server has a sentence; none says "caused" or sh
     first_seen_in_release: { release: '2.8.0' },
     new_issues_in_release: { count: 2 },
     same_release: { version: '2.8.0' },
+    issue_grew: { release: '2.8.0', before: 1, after: 6.5, days: 14 },
+    issue_flat: { release: '2.8.0', before: 14, after: 14, days: 14 },
+    issue_shrank: { release: '2.8.0', before: 9, after: 0.3, days: 14 },
+    issue_growth_unknown: { reason: 'no_counts' },
   };
   for (const code of SUSPECT_EVIDENCE_CODES) {
     const text = evidenceText({ code, params: params[code] ?? {}, points: 0.1 });
@@ -498,6 +506,150 @@ test('the words are in German, Spanish and French too, and the evidence needs no
     assert.ok(text.length > 0 && !/before the move/.test(text), `${lang}: ${text}`);
     assert.ok(moveHeadline(api()).length > 0);
     assert.match(rangeStateText('no_repository'), /\S/);
+  }
+  useLocale('en');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Growth after the release (docs/adr/0079-tracker-daily-counts.md)
+
+const win = (from: string, to: string, calendarDays: number, perDay: number | null) => ({
+  from,
+  to,
+  calendarDays,
+  dataDays: calendarDays,
+  sum: perDay === null ? 0 : perDay * calendarDays,
+  perDay,
+});
+const growth = (over: Partial<GrowthApi> = {}): GrowthApi => ({
+  state: 'grew',
+  reason: null,
+  release: { version: '2.8.0', day: '2026-10-09' },
+  days: 3,
+  before: win('2026-10-06', '2026-10-08', 3, 1),
+  after: win('2026-10-10', '2026-10-12', 3, 6.5),
+  daysAfter: 3,
+  change: 5.5,
+  confidence: 0.99,
+  caveats: ['small_numbers'],
+  series: [
+    { day: '2026-10-06', events: 1 },
+    { day: '2026-10-07', events: 1 },
+    { day: '2026-10-08', events: 1 },
+    { day: '2026-10-09', events: 40 },
+    { day: '2026-10-10', events: 6 },
+    { day: '2026-10-11', events: 7 },
+    { day: '2026-10-12', events: 6 },
+  ],
+  ...over,
+});
+
+test('the issue card says in words whether the issue grew after the release, with the two rates and the release', () => {
+  const g = growthView(growth());
+  assert.ok(g);
+  assert.equal(g.state, 'grew');
+  assert.equal(g.tone, 'bad');
+  assert.equal(g.title, 'Grew after the release');
+  assert.match(g.detail, /1 a day over 3 days before/);
+  assert.match(g.detail, /6\.5 a day over 3 days after/);
+  assert.match(g.detail, /release 2\.8\.0/);
+  assert.match(g.note, /Small numbers/);
+  assert.ok(!/caus(ed|e)\b|probab|%/i.test(`${g.title} ${g.detail} ${g.note}`));
+  assert.equal(growthView(growth({ state: 'shrank' }))?.tone, 'ok');
+  assert.equal(growthView(growth({ state: 'flat' }))?.tone, 'neutral');
+  assert.equal(growthView(undefined), null, 'an older server says nothing: nothing is drawn');
+  assert.equal(issueCard(issue({ growth: growth() })).growth?.state, 'grew');
+  assert.equal(issueCard(issue()).growth, null);
+});
+
+test('the bars leave the release day out of both sides, show a day that was not read as no bar, and scale to the tallest day', () => {
+  const g = growth({
+    series: [
+      { day: '2026-10-06', events: 2 },
+      { day: '2026-10-08', events: 4 },
+      { day: '2026-10-09', events: 40 },
+      { day: '2026-10-10', events: 8 },
+    ],
+  });
+  const { bars, releaseIndex } = growthBars(g);
+  assert.deepEqual(
+    bars.map((b) => [b.day, b.after]),
+    [
+      ['2026-10-06', false],
+      ['2026-10-08', false],
+      ['2026-10-09', false],
+      ['2026-10-10', true],
+    ],
+    '2026-10-07 was not read: no bar',
+  );
+  assert.equal(releaseIndex, 2);
+  assert.equal(Math.max(...bars.map((b) => b.height)), 1);
+  assert.equal(growthBars(growth({ series: [] })).bars.length, 0);
+});
+
+test('no answer: the reason is said in words and nothing is drawn', () => {
+  for (const reason of [
+    'no_counts',
+    'no_before',
+    'no_after',
+    'too_early',
+    'gaps',
+    'no_release',
+    'not_available',
+  ]) {
+    const text = growthReasonText(reason);
+    assert.ok(text.length > 10 && !text.includes('{{'), reason);
+    const g = growthView({ state: 'not_enough_data', reason });
+    assert.equal(g?.title, 'Not enough data to say if it grew');
+    assert.equal(g?.detail, text);
+    assert.deepEqual(g?.bars, []);
+  }
+  assert.equal(growthReasonText('from_the_future'), 'from_the_future');
+});
+
+test('the panel says when the tracker gives no events per day, or when reading them failed', () => {
+  const base = api();
+  const counts = (
+    state: 'ok' | 'not_available' | 'failed' | null,
+    lastError: string | null = null,
+  ) =>
+    missingLines(
+      api({ tracker: { ...base.tracker, dailyCounts: { state, lastReadAt: null, lastError } } }),
+    );
+  assert.deepEqual(counts('ok'), []);
+  assert.deepEqual(counts(null), []);
+  assert.match(counts('not_available')[0] ?? '', /gives no events per day/);
+  assert.match(counts('failed', 'tracker_rate_limited')[0] ?? '', /tracker_rate_limited/);
+  assert.deepEqual(missingLines(base), [], 'an older server: nothing said');
+});
+
+test('the growth words are in German, Spanish and French too', () => {
+  for (const lang of ['de', 'es', 'fr']) {
+    useLocale(lang);
+    const g = growthView(growth());
+    assert.ok(g && g.title !== 'Grew after the release' && !g.detail.includes('{{'), lang);
+    assert.ok(!/ a day over /.test(g?.detail ?? ''), lang);
+    const e = evidenceText({
+      code: 'issue_grew',
+      params: { release: '2.8.0', before: 1, after: 6.5, days: 14 },
+      points: 0.1,
+    });
+    assert.ok(e.length > 0 && !/grew after/i.test(e) && !e.includes('{{'), `${lang}: ${e}`);
+    assert.ok(
+      growthReasonText('no_counts') !== 'no daily count is stored for this issue yet',
+      lang,
+    );
+    assert.match(
+      missingLines(
+        api({
+          tracker: {
+            ...api().tracker,
+            dailyCounts: { state: 'not_available', lastReadAt: null, lastError: null },
+          },
+        }),
+      )[0] ?? '',
+      /\S/,
+    );
   }
   useLocale('en');
 });

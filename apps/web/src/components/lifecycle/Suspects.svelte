@@ -37,6 +37,7 @@
   import Badge from '../ui/Badge.svelte';
   import Button from '../ui/Button.svelte';
   import Skeleton from '../ui/Skeleton.svelte';
+  import GrowthBars from './GrowthBars.svelte';
 
   let {
     api,
@@ -161,6 +162,14 @@
                 {#if card}
                   <div class="issue" data-testid="suspect-issue">
                     <p class="muted small">{t('suspects:issue.label')} · {card.facts}</p>
+                    {#if card.growth}
+                      <div class="growth" data-testid="suspect-growth" data-state={card.growth.state}>
+                        <p class="growth-title"><Badge tone={card.growth.tone}>{card.growth.title}</Badge></p>
+                        {#if card.growth.detail}<p class="small">{card.growth.detail}</p>{/if}
+                        <GrowthBars bars={card.growth.bars} releaseIndex={card.growth.releaseIndex} label={t('suspects:growth.chart') + '. ' + card.growth.label} />
+                        {#if card.growth.note}<p class="muted small">{card.growth.note}</p>{/if}
+                      </div>
+                    {/if}
                     {#if card.frame}
                       <p class="frame"><span class="muted small">{t('suspects:issue.topFrame')}</span> <code>{card.frame}</code></p>
                     {:else if card.frameNote}<p class="muted small">{card.frameNote}</p>{/if}
@@ -320,6 +329,16 @@
     padding-top: var(--space-2);
     border-top: 1px solid var(--line);
     min-width: 0;
+  }
+
+  .growth {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .growth-title {
+    margin: 0;
   }
 
   .frame,
