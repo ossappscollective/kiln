@@ -685,6 +685,7 @@
   "twoFactor.singleUserMode": "Iniciar sesión con un segundo factor requiere un servidor con cuentas. Aquí, la app de autenticación y los códigos por correo confirman las acciones delicadas.",
   "twoFactor.tooManyWrong": "Demasiados códigos incorrectos. Pide uno nuevo.",
   "twoFactor.useSecuritySettings": "Usa los ajustes de seguridad para cambiar tu propio segundo factor.",
+  "watches.noRevert": "Kiln no guarda ningún estado anterior que pueda restaurar para este cambio.",
   "webhooks.tooMany_many": "Un espacio de trabajo puede tener como máximo {{count}} de webhooks.",
   "webhooks.tooMany_one": "Un espacio de trabajo puede tener como máximo {{count}} webhook.",
   "webhooks.tooMany_other": "Un espacio de trabajo puede tener como máximo {{count}} webhooks."

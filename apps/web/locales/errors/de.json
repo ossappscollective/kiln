@@ -649,6 +649,7 @@
   "twoFactor.singleUserMode": "Die Anmeldung mit einem zweiten Faktor setzt einen Server mit Konten voraus. Hier bestätigen die Authenticator-App und E-Mail-Codes heikle Aktionen.",
   "twoFactor.tooManyWrong": "Zu viele falsche Codes. Fordern Sie einen neuen an.",
   "twoFactor.useSecuritySettings": "Verwenden Sie die Sicherheitseinstellungen, um Ihren eigenen zweiten Faktor zu ändern.",
+  "watches.noRevert": "Für diese Änderung hält Kiln keinen früheren Stand, den es zurücklegen könnte.",
   "webhooks.tooMany_one": "Ein Arbeitsbereich kann höchstens {{count}} Webhook haben.",
   "webhooks.tooMany_other": "Ein Arbeitsbereich kann höchstens {{count}} Webhooks haben."
 }

@@ -235,7 +235,6 @@ import type {
 } from './store-submit.ts';
 import type { VersionPreview, VersionResult } from './store-version.ts';
 import type { SuspectsApi } from './suspects/suspects.ts';
-import type { WatchApi, WatchDetailApi, WatchListApi, WatchRevertResultApi } from './watches/watches.ts';
 import type { SyncPlanEntry } from './sync-sources.ts';
 import type {
   CrashGroups,
@@ -338,6 +337,7 @@ import type {
   WorkflowRun,
   WorkflowRuns,
 } from './types.ts';
+import type { WatchApi, WatchDetailApi, WatchListApi, WatchRevertResultApi } from './watches/watches.ts';
 
 type Issue = { path: string; message: string };
 

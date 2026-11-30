@@ -649,6 +649,7 @@
   "twoFactor.singleUserMode": "Signing in with a second factor needs a server with accounts. Here, the authenticator app and email codes confirm hard actions.",
   "twoFactor.tooManyWrong": "Too many wrong codes. Ask for a new one.",
   "twoFactor.useSecuritySettings": "Use the Security settings to change your own second factor.",
+  "watches.noRevert": "Kiln holds no earlier state it could put back for this change.",
   "webhooks.tooMany_one": "A workspace can have at most {{count}} webhook.",
   "webhooks.tooMany_other": "A workspace can have at most {{count}} webhooks."
 }

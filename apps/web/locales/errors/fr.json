@@ -685,6 +685,7 @@
   "twoFactor.singleUserMode": "Se connecter avec un second facteur nécessite un serveur avec des comptes. Ici, l’application d’authentification et les codes par e-mail confirment les actions sensibles.",
   "twoFactor.tooManyWrong": "Trop de codes erronés. Demandez-en un nouveau.",
   "twoFactor.useSecuritySettings": "Utilisez les paramètres de sécurité pour modifier votre propre second facteur.",
+  "watches.noRevert": "Kiln ne conserve aucun état antérieur qu’il pourrait rétablir pour ce changement.",
   "webhooks.tooMany_many": "Un espace de travail peut avoir au maximum {{count}} de webhooks.",
   "webhooks.tooMany_one": "Un espace de travail peut avoir au maximum {{count}} webhook.",
   "webhooks.tooMany_other": "Un espace de travail peut avoir au maximum {{count}} webhooks."
