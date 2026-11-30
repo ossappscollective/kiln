@@ -34,6 +34,7 @@ import { syncErrorCodeMigrations } from './migrations-sync-error-code.ts';
 import { testflightFeedbackMigrations } from './migrations-testflight-feedback.ts';
 import { timelineMigrations } from './migrations-timeline.ts';
 import { userLocaleMigrations } from './migrations-user-locale.ts';
+import { watchMigrations } from './migrations-watches.ts';
 
 /**
  * Forward-only SQL migrations, applied in order at boot (see migrate() in index.ts).
@@ -1880,4 +1881,5 @@ export const migrations: Migration[] = [
   ...releaseLinksMigrations,
   ...releaseDatesMigrations,
   ...errorTrackerMigrations,
+  ...watchMigrations,
 ];

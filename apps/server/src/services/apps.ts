@@ -658,6 +658,17 @@ export async function deleteApp(
       input.id,
       input.workspaceId,
     ]);
+    // The watches of the app's changes and what they read (modules/watches): children first.
+    for (const table of ['watch_checkpoint_metrics', 'watch_checkpoints', 'watch_subjects']) {
+      await tx.execute(
+        `DELETE FROM ${table} WHERE watch_id IN (SELECT id FROM watches WHERE app_id = ? AND workspace_id = ?)`,
+        [input.id, input.workspaceId],
+      );
+    }
+    await tx.execute('DELETE FROM watches WHERE app_id = ? AND workspace_id = ?', [
+      input.id,
+      input.workspaceId,
+    ]);
     // Insights cards the app's people dismissed (modules/insights).
     await tx.execute('DELETE FROM insight_dismissals WHERE app_id = ? AND workspace_id = ?', [
       input.id,

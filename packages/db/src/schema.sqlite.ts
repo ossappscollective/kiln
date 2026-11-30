@@ -3401,3 +3401,130 @@ export const trackerReleases = sqliteTable(
     index('tracker_releases_workspace_idx').on(t.workspaceId),
   ],
 );
+
+/**
+ * What changed for an app and the follow-up of it (migration 78, docs/adr/0077-watches.md): one row per group of changes that reached the store on the same day.
+ * `liveDay` is null while a change waits for a release. `nextDays` and `nextReadyDay` are the next checkpoint and the first day it can be read (the store's lag
+ * included). Ids, days, numbers and verdicts: never commit text.
+ */
+export const watches = sqliteTable(
+  'watches',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    platform: text('platform').notNull(),
+    liveDay: text('live_day'),
+    nextDays: integer('next_days'),
+    nextReadyDay: text('next_ready_day'),
+    lagDays: integer('lag_days').notNull().default(0),
+    dismissedAt: integer('dismissed_at'),
+    dismissedBy: text('dismissed_by'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    index('watches_app_idx').on(t.appId, t.liveDay),
+    index('watches_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/**
+ * What a watch is about, by an OPEN reference: the event kind as text, the stable event key, a day, a display title and an optional source id. No foreign key
+ * to a release or a listing table, so a new kind of event is a new `kind` value (migration 78). One watch per subject.
+ */
+export const watchSubjects = sqliteTable(
+  'watch_subjects',
+  {
+    watchId: text('watch_id')
+      .notNull()
+      .references(() => watches.id),
+    subjectKey: text('subject_key').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    kind: text('kind').notNull(),
+    day: text('day').notNull(),
+    title: text('title'),
+    labelCode: text('label_code'),
+    /** JSON of the label's parameters. */
+    labelParams: text('label_params'),
+    version: text('version'),
+    sourceId: text('source_id'),
+    waitsForRelease: integer('waits_for_release').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.watchId, t.subjectKey] }),
+    uniqueIndex('watch_subjects_app_key_idx').on(t.appId, t.subjectKey),
+    index('watch_subjects_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/** One checkpoint read (7, 14 or 28 days after the live day): the overall verdict and the changes that overlapped the windows (a JSON of ids, days and titles). */
+export const watchCheckpoints = sqliteTable(
+  'watch_checkpoints',
+  {
+    watchId: text('watch_id')
+      .notNull()
+      .references(() => watches.id),
+    days: integer('days').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    windowDays: integer('window_days').notNull(),
+    early: integer('early').notNull().default(0),
+    overall: text('overall').notNull(),
+    mixed: integer('mixed').notNull().default(0),
+    overlapCount: integer('overlap_count').notNull().default(0),
+    overlaps: text('overlaps'),
+    lagDays: integer('lag_days').notNull().default(0),
+    /** YYYY-MM-DD (UTC) the checkpoint was read. */
+    readDay: text('read_day').notNull(),
+    readAt: integer('read_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.watchId, t.days] }),
+    index('watch_checkpoints_app_idx').on(t.appId, t.readDay),
+    index('watch_checkpoints_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/**
+ * The verdict of one vital at a checkpoint, with its numbers (migration 78). Means and rates times 1,000,000,000 (`*Nano`), a relative change and a confidence times
+ * 10,000 (`*Bp`). Null is no number, never zero.
+ */
+export const watchCheckpointMetrics = sqliteTable(
+  'watch_checkpoint_metrics',
+  {
+    watchId: text('watch_id')
+      .notNull()
+      .references(() => watches.id),
+    days: integer('days').notNull(),
+    metric: text('metric').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    kind: text('kind').notNull(),
+    verdict: text('verdict').notNull(),
+    tone: text('tone'),
+    beforeNano: integer('before_nano'),
+    afterNano: integer('after_nano'),
+    changeBp: integer('change_bp'),
+    confidenceBp: integer('confidence_bp'),
+    beforeDays: integer('before_days').notNull().default(0),
+    afterDays: integer('after_days').notNull().default(0),
+    source: text('source'),
+    delayDays: integer('delay_days').notNull().default(0),
+    /** A comma list of caveat codes. */
+    caveats: text('caveats'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.watchId, t.days, t.metric] }),
+    index('watch_checkpoint_metrics_workspace_idx').on(t.workspaceId),
+  ],
+);
