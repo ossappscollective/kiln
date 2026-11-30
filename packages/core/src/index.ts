@@ -14,6 +14,7 @@ export * from './changeset.ts';
 export * from './ci-providers.ts';
 export * from './credential-guides.ts';
 export * from './credentials.ts';
+export * from './custom-sources.ts';
 export * from './error-tracker.ts';
 export * from './exhaustive.ts';
 export * from './images/compare.ts';

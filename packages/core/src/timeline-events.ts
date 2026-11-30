@@ -3,6 +3,7 @@
 // The timeline's vocabulary: events, the metrics a chart can show, and how events from Kiln and from people are merged
 // (docs/adr/0053-timeline-and-reports.md). Pure; ES2017.
 import { addDays } from './analytics.ts';
+import type { CustomEventInfo } from './custom-sources.ts';
 import type { DateSource } from './release/release-identity.ts';
 import type { DayValues, ImpactKind } from './timeline-impact.ts';
 
@@ -31,7 +32,13 @@ export const manualEventKinds = [
   'outage',
   'other',
 ] as const;
-export const timelineEventKinds = [...kilnEventKinds, ...manualEventKinds] as const;
+/** Marks from outside Kiln (docs/adr/0078-custom-sources.md): one kind, the source is in the event's `custom` part. */
+export const customEventKinds = ['custom'] as const;
+export const timelineEventKinds = [
+  ...kilnEventKinds,
+  ...manualEventKinds,
+  ...customEventKinds,
+] as const;
 export type KilnEventKind = (typeof kilnEventKinds)[number];
 export type ManualEventKind = (typeof manualEventKinds)[number];
 export type TimelineEventKind = (typeof timelineEventKinds)[number];
@@ -47,7 +54,7 @@ export type TimelineEvent = {
   /** YYYY-MM-DD (UTC). */
   day: string;
   kind: TimelineEventKind;
-  origin: 'kiln' | 'manual';
+  origin: 'kiln' | 'manual' | 'custom';
   /** Kiln events only. */
   label: EventLabel | null;
   /** Manual events only: the title the person wrote (up to 120 characters). */
@@ -62,6 +69,8 @@ export type TimelineEvent = {
   waitsForRelease: boolean;
   /** Release events only: where `day` came from (`releaseDate`). `first_seen` is the day Kiln noticed the version, an approximate date. */
   dateSource?: DateSource;
+  /** `custom` events only: the source the marks came from, the count of the day and where it is from. */
+  custom?: CustomEventInfo;
 };
 
 const kindRank: Record<TimelineEventKind, number> = {
@@ -84,6 +93,7 @@ const kindRank: Record<TimelineEventKind, number> = {
   feature: 16,
   outage: 17,
   other: 18,
+  custom: 19,
 };
 
 /** Is it a change of the store page that could move the download rate (graphics or listing text)? */

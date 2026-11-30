@@ -95,6 +95,8 @@ export const watchRules: Readonly<Record<string, WatchRule>> = {
   tracker_release: CONTEXT,
   outage: CONTEXT,
   other: CONTEXT,
+  // Marks from outside Kiln (docs/adr/0078-custom-sources.md): whether one is watched is its source's own switch (`WatchEventInput.watch`); always an overlap.
+  custom: CONTEXT,
   competitor_change: EFFECT,
   review_spike: EFFECT,
   rating_shift: EFFECT,
@@ -126,6 +128,8 @@ export type WatchEventInput = {
   waitsForRelease?: boolean | undefined;
   /** The id of the thing in the system it came from (a webhook delivery, a feed item), when it has one. */
   sourceId?: string | null | undefined;
+  /** A source's own switch overrides the kind's rule for a watch (a custom source decides per source; `undefined`: the rule of the kind). */
+  watch?: boolean | undefined;
 };
 
 /** What a watch keeps about one subject: ids, a day and a title. No commit text, no diff. */
@@ -252,7 +256,7 @@ export function planWatches(input: PlanInput): WatchPlan {
 
   // 2. New subjects.
   for (const e of input.events) {
-    if (held.has(e.id) || !ruleFor(e.kind, input.rules).watch) continue;
+    if (held.has(e.id) || !(e.watch ?? ruleFor(e.kind, input.rules).watch)) continue;
     const live = liveDayOfEvent(e);
     if (live === null) {
       if (e.day >= oldestWaiting && e.day <= today)
@@ -632,8 +636,7 @@ export function watchAlertOf(
   const bad = strong('bad');
   const pick = bad.length > 0 ? bad : strong('good');
   if (pick.length === 0) return null;
-  const size = (r: Row) =>
-    r.change === null ? Number.POSITIVE_INFINITY : Math.abs(r.change);
+  const size = (r: Row) => (r.change === null ? Number.POSITIVE_INFINITY : Math.abs(r.change));
   const lead = pick.reduce((a, b) => (size(b) > size(a) ? b : a));
   return {
     tone: bad.length > 0 ? 'worse' : 'better',
