@@ -389,6 +389,8 @@ export const CLONE_READ_PURPOSES: ReadonlySet<string> = new Set([
   'eas.config',
   // The tags and the commits between two tags of a release (modules/release-links, docs/adr/0073-release-identity.md).
   'release.history',
+  // The commits of the folders of a website followed through git, and the subject of one commit (modules/custom-sources, docs/adr/0078-custom-sources.md).
+  'custom_sources.read',
 ]);
 
 /** The token git authenticates with: the PAT, or the App's installation token as a function. */

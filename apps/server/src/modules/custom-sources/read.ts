@@ -17,15 +17,17 @@ import {
   type IncomingMark,
   type SyncPlan,
 } from '@kiln/core';
+import { LocalReadError } from '../../services/clone-reads.ts';
 import {
   getRepository,
   isTimeoutError,
   type RepoContext,
   type Repository,
+  withTimeout,
 } from '../../services/repositories.ts';
 import { type Exchange, safeGet } from '../../services/safe-fetch.ts';
 import type { Resolver } from '../../services/webhook-transport.ts';
-import { guarded, type HistorySource, open } from '../release-links/history.ts';
+import { type HistorySource, open } from '../release-links/history.ts';
 import type { SyncState } from './store.ts';
 
 /**
@@ -35,10 +37,27 @@ import type { SyncState } from './store.ts';
 
 type Actor = { type: 'system' | 'user' | 'token'; id: string };
 
+/** Runs a read of the repository under the request's time limit; whatever it throws is left to `failureOf` (a code, never the text). */
+async function limited<T>(ctx: RepoContext, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  return withTimeout(work(controller.signal), ctx.timeoutMs, () => controller.abort());
+}
+
 export type ReadFailure = { ok: false; code: CustomErrorCode };
 
 const failureOf = (error: unknown): ReadFailure => {
   if (isTimeoutError(error)) return { ok: false, code: 'timeout' };
+  // A local checkout that cannot be read says why, with a code of its own.
+  if (error instanceof LocalReadError)
+    return {
+      ok: false,
+      code:
+        error.code === 'local_branch_missing'
+          ? 'branch_missing'
+          : error.code === 'local_missing'
+            ? 'repository_missing'
+            : 'repository_unreadable',
+    };
   if (error instanceof GithubError) {
     if (error.kind === 'rate_limited') return { ok: false, code: 'rate_limited' };
     if (error.kind === 'not_found') {
@@ -118,7 +137,7 @@ export async function readGit(
   );
   let history: PathHistory;
   try {
-    const read = await guarded(ctx, opened.secret, (signal) =>
+    history = await limited(ctx, (signal) =>
       client.readPathHistory
         ? client.readPathHistory({
             paths: config.paths,
@@ -136,9 +155,6 @@ export async function readGit(
             signal,
           }),
     );
-    if (!read.ok)
-      return { ok: false, code: read.status === 504 ? 'timeout' : 'repository_unreadable' };
-    history = read.value;
   } catch (error) {
     return failureOf(error);
   }
@@ -190,7 +206,7 @@ export async function readSubjects(
   if (!opened.ok) return { ok: false, code: 'repository_unreadable' };
   const { client } = opened;
   try {
-    const read = await guarded(ctx, opened.secret, async (signal) => {
+    const subjects = await limited(ctx, async (signal) => {
       if (client.readCommitSubjects) return client.readCommitSubjects(input.shas, { signal });
       // No clone-backed client: one GitHub request per commit (at most 40).
       const out = new Map<string, string>();
@@ -204,8 +220,7 @@ export async function readSubjects(
       }
       return out;
     });
-    if (!read.ok) return { ok: false, code: 'timeout' };
-    return { ok: true, subjects: read.value };
+    return { ok: true, subjects };
   } catch (error) {
     return failureOf(error);
   }

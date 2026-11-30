@@ -137,8 +137,18 @@ async function run(
     // A read cut by its cap says nothing about days older than what it reached: those rows are out of reach, not gone.
     const from = plan.mode === 'window' ? plan.from : (read.oldestDay ?? undefined);
     const rows = await storedRefs(db, source.workspaceId, source.id, from ? { from } : {});
-    for (const r of rows) idOf.set(r.ref, r.id);
-    stored = rows;
+    // What the read brought that is older than the window is looked up too: a source that lists an old commit again (GitHub ignoring `since`) must find it stored.
+    const known = await knownRefs(
+      db,
+      source.workspaceId,
+      source.id,
+      incoming.map((m) => m.ref),
+    );
+    const byRef = new Map(rows.map((r) => [r.ref, r]));
+    for (const [ref, k] of known)
+      if (!byRef.has(ref)) byRef.set(ref, { id: k.id, ref, day: k.day, deleted: k.deleted });
+    for (const r of byRef.values()) idOf.set(r.ref, r.id);
+    stored = [...byRef.values()];
   } else {
     const read = await readFeed(ctx.feedNet ?? {}, source.config as FeedConfig, source.syncState);
     if (!read.ok) return read;
