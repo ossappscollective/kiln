@@ -35,6 +35,7 @@ import {
   DEFAULT_REVIEW_TIMEOUT_MS,
   REVIEW_SYNC_QUEUE,
 } from '../modules/reviews/sync.ts';
+import { createWatchHandler, WATCH_QUEUE } from '../modules/watches/index.ts';
 import { createEventStreamHub } from '../routes/events.ts';
 import { createScheduler } from '../scheduler.ts';
 import { APP_SYNC_QUEUE, createAppSyncHandler, DEFAULT_SYNC_TIMEOUT_MS } from '../services/apps.ts';
@@ -287,6 +288,7 @@ export async function createDemoRuntime(
               now,
               net: { fetch: seams.trackerFetch },
             }),
+            [WATCH_QUEUE]: createWatchHandler({ db, now }),
           },
           now,
         ),

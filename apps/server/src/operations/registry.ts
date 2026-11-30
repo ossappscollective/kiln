@@ -24,6 +24,7 @@ import { revenueCatOperations } from '../modules/revenuecat/operations.ts';
 import { reviewsOperations } from '../modules/reviews/operations.ts';
 import { testflightOperations } from '../modules/testflight/operations.ts';
 import { timelineOperations } from '../modules/timeline/operations.ts';
+import { watchOperations } from '../modules/watches/operations.ts';
 import { mcpOperations } from './mcp.ts';
 import { meOperations } from './me.ts';
 import type { Operation } from './openapi.ts';
@@ -61,6 +62,7 @@ const drafts: Draft[] = [
   ...experimentsOperations,
   ...timelineOperations,
   ...lifecycleOperations,
+  ...watchOperations,
   ...releaseLinksOperations,
   ...errorTrackerOperations,
   ...testflightOperations,

@@ -11,6 +11,7 @@ import { EAS_POLL_QUEUE } from '../eas/workflows.ts';
 import { TRACKER_SYNC_QUEUE } from '../error-tracker/sync.ts';
 import { LISTING_READ_QUEUE } from '../listing/schedule.ts';
 import { REVIEW_SYNC_QUEUE } from '../reviews/sync.ts';
+import { WATCH_QUEUE } from '../watches/schedule.ts';
 
 /**
  * The queues whose jobs the activity panel shows (docs/adr/0070-job-progress.md), and the kind each one is. A queue that is not here (webhook,
@@ -31,6 +32,7 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   { queue: ADS_SYNC_QUEUE, kind: 'ads_sync', history: true },
   { queue: EAS_STATUS_QUEUE, kind: 'eas_status', history: true },
   { queue: TRACKER_SYNC_QUEUE, kind: 'error_tracker_sync', history: true },
+  { queue: WATCH_QUEUE, kind: 'watch_evaluate', history: true },
   { queue: EAS_POLL_QUEUE, kind: 'eas_poll', history: false },
   { queue: CI_POLL_QUEUE, kind: 'ci_poll', history: false },
 ];

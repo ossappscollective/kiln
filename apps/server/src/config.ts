@@ -92,6 +92,15 @@ const schema = z.object({
       .default(1440),
   ),
   KILN_TRACKER_ALLOW_PRIVATE_URLS: blankIsUnset(z.enum(['true', 'false']).default('false')),
+  // Watches (docs/adr/0077-watches.md): minutes between the scheduled passes over one app (0 is off; default every 6 hours). A pass reads stored data only; a workspace switches
+  // watches off with its setting `watches.enabled` (on by default).
+  KILN_WATCH_INTERVAL_MINUTES: blankIsUnset(
+    z.coerce
+      .number()
+      .int()
+      .refine((v) => v === 0 || (v >= 30 && v <= 10_080), 'must be 0 (off) or from 30 to 10080')
+      .default(360),
+  ),
   // 'true' lets the LibreTranslate address of a workspace (a workspace setting an admin can change)
   // point at loopback and private-network addresses, and at http://localhost: self-hosted instances
   // are often on a LAN. Off by default: the address must then be https to a public host, so an admin
@@ -641,6 +650,8 @@ export type Config = {
   webhooksAllowPrivate: boolean;
   /** Minutes between the scheduled syncs of the connected error trackers; 0 is off (KILN_TRACKER_INTERVAL_MINUTES, default 1440). */
   trackerIntervalMinutes: number;
+  /** Minutes between the scheduled passes of watches over one app; 0 is off (KILN_WATCH_INTERVAL_MINUTES, default 360). */
+  watchIntervalMinutes: number;
   /** The address of an error tracker may be private or loopback. See KILN_TRACKER_ALLOW_PRIVATE_URLS. */
   trackerAllowPrivateUrls: boolean;
   /** The LibreTranslate address may be private or loopback. See KILN_TRANSLATE_ALLOW_PRIVATE_URLS. */
@@ -781,6 +792,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustProxy: data.KILN_TRUST_PROXY === '1',
     webhooksAllowPrivate: data.KILN_WEBHOOKS_ALLOW_PRIVATE === '1',
     trackerIntervalMinutes: data.KILN_TRACKER_INTERVAL_MINUTES,
+    watchIntervalMinutes: data.KILN_WATCH_INTERVAL_MINUTES,
     trackerAllowPrivateUrls: data.KILN_TRACKER_ALLOW_PRIVATE_URLS === 'true',
     translateAllowPrivateUrls: data.KILN_TRANSLATE_ALLOW_PRIVATE_URLS === 'true',
     aiEnabled: data.KILN_AI_ENABLED === 'true',

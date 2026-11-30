@@ -622,16 +622,17 @@ export type WatchAlert = {
 
 /** The alert a checkpoint gives rise to, or null. Only clear verdicts (higher or lower) count, and the move must reach `minChange`. */
 export function watchAlertOf(
-  result: Pick<WatchCheckpointResult, 'metrics'>,
+  result: { metrics: readonly Pick<WatchMetricResult, 'metric' | 'tone' | 'change'>[] },
   minChange: number = ALERT_MIN_CHANGE,
 ): WatchAlert | null {
-  const counts = (r: WatchMetricResult) => r.change === null || Math.abs(r.change) >= minChange;
+  type Row = Pick<WatchMetricResult, 'metric' | 'tone' | 'change'>;
+  const counts = (r: Row) => r.change === null || Math.abs(r.change) >= minChange;
   const strong = (tone: 'bad' | 'good') =>
     result.metrics.filter((r) => r.tone === tone && counts(r));
   const bad = strong('bad');
   const pick = bad.length > 0 ? bad : strong('good');
   if (pick.length === 0) return null;
-  const size = (r: WatchMetricResult) =>
+  const size = (r: Row) =>
     r.change === null ? Number.POSITIVE_INFINITY : Math.abs(r.change);
   const lead = pick.reduce((a, b) => (size(b) > size(a) ? b : a));
   return {

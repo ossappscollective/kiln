@@ -109,6 +109,13 @@ export const settingDefinitions = {
             `Use a whole number of minutes from ${MIN_SYNC_INTERVAL_MINUTES} to ${MAX_SYNC_INTERVAL_MINUTES}.`,
           ),
   } satisfies Definition<number>,
+  'watches.enabled': {
+    doc: 'Watches (docs/adr/0077-watches.md): while on, Kiln records a watch on each change it sees reach a store (a release, a rollout step, graphics, listing text) and, a week, two weeks and four weeks later, reads the vitals before against after. A verdict is a reading only ("moved after"), never a cause, and it never changes anything. On by default; turning it off stops new watches and the checkpoints still due (what was read stays).',
+    default: true,
+    writeAction: 'settings.write',
+    parse: (raw: unknown): Parsed<boolean> =>
+      typeof raw === 'boolean' ? ok(raw) : bad('Use true or false.'),
+  } satisfies Definition<boolean>,
   'reviews.unansweredReminderHours': {
     doc: 'Opt-in digest of unanswered reviews: when reviews without a developer response (not ignored) are older than this many hours, `review.unanswered` is sent with the counts, and again after the same number of hours while some remain (0 to 720). 0 turns it off.',
     default: 0,

@@ -63,6 +63,7 @@ import {
   DEFAULT_TESTFLIGHT_SYNC_TIMEOUT_MS,
   defaultTestflightConnectorFactory,
 } from './modules/testflight/shared.ts';
+import { createWatchHandler, WATCH_QUEUE, watchIntervalMs } from './modules/watches/index.ts';
 import { createEventStreamHub } from './routes/events.ts';
 import {
   createScheduler,
@@ -342,6 +343,8 @@ const worker = createWorker({
       now: Date.now,
       net: { allowPrivateUrls: config.trackerAllowPrivateUrls },
     }),
+    // The pass of watches over an app: records the changes that reached a store and reads the checkpoints that are due (stored data only; docs/api/watches.md).
+    [WATCH_QUEUE]: createWatchHandler({ db: database, now: Date.now }),
     // Apple Ads reports of linked apps (read only toward Apple; docs/api/apple-ads.md). Queued by the sync plan and by hand, never by a timer.
     [ADS_SYNC_QUEUE]: createAdsSyncHandler({
       db: database,
@@ -410,6 +413,7 @@ const worker = createWorker({
     [REVIEW_SYNC_QUEUE]: 1,
     [EAS_STATUS_QUEUE]: 2,
     [TRACKER_SYNC_QUEUE]: 3,
+    [WATCH_QUEUE]: 3,
     [ANALYTICS_SYNC_QUEUE]: 3,
     [ASO_REFRESH_QUEUE]: 3,
     [COMPETITOR_REVIEWS_QUEUE]: 3,
@@ -432,6 +436,7 @@ const scheduler = createScheduler({
   analyticsIntervalMs: analyticsIntervalMs(config.analyticsIntervalMinutes),
   easStatusIntervalMs: easStatusIntervalMs(config.easStatusIntervalMinutes),
   trackerIntervalMs: trackerIntervalMs(config.trackerIntervalMinutes),
+  watchIntervalMs: watchIntervalMs(config.watchIntervalMinutes),
   asoIntervalMs: asoLimits.intervalMs,
   asoPlayEnabled: config.asoPlayUnofficialEnabled,
   asoRetentionDays: config.asoRetentionDays,
@@ -487,6 +492,11 @@ if (config.worker === 'inline') {
   if (config.trackerIntervalMinutes > 0) {
     console.log(
       `Scheduled error tracker syncs every ${config.trackerIntervalMinutes} minutes (read-only; only apps connected to a tracker)`,
+    );
+  }
+  if (config.watchIntervalMinutes > 0) {
+    console.log(
+      `Scheduled watch passes every ${config.watchIntervalMinutes} minutes (stored data only; a workspace can switch watches off with watches.enabled)`,
     );
   }
   if (config.asoIntervalMinutes > 0) {

@@ -122,6 +122,8 @@ const guides: Record<string, (d: AlertData) => GuideSpec> = {
   }),
   'rating.dropped': (d) => ({ primary: openApp(d, 'reviews', 'readReviews') }),
   'health.crash_regression': (d) => ({ primary: openHealth(d) }),
+  'watch.verdict_worse': (d) => ({ primary: openApp(d, 'lifecycle', 'openLifecycle') }),
+  'watch.verdict_better': (d) => ({ primary: openApp(d, 'lifecycle', 'openLifecycle') }),
   'review.sync_failed': (d) => ({
     hint: 'sync',
     primary: openApp(d, 'reviews', 'seeWhy'),

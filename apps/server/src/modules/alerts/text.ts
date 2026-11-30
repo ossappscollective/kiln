@@ -192,6 +192,47 @@ function testflightSpec(f: Fmt, kind: 'feedback' | 'crash'): Spec {
   };
 }
 
+/** The words of a watch alert (docs/adr/0077-watches.md): the lead vital, the way it moved, by how much, how many more, and whether another change fell in the same days. */
+const WATCH_VITALS = [
+  'visits',
+  'installs',
+  'uninstalls',
+  'crash',
+  'rating',
+  'tracker_crash_free',
+  'tracker_crash_events',
+];
+function watchSpec(f: Fmt, key: 'verdictWorse' | 'verdictBetter'): Spec {
+  const lead = text(f.d.lead);
+  const vital = WATCH_VITALS.includes(lead ?? '')
+    ? f.t(`alerts:watch.vital.${camel(lead ?? '')}`)
+    : f.t('alerts:watch.vital.other');
+  const direction = f.t(
+    `alerts:watch.direction.${f.d.leadVerdict === 'higher' ? 'higher' : 'lower'}`,
+  );
+  const change = number(f.d.change);
+  const share =
+    change === undefined
+      ? f.t('alerts:watch.fromZero')
+      : new Intl.NumberFormat(f.t.locale, {
+          style: 'percent',
+          maximumFractionDigits: 0,
+          signDisplay: 'exceptZero',
+        }).format(change);
+  const count = number(f.d.count) ?? 1;
+  const others = number(f.d.overlapCount) ?? 0;
+  const days = number(f.d.days) ?? 0;
+  const base = `watch.${key}.body`;
+  const variant = others > 0 ? `${base}.overlapped` : base;
+  return {
+    title: [`watch.${key}.title`, { app: f.app, vital }],
+    body: [
+      variant,
+      { app: f.app, vital, direction, change: share, days, day: f.date(f.d.liveDay), count },
+    ],
+  };
+}
+
 const specs: Record<string, (f: Fmt) => Spec> = {
   'release.rejected': (f) => ({
     title: ['release.rejected.title', { app: f.appVer }],
@@ -377,6 +418,8 @@ const specs: Record<string, (f: Fmt) => Spec> = {
       ],
     };
   },
+  'watch.verdict_worse': (f) => watchSpec(f, 'verdictWorse'),
+  'watch.verdict_better': (f) => watchSpec(f, 'verdictBetter'),
   'rating.dropped': (f) => {
     const where = [text(f.d.store), text(f.d.territory)].filter((x) => x !== undefined).join(', ');
     return {

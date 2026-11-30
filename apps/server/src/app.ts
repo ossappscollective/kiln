@@ -37,6 +37,7 @@ import { type ReviewsDeps, reviewsModule } from './modules/reviews/index.ts';
 import { defaultReplyConnectorFactory } from './modules/reviews/replies.ts';
 import { type TestflightDeps, testflightModule } from './modules/testflight/index.ts';
 import { timelineModule } from './modules/timeline/index.ts';
+import { watchesModule } from './modules/watches/index.ts';
 import { buildOpenApiDocument } from './operations/openapi.ts';
 import { operations } from './operations/registry.ts';
 import { appRoutes } from './routes/apps.ts';
@@ -530,6 +531,7 @@ export function createApp(deps: AppDeps) {
   experimentsModule.mount(app, services, deps.experiments, shared);
   timelineModule.mount(app, services, undefined, shared);
   lifecycleModule.mount(app, services, { trackerNet: deps.errorTracker?.net }, shared);
+  watchesModule.mount(app, services, undefined, shared);
   releaseLinksModule.mount(app, services, undefined, shared);
   errorTrackerModule.mount(app, services, deps.errorTracker, shared);
   testflightModule.mount(app, services, deps.testflight, shared);
