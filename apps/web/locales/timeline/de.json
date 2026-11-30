@@ -45,6 +45,7 @@
   "kind.adCampaign": "Werbekampagne",
   "kind.campaign": "Kampagne",
   "kind.competitorChange": "Eintrag eines Wettbewerbers geändert",
+  "kind.custom": "Außerhalb von Kiln",
   "kind.experimentEnded": "Experiment beendet",
   "kind.experimentStarted": "Experiment gestartet",
   "kind.feature": "Funktion",

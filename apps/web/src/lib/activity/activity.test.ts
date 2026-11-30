@@ -108,6 +108,20 @@ test('words come from codes: a known kind and step are named, an unknown one is 
   assert.equal(stepLabel(null), null);
 });
 
+test('a custom source read has its own words: the steps read and store, and the failure codes of a source', () => {
+  assert.equal(kindLabel('custom_sync'), 'Custom sources');
+  assert.equal(stepLabel('read', 'custom_sync'), 'Reading the source');
+  assert.equal(stepLabel('store', 'custom_sync'), 'Storing the marks');
+  assert.equal(
+    stepLabel('read', 'watch_evaluate'),
+    'Reading checkpoints',
+    'the same step of another job keeps its own words',
+  );
+  assert.equal(stepLabel('read'), 'Reading checkpoints');
+  assert.match(errorLabel('feed_blocked'), /not allowed/);
+  assert.match(errorLabel('no_repository'), /no repository/);
+});
+
 test('a failure is told with a sentence of ours: the code is never shown', () => {
   assert.equal(errorLabel('store_auth'), 'The store refused the credential.');
   assert.equal(errorLabel('timeout'), 'The store did not answer.');

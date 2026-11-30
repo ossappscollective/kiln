@@ -751,6 +751,7 @@
   "settings.part.playReleases": "Google-Play-Releases",
   "settings.part.releaseLinks": "Release-Verknüpfungen",
   "settings.part.repository": "Repository",
+  "settings.part.sources": "Benutzerdefinierte Quellen",
   "settings.part.stores": "Stores",
   "settings.saveBar.dirty": "Sie haben nicht gespeicherte Änderungen.",
   "settings.saveBar.saved": "Alle Änderungen sind gespeichert.",

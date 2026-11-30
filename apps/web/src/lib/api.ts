@@ -337,6 +337,16 @@ import type {
   WorkflowRun,
   WorkflowRuns,
 } from './types.ts';
+import type {
+  CustomImportApi,
+  CustomMarkApi,
+  CustomMarkInput,
+  CustomMarksApi,
+  CustomSourceApi,
+  CustomSourceBody,
+  CustomSourcePatch,
+  CustomTestApi,
+} from './custom-sources/custom-sources.ts';
 import type { WatchApi, WatchDetailApi, WatchListApi, WatchRevertResultApi } from './watches/watches.ts';
 
 type Issue = { path: string; message: string };
@@ -744,6 +754,8 @@ export function createApi(options: ApiOptions = {}) {
     `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/insights`;
   const analyticsPath = (workspaceId: string, appId: string) =>
     `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/analytics`;
+  const customSourcesPath = (workspaceId: string, appId: string) =>
+    `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/custom-sources`;
   const planPath = (workspaceId: string, appId: string, planId: string) =>
     `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/plans/${encodeURIComponent(planId)}`;
 
@@ -3240,6 +3252,108 @@ export function createApi(options: ApiOptions = {}) {
       request<{ watch: WatchApi; changed: boolean }>('PATCH', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`, { dismissed }),
     prepareWatchRevert: (workspaceId: string, watchId: string) =>
       request<WatchRevertResultApi>('POST', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}/revert`),
+    // Custom sources (docs/api/custom-sources.md, docs/adr/0078-custom-sources.md): outside marks next to the store vitals. Reading needs `analytics.read`; making, changing and
+    // removing a source and its marks needs `sources.write`. Everything in a source or a mark is untrusted text. A git mark has no stored title: `customMarks` with a `day` reads
+    // the commit subjects for that answer only. Pushing marks (`.../ingest`) is for tools (Zapier, n8n) with a `marks.ingest` token and is not called from here.
+    customSources: (workspaceId: string, appId: string) =>
+      request<{ sources: CustomSourceApi[] }>('GET', `${customSourcesPath(workspaceId, appId)}`),
+    createCustomSource: (workspaceId: string, appId: string, body: CustomSourceBody) =>
+      request<{ source: CustomSourceApi }>('POST', customSourcesPath(workspaceId, appId), body),
+    updateCustomSource: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      body: CustomSourcePatch,
+    ) =>
+      request<{ source: CustomSourceApi; changed: string[] }>(
+        'PATCH',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}`,
+        body,
+      ),
+    deleteCustomSource: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      deleteMarks = false,
+    ) =>
+      request<{ deleted: boolean; deletedMarks: number }>(
+        'DELETE',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}${deleteMarks ? '?deleteMarks=true' : ''}`,
+      ),
+    /** A dry run of a git or feed source: what a first read would store. Nothing is written. */
+    testCustomSource: (
+      workspaceId: string,
+      appId: string,
+      body: { type: 'git_path' | 'feed'; config: Record<string, unknown> },
+    ) => request<CustomTestApi>('POST', `${customSourcesPath(workspaceId, appId)}/test`, body),
+    /** Queues a forced read from the start: the one way past the trailing window. */
+    refreshCustomSource: (workspaceId: string, appId: string, sourceId: string) =>
+      request<{ queued: boolean }>(
+        'POST',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/refresh`,
+      ),
+    customMarks: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      query: {
+        day?: string;
+        from?: string;
+        to?: string;
+        includeDeleted?: boolean;
+        limit?: number;
+        offset?: number;
+      } = {},
+    ) => {
+      const q = [
+        query.day ? `day=${encodeURIComponent(query.day)}` : '',
+        query.from ? `from=${encodeURIComponent(query.from)}` : '',
+        query.to ? `to=${encodeURIComponent(query.to)}` : '',
+        query.includeDeleted ? 'includeDeleted=true' : '',
+        query.limit ? `limit=${query.limit}` : '',
+        query.offset ? `offset=${query.offset}` : '',
+      ].filter((x) => x !== '');
+      return request<CustomMarksApi>(
+        'GET',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks${q.length > 0 ? `?${q.join('&')}` : ''}`,
+      );
+    },
+    addCustomMark: (workspaceId: string, appId: string, sourceId: string, body: CustomMarkInput) =>
+      request<{ id: string; duplicate: boolean }>(
+        'POST',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks`,
+        body,
+      ),
+    /** Edits a mark of a pushed-in source, or hides (`deleted: true`) and restores (`deleted: false`) any mark: a soft delete. */
+    updateCustomMark: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      markId: string,
+      body: CustomMarkInput & { deleted?: boolean },
+    ) =>
+      request<{ mark: CustomMarkApi; changed: string[] }>(
+        'PATCH',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks/${encodeURIComponent(markId)}`,
+        body,
+      ),
+    deleteCustomMark: (workspaceId: string, appId: string, sourceId: string, markId: string) =>
+      request<{ mark: CustomMarkApi }>(
+        'DELETE',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks/${encodeURIComponent(markId)}`,
+      ),
+    importCustomMarks: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      csv: string,
+      dryRun: boolean,
+    ) =>
+      request<CustomImportApi>(
+        'POST',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks/import`,
+        { csv, dryRun },
+      ),
     // Release links and the commits of a release (docs/api/release-links.md): the tags are read from the local clone, GitHub as the fall back; the
     // commits are read when asked and never stored. Reading needs `apps.read`, confirming, fixing and removing a link `apps.write`.
     releaseLinks: (workspaceId: string, appId: string) =>

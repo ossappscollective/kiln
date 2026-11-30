@@ -11,7 +11,7 @@
  * never read as good by default.
  */
 
-import type { TrackerCapabilities } from '@kiln/core';
+import type { CustomColour, CustomSourceType, TrackerCapabilities } from '@kiln/core';
 import {
   addDays,
   type ImpactCaveat,
@@ -36,8 +36,11 @@ import {
 } from '../analytics/analytics.ts';
 import { metricLabel } from '../analytics/view.ts';
 import { parseViewPath } from '../app-scope.ts';
+import { colourVar, sourceColour, typeIcons } from '../custom-sources/custom-sources.ts';
 import { formatNumber } from '../i18n/format.ts';
 import { k, t } from '../i18n/t.ts';
+import type { IconName } from '../icons.ts';
+import { eventText } from '../timeline/timeline.ts';
 
 // ---------------------------------------------------------------------------------------------
 // What the API answers, as far as the screens read it
@@ -601,16 +604,119 @@ export function markersFor(
   return out.sort((a, b) => a.i - b.i);
 }
 
-/** The kinds that occur, in the fixed order, each with how many events. */
+/** The kinds that occur, in the fixed order, each with how many events. Marks from outside Kiln are not a kind of the legend: each source has its own lane and its own chip (`sourceLegend`). */
 export function kindCounts(
   events: readonly Pick<LifecycleEventApi, 'kind'>[],
 ): { kind: TimelineEventKind; count: number }[] {
   const counts = new Map<TimelineEventKind, number>();
-  for (const e of events) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
+  for (const e of events)
+    if (e.kind !== 'custom') counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
   return timelineEventKinds
     .filter((kind) => counts.has(kind))
     .map((kind) => ({ kind, count: counts.get(kind) ?? 0 }));
 }
+
+// Outside sources (docs/adr/0078-custom-sources.md): one lane and one legend chip per source, never mixed into Kiln's own lane or the legend of kinds.
+
+/** Is the event a mark from outside Kiln (a custom source's day)? */
+export const isCustomEvent = (e: Pick<LifecycleEventApi, 'kind'>): boolean => e.kind === 'custom';
+
+/** Is an event shown: a Kiln event by its kind, an outside event by its source's chip. */
+export function eventOn(
+  e: Pick<LifecycleEventApi, 'kind' | 'custom'>,
+  kinds: ReadonlySet<TimelineEventKind> | null,
+  sourcesOff: ReadonlySet<string>,
+): boolean {
+  if (e.kind === 'custom') return !(e.custom && sourcesOff.has(e.custom.sourceId));
+  return kinds === null || kinds.has(e.kind);
+}
+
+/** One outside source of the page: its lane, its legend chip and what is drawn for it. */
+export type SourceLegendItem = {
+  id: string;
+  /** UNTRUSTED TEXT: the source's name (the chip). */
+  name: string;
+  /** UNTRUSTED TEXT: the lane's caption (the source's lane label, else its name). */
+  caption: string;
+  type: CustomSourceType;
+  colour: CustomColour;
+  /** The CSS colour of the colour token (`var(--src1)`). */
+  css: string;
+  icon: IconName;
+  /** Marks of the source in the days shown. */
+  count: number;
+};
+
+/**
+ * The sources that have marks in the days shown, in the order of the app's list (oldest source first; `order` is the ids of that list, null when it could not be read: the
+ * ids sort instead), each with its colour. A source without a colour of its own takes one by its place in that order, so a colour does not move when another source is added
+ * or switched off. The count is marks, not days.
+ */
+export function sourceLegend(
+  events: readonly Pick<LifecycleEventApi, 'kind' | 'custom'>[],
+  order: readonly string[] | null,
+): SourceLegendItem[] {
+  const found = new Map<string, NonNullable<LifecycleEventApi['custom']>>();
+  const marks = new Map<string, number>();
+  for (const e of events) {
+    const c = e.custom;
+    if (e.kind !== 'custom' || !c) continue;
+    if (!found.has(c.sourceId)) found.set(c.sourceId, c);
+    marks.set(c.sourceId, (marks.get(c.sourceId) ?? 0) + c.count);
+  }
+  const known = (order ?? []).slice();
+  const rest = [...found.keys()].filter((id) => known.indexOf(id) < 0).sort();
+  const ids = known.concat(rest);
+  const out: SourceLegendItem[] = [];
+  ids.forEach((id, place) => {
+    const c = found.get(id);
+    if (!c) return;
+    const colour = sourceColour(c.colour, place);
+    out.push({
+      id,
+      name: c.sourceName,
+      caption: c.lane,
+      type: c.sourceType,
+      colour,
+      css: colourVar(colour),
+      icon: typeIcons[c.sourceType],
+      count: marks.get(id) ?? 0,
+    });
+  });
+  return out;
+}
+
+export type SourceLane = SourceLegendItem & { markers: Marker[] };
+
+/** The lanes to draw: one per source that is on, its markers one per day (a busy day is one marker). A source with nothing in the days shown has no lane. */
+export function sourceLanes(
+  events: readonly LifecycleEventApi[],
+  dates: readonly string[],
+  legend: readonly SourceLegendItem[],
+  off: ReadonlySet<string>,
+): SourceLane[] {
+  const lanes: SourceLane[] = [];
+  for (const item of legend) {
+    if (off.has(item.id)) continue;
+    const own = events.filter((e) => e.kind === 'custom' && e.custom?.sourceId === item.id);
+    const markers = markersFor(own, dates, null);
+    if (markers.length > 0) lanes.push({ ...item, markers });
+  }
+  return lanes;
+}
+
+/** The sentence of an event in a list or a tooltip: an outside event names its source, any other is its own text. */
+export function eventLine(
+  e: Pick<LifecycleEventApi, 'kind' | 'origin' | 'title' | 'label' | 'custom'>,
+): string {
+  const text = eventText(e);
+  return e.kind === 'custom' && e.custom && e.title
+    ? t('lifecycle:tooltip.outside', { source: e.custom.sourceName, text })
+    : text;
+}
+
+/** The most events one day's tooltip lists (Kiln's own, then each outside source's); the rest is a count. */
+export const TOOLTIP_EVENTS = 5;
 
 /** The most events the drawer lists under "same weeks"; the rest is a count. */
 export const SAME_WEEKS_MAX = 8;
@@ -621,6 +727,7 @@ export function sameWeeks(
   selected: Pick<LifecycleEventApi, 'id' | 'day' | 'liveDay'>,
   days: number,
   kinds: ReadonlySet<TimelineEventKind> | null = null,
+  sourcesOff: ReadonlySet<string> = new Set(),
 ): LifecycleEventApi[] {
   const anchor = selected.liveDay ?? selected.day;
   const near = (e: LifecycleEventApi) => {
@@ -628,7 +735,7 @@ export function sameWeeks(
     return Math.abs(Date.parse(`${d}T00:00:00Z`) - Date.parse(`${anchor}T00:00:00Z`)) / 86_400_000;
   };
   return events
-    .filter((e) => e.id !== selected.id && near(e) <= days && (kinds === null || kinds.has(e.kind)))
+    .filter((e) => e.id !== selected.id && near(e) <= days && eventOn(e, kinds, sourcesOff))
     .sort((a, b) => near(a) - near(b) || (a.id < b.id ? -1 : 1));
 }
 

@@ -45,6 +45,7 @@
   "kind.adCampaign": "Ad campaign",
   "kind.campaign": "Campaign",
   "kind.competitorChange": "Competitor listing changed",
+  "kind.custom": "Outside Kiln",
   "kind.experimentEnded": "Experiment ended",
   "kind.experimentStarted": "Experiment started",
   "kind.feature": "Feature",

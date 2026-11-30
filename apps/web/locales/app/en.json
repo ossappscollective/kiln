@@ -751,6 +751,7 @@
   "settings.part.playReleases": "Google Play releases",
   "settings.part.releaseLinks": "Release links",
   "settings.part.repository": "Repository",
+  "settings.part.sources": "Custom sources",
   "settings.part.stores": "Stores",
   "settings.saveBar.dirty": "You have unsaved changes.",
   "settings.saveBar.saved": "All changes are saved.",

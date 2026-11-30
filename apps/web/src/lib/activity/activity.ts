@@ -47,6 +47,8 @@ const kindKeys: Record<string, string> = {
   error_tracker_sync: k('shell:activity.kind.errorTrackerSync'),
   // Watches (docs/adr/0077-watches.md): two steps.
   watch_evaluate: k('shell:activity.kind.watchEvaluate'),
+  // Custom sources (docs/adr/0078-custom-sources.md): read a git history or a feed, store the marks.
+  custom_sync: k('shell:activity.kind.customSync'),
 };
 
 export const kindLabel = (kind: string): string =>
@@ -73,9 +75,18 @@ const stepKeys: Record<string, string> = {
   read: k('shell:activity.step.watchRead'),
 };
 
+/** Steps whose id means something else in one kind of job: a custom source's `read` is reading the source, not the checkpoints of a watch. */
+const kindStepKeys: Record<string, Record<string, string>> = {
+  custom_sync: {
+    read: k('shell:activity.step.customRead'),
+    store: k('shell:activity.step.customStore'),
+  },
+};
+
 /** The step that runs now in words, or null for a step this version has no words for (it is then left out, never shown as a code). */
-export const stepLabel = (step: string | null): string | null => {
-  const key = step === null ? undefined : stepKeys[step];
+export const stepLabel = (step: string | null, kind?: string): string | null => {
+  const key =
+    step === null ? undefined : ((kind ? kindStepKeys[kind]?.[step] : undefined) ?? stepKeys[step]);
   return key === undefined ? null : t(key);
 };
 
@@ -95,6 +106,18 @@ const errorKeys: Record<string, string> = {
   tracker_unreachable: k('shell:activity.error.trackerUnreachable'),
   tracker_unavailable: k('shell:activity.error.trackerUnreachable'),
   tracker_not_found: k('shell:activity.error.trackerNotFound'),
+  // A custom source that could not be read (docs/adr/0078-custom-sources.md): the sentences of the Sources section.
+  no_repository: k('sources:error.noRepository'),
+  repository_missing: k('sources:error.repositoryMissing'),
+  repository_unreadable: k('sources:error.repositoryUnreadable'),
+  branch_missing: k('sources:error.branchMissing'),
+  git_failed: k('sources:error.gitFailed'),
+  feed_blocked: k('sources:error.feedBlocked'),
+  feed_unreachable: k('sources:error.feedUnreachable'),
+  feed_status: k('sources:error.feedStatus'),
+  feed_too_large: k('sources:error.feedTooLarge'),
+  feed_not_a_feed: k('sources:error.feedNotAFeed'),
+  feed_redirect: k('sources:error.feedRedirect'),
 };
 
 /** Why a run failed, in words: a code the panel knows, else the analytics vocabulary, else a plain "failed". */

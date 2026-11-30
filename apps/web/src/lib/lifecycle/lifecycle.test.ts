@@ -7,6 +7,8 @@ import {
   DEFAULT_PARAMS,
   datesOf,
   eventDayText,
+  eventLine,
+  eventOn,
   fitRange,
   impactRows,
   indexBase,
@@ -30,6 +32,8 @@ import {
   sameWeeks,
   setupLine,
   smooth,
+  sourceLanes,
+  sourceLegend,
   sourceLine,
   spreadLabels,
   stackedPanels,
@@ -653,4 +657,135 @@ test('the tracker markers are kinds of their own with words, and an issue event 
     'the tracker’s own title is not in the marker text',
   );
   assert.match(eventTextOf(release), /com\.acme@3\.0\.0\+500/);
+});
+
+// Marks from outside Kiln (docs/adr/0078-custom-sources.md): a lane and a chip per source, never mixed into Kiln's own lane or the legend of kinds.
+const outside = (
+  id: string,
+  day: string,
+  source: string,
+  over: Partial<NonNullable<LifecycleEventApi['custom']>> = {},
+  title: string | null = 'We shipped dark mode',
+): LifecycleEventApi => ({
+  id,
+  day,
+  kind: 'custom',
+  origin: 'custom',
+  label: null,
+  title,
+  note: null,
+  version: null,
+  liveDay: day,
+  waitsForRelease: false,
+  impact: {},
+  custom: {
+    sourceId: source,
+    sourceName: `Name of ${source}`,
+    sourceType: 'ingest',
+    lane: `Lane of ${source}`,
+    colour: null,
+    count: 1,
+    url: null,
+    markLabel: null,
+    items: [{ title, url: null, label: null }],
+    outside: true,
+    watch: true,
+    ...over,
+  },
+});
+
+test('outside events are not a kind of the legend, and the kind chips keep working with the new kind', () => {
+  const events = [
+    event('a', addDays(FROM, 3), 'release'),
+    outside('c:s1:d', addDays(FROM, 3), 's1'),
+    outside('c:s2:d', addDays(FROM, 5), 's2'),
+  ];
+  assert.deepEqual(
+    kindCounts(events).map((c) => c.kind),
+    ['release'],
+    'custom is never a chip of the kinds',
+  );
+  const dates = Array.from({ length: 30 }, (_, i) => addDays(FROM, i));
+  const own = markersFor(events, dates, new Set(['release']));
+  assert.deepEqual(
+    own.map((m) => m.events.map((e) => e.id)),
+    [['a']],
+    'the kinds that are on do not draw an outside event in Kiln’s own lane',
+  );
+});
+
+test('one lane per source in the order of the app’s list, a colour that stays with the source, and a deterministic colour when it has none', () => {
+  const dates = Array.from({ length: 30 }, (_, i) => addDays(FROM, i));
+  const events = [
+    outside('c:b:1', addDays(FROM, 2), 'b', { colour: 'c5' }),
+    outside('c:a:1', addDays(FROM, 3), 'a'),
+    outside('c:a:2', addDays(FROM, 4), 'a', { count: 3 }),
+    outside('c:z:1', addDays(FROM, 4), 'z'),
+  ];
+  const legend = sourceLegend(events, ['a', 'b', 'c']);
+  assert.deepEqual(
+    legend.map((l) => [l.id, l.colour, l.css, l.count]),
+    [
+      ['a', 'c1', 'var(--src1)', 4],
+      ['b', 'c5', 'var(--src5)', 1],
+      ['z', 'c4', 'var(--src4)', 1],
+    ],
+    'by place in the list (a, b, c), a source the list does not know after them; the count is marks; a colour of its own wins',
+  );
+  assert.deepEqual(
+    sourceLegend(events, null).map((l) => l.id),
+    ['a', 'b', 'z'],
+    'with no list the ids sort',
+  );
+  assert.equal(sourceLegend(events, ['a', 'b', 'c'])[0]?.caption, 'Lane of a');
+  const lanes = sourceLanes(events, dates, legend, new Set());
+  assert.deepEqual(
+    lanes.map((l) => [l.id, l.markers.length]),
+    [
+      ['a', 2],
+      ['b', 1],
+      ['z', 1],
+    ],
+  );
+  assert.deepEqual(
+    sourceLanes(events, dates, legend, new Set(['a'])).map((l) => l.id),
+    ['b', 'z'],
+    'a source that is switched off has no lane',
+  );
+  // A colour token that is not one of the six never reaches a style.
+  const odd = sourceLegend(
+    [outside('c:q:1', addDays(FROM, 2), 'q', { colour: 'red; background:url(x)' as never })],
+    ['q'],
+  );
+  assert.equal(odd[0]?.css, 'var(--src1)');
+});
+
+test('an outside event is shown when its source is on; the same weeks name outside events with their source', () => {
+  const sel = event('sel', '2026-10-10', 'release');
+  const mark = outside('c:s1:d', '2026-10-12', 's1');
+  const untitled = outside(
+    'c:s2:d',
+    '2026-10-11',
+    's2',
+    { sourceType: 'git_path', count: 3 },
+    null,
+  );
+  const list = [sel, mark, untitled];
+  assert.equal(eventOn(mark, new Set(['release']), new Set()), true);
+  assert.equal(eventOn(mark, new Set(['release']), new Set(['s1'])), false);
+  assert.equal(eventOn(sel, null, new Set(['s1'])), true);
+  assert.deepEqual(
+    sameWeeks(list, sel, 7, new Set(['release']), new Set()).map((e) => e.id),
+    ['c:s2:d', 'c:s1:d'],
+  );
+  assert.deepEqual(
+    sameWeeks(list, sel, 7, new Set(['release']), new Set(['s2'])).map((e) => e.id),
+    ['c:s1:d'],
+  );
+  assert.match(eventLine(mark), /Name of s1 \(outside Kiln\): We shipped dark mode/);
+  assert.match(
+    eventLine(untitled),
+    /3 commits in Name of s2/,
+    'a git day has no stored title: the count and the source',
+  );
 });
