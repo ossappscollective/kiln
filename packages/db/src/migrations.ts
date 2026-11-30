@@ -33,6 +33,7 @@ import { storeExperimentsMigrations } from './migrations-store-experiments.ts';
 import { syncErrorCodeMigrations } from './migrations-sync-error-code.ts';
 import { testflightFeedbackMigrations } from './migrations-testflight-feedback.ts';
 import { timelineMigrations } from './migrations-timeline.ts';
+import { trackerDailyCountsMigrations } from './migrations-tracker-daily-counts.ts';
 import { userLocaleMigrations } from './migrations-user-locale.ts';
 import { watchMigrations } from './migrations-watches.ts';
 
@@ -1882,4 +1883,5 @@ export const migrations: Migration[] = [
   ...releaseDatesMigrations,
   ...errorTrackerMigrations,
   ...watchMigrations,
+  ...trackerDailyCountsMigrations,
 ];

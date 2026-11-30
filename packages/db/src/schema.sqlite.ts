@@ -3344,6 +3344,11 @@ export const appTrackerLinks = sqliteTable(
     lastSeriesDay: text('last_series_day'),
     /** crash_free, crash_events or none. */
     seriesKind: text('series_kind'),
+    /** The state of the daily counts step of the sync (migration 80): ok, not_available or failed. */
+    dailyCountsState: text('daily_counts_state'),
+    dailyCountsAt: integer('daily_counts_at'),
+    /** A code (never the tracker's text). */
+    dailyCountsError: text('daily_counts_error'),
   },
   (t) => [index('app_tracker_links_workspace_idx').on(t.workspaceId)],
 );
@@ -3377,6 +3382,28 @@ export const trackerIssues = sqliteTable(
     uniqueIndex('tracker_issues_app_issue_idx').on(t.appId, t.trackerIssueId),
     index('tracker_issues_first_seen_idx').on(t.appId, t.firstSeen),
     index('tracker_issues_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/**
+ * The events per day of a tracker issue (migration 80, docs/adr/0079-tracker-daily-counts.md): one row per issue and UTC day with the count and the moment it was
+ * fetched. A day with no row was not read, it is not zero. Ids, days and numbers only.
+ */
+export const trackerIssueDays = sqliteTable(
+  'tracker_issue_days',
+  {
+    appId: text('app_id').notNull(),
+    trackerIssueId: text('tracker_issue_id').notNull(),
+    day: text('day').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    events: integer('events').notNull(),
+    fetchedAt: integer('fetched_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.appId, t.trackerIssueId, t.day] }),
+    index('tracker_issue_days_workspace_idx').on(t.workspaceId),
   ],
 );
 
