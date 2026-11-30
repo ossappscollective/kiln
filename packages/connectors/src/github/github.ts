@@ -1505,6 +1505,59 @@ export class GithubRepoConnector implements RepoConnector {
   }
 
   /**
+   * The commits of a branch, newest first, optionally only those that changed `path` (a file or a folder) and only those committed on or after `since`
+   * (`GET /repos/{r}/commits?sha=&path=&since=`, 100 per page, at most `maxPages` pages: default 10, at most 50). `message` is the whole commit message: a caller
+   * reads what it needs (the subject) and does not keep it. `committedAt` is the committer date, `parents` the number of parents (a merge has several).
+   * `truncated` is true when the last page read was full: GitHub may have more.
+   */
+  async listCommits(
+    options: {
+      branch?: string;
+      path?: string;
+      since?: number;
+      maxPages?: number;
+      signal?: AbortSignal;
+    } = {},
+  ): Promise<{
+    commits: (CommitInfo & { committedAt?: number; parents: number })[];
+    truncated: boolean;
+  }> {
+    if (options.branch !== undefined) checkBranchName(options.branch);
+    if (options.path !== undefined) checkRepoPath(options.path);
+    const maxPages = Math.min(Math.max(Math.trunc(options.maxPages ?? 10), 1), 50);
+    const out: (CommitInfo & { committedAt?: number; parents: number })[] = [];
+    let truncated = false;
+    for (let page = 1; page <= maxPages; page++) {
+      const reply = await this.#api('GET', this.#repoPath('/commits'), {
+        query: {
+          per_page: '100',
+          page: String(page),
+          ...(options.branch ? { sha: options.branch } : {}),
+          ...(options.path ? { path: options.path } : {}),
+          ...(options.since !== undefined ? { since: new Date(options.since).toISOString() } : {}),
+        },
+        signal: options.signal,
+      });
+      const listed = records(reply.json);
+      for (const entry of listed) {
+        const [base] = mapCommit(entry);
+        if (!base) continue;
+        const commit = isRecord(entry.commit) ? entry.commit : {};
+        const committer = isRecord(commit.committer) ? commit.committer : {};
+        const committedAt = isoTime(committer.date);
+        out.push({
+          ...base,
+          ...(committedAt !== undefined ? { committedAt } : {}),
+          parents: records(entry.parents).length,
+        });
+      }
+      if (listed.length < 100) break;
+      if (page === maxPages) truncated = true;
+    }
+    return { commits: out, truncated };
+  }
+
+  /**
    * The files that differ between two refs, from GitHub's compare (`files` of the same endpoint, 100 per page, at most `maxPages` pages, so at most 300 by
    * default). `truncated` is true when the last page read was full: GitHub may have more. Names only: no patch, no status, no counts.
    */

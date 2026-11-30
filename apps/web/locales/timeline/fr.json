@@ -49,6 +49,7 @@
   "kind.adCampaign": "Campagne publicitaire",
   "kind.campaign": "Campagne",
   "kind.competitorChange": "Fiche d’un concurrent modifiée",
+  "kind.custom": "Hors de Kiln",
   "kind.experimentEnded": "Test terminé",
   "kind.experimentStarted": "Test démarré",
   "kind.feature": "Fonctionnalité",

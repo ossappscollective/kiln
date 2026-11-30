@@ -6,6 +6,7 @@ import { ANALYTICS_SYNC_QUEUE } from '../analytics/sync.ts';
 import { COMPETITOR_REVIEWS_QUEUE } from '../aso/competitor-review-schedule.ts';
 import { ASO_REFRESH_QUEUE } from '../aso/service.ts';
 import { CI_POLL_QUEUE } from '../ci/service.ts';
+import { CUSTOM_SYNC_QUEUE } from '../custom-sources/sync.ts';
 import { EAS_STATUS_QUEUE } from '../eas/status-sync.ts';
 import { EAS_POLL_QUEUE } from '../eas/workflows.ts';
 import { TRACKER_SYNC_QUEUE } from '../error-tracker/sync.ts';
@@ -33,6 +34,7 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   { queue: EAS_STATUS_QUEUE, kind: 'eas_status', history: true },
   { queue: TRACKER_SYNC_QUEUE, kind: 'error_tracker_sync', history: true },
   { queue: WATCH_QUEUE, kind: 'watch_evaluate', history: true },
+  { queue: CUSTOM_SYNC_QUEUE, kind: 'custom_sync', history: true },
   { queue: EAS_POLL_QUEUE, kind: 'eas_poll', history: false },
   { queue: CI_POLL_QUEUE, kind: 'ci_poll', history: false },
 ];

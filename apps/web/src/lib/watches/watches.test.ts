@@ -124,6 +124,34 @@ test("a subject is a person's title as written, a Kiln change from its label, or
     'Spring campaign',
   );
   assert.equal(subjectText({ kind: 'campaign', title: null, label: null }), 'Campaign');
+  // A mark from outside Kiln (docs/adr/0078-custom-sources.md): named by its source, never the fallback "A change (custom)"; the source's name is text from outside.
+  assert.equal(
+    subjectText({
+      kind: 'custom',
+      title: 'We shipped dark mode',
+      label: { code: 'customMark', params: { source: 'Website', count: 2 } },
+    }),
+    'Outside Kiln: Website',
+  );
+  assert.equal(subjectText({ kind: 'custom', title: null, label: null }), 'Outside Kiln');
+  assert.equal(
+    overlapText(
+      checkpoint({
+        overlapped: true,
+        overlapCount: 1,
+        overlaps: [
+          {
+            kind: 'custom',
+            key: 'c:s1:2026-11-09',
+            day: '2026-11-09',
+            title: null,
+            label: { code: 'customMark', params: { source: 'Blog', count: 1 } },
+          },
+        ],
+      }),
+    ),
+    'Overlapped by Outside Kiln: Blog: the numbers cannot tell the changes apart.',
+  );
   // A kind of change a later source brings has no words yet: it is named as a change with its kind, never left blank.
   assert.equal(
     subjectText({ kind: 'website_commit', title: null, label: null }),
@@ -138,6 +166,17 @@ test("a subject is a person's title as written, a Kiln change from its label, or
   });
   assert.match(watchTitle(w), /and 1 more change$/);
   assert.equal(watchTitle(watch({ subjects: [] })), 'A change');
+  // A mark from outside Kiln never takes the title of a watch that also holds a change of Kiln's own.
+  const post = {
+    ...watch().subjects[0]!,
+    kind: 'custom',
+    key: 'c:s1:2026-11-10',
+    title: null,
+    label: { code: 'customMark', params: { source: 'Social posts', count: 1 } },
+  };
+  const mixed = watchTitle(watch({ subjects: [post, watch().subjects[0]!] }));
+  assert.doesNotMatch(mixed, /Social posts/);
+  assert.match(mixed, /and 1 more change$/);
 });
 
 test('where a watch stands: waiting for the release, waiting for data until a day, reading soon, finished, dismissed', () => {

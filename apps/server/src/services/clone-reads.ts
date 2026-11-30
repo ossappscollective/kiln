@@ -12,6 +12,9 @@ import {
   GithubError,
   type HistoryApi,
   isBlobReads,
+  type PathHistory,
+  type PathHistoryApi,
+  pathHistoryFromApi,
   type RangeFiles,
   type RepoConnector,
   rangeFilesFromApi,
@@ -44,7 +47,9 @@ export type CloneReader = Pick<
   // Binary reads for the asset index (asset-repo.ts). A stand-in without them cannot serve it.
   Partial<Pick<GitCloneReader, 'listBlobEntries' | 'readBlobHeads'>> &
   // Tags with dates and the commits between two tags (docs/adr/0073-release-identity.md). A stand-in without them cannot serve them.
-  Partial<Pick<GitCloneReader, 'listDatedTags' | 'readCommitRange' | 'readRangeFiles'>>;
+  Partial<Pick<GitCloneReader, 'listDatedTags' | 'readCommitRange' | 'readRangeFiles'>> &
+  // The commits of folders and the subject of a commit (docs/adr/0078-custom-sources.md). A stand-in without them falls back to the API.
+  Partial<Pick<GitCloneReader, 'readPathHistory' | 'readCommitSubjects'>>;
 
 /** One read that went to the API because the clone could not be used. Never carries a message. */
 export type ReadFallback = {
@@ -99,6 +104,22 @@ export type CloneBackedClient = ApiClient & {
     to: string,
     options?: { limit?: number; signal?: AbortSignal },
   ): Promise<RangeFiles>;
+  /**
+   * The commits of a branch that changed some folders, newest first (docs/adr/0078-custom-sources.md): from the clone, else GitHub's commit list (one request
+   * per folder, at most 100 per page). Commit text is returned only so a filter can be run on it; nothing is stored.
+   */
+  readPathHistory(options: {
+    paths: readonly string[];
+    branch?: string;
+    since?: string | null;
+    limit?: number;
+    signal?: AbortSignal;
+  }): Promise<PathHistory>;
+  /** The subject of some commits, read when a person opens a mark: from the clone's remote, else one GitHub request per commit. Never stored. */
+  readCommitSubjects(
+    shas: readonly string[],
+    options?: { signal?: AbortSignal },
+  ): Promise<Map<string, string>>;
   /** The abort signal of the request this client serves: aborting it kills a running git. */
   useSignal(signal: AbortSignal): void;
   readonly reads: ReadReport;
@@ -257,6 +278,50 @@ export function withCloneReads(
         () => cloneHistory().readRangeFiles(from, to, { ...opts, ...(opts.signal ? {} : call()) }),
         () => rangeFilesFromApi(api as unknown as HistoryApi, from, to, opts),
       ),
+    readPathHistory: (opts: {
+      paths: readonly string[];
+      branch?: string;
+      since?: string | null;
+      limit?: number;
+      signal?: AbortSignal;
+    }) =>
+      run(
+        'readPathHistory',
+        () => cloneHistory().readPathHistory({ ...opts, ...(opts.signal ? {} : call()) }),
+        async () =>
+          pathHistoryFromApi(api as unknown as PathHistoryApi, {
+            branch: opts.branch ?? (await api.defaultBranch()),
+            paths: [...opts.paths],
+            since: opts.since ? Date.parse(`${opts.since}T00:00:00Z`) : null,
+            limit: opts.limit ?? 1000,
+            ...(opts.signal ? { signal: opts.signal } : {}),
+          }),
+      ),
+    readCommitSubjects: (shas: readonly string[], opts: { signal?: AbortSignal } = {}) =>
+      run(
+        'readCommitSubjects',
+        () => cloneHistory().readCommitSubjects(shas, { ...opts, ...(opts.signal ? {} : call()) }),
+        async () => {
+          const out = new Map<string, string>();
+          const get = (
+            api as unknown as {
+              getCommit?: (
+                ref: string,
+                signal?: AbortSignal,
+              ) => Promise<{ message: string } | undefined>;
+            }
+          ).getCommit;
+          for (const sha of [...new Set(shas)].slice(0, 40)) {
+            const commit = await get?.call(api, sha, opts.signal).catch(() => undefined);
+            const line = (commit?.message ?? '')
+              .split('\n')[0]
+              ?.replace(/[\x00-\x1f\x7f]/g, ' ')
+              .trim();
+            if (line) out.set(sha, line.slice(0, 200));
+          }
+          return out;
+        },
+      ),
     // Binary reads for the asset index (blobs.ts): the clone's, with the API's as the fall back.
     listBlobEntries: (ref?: string, options: { signal?: AbortSignal } = {}) =>
       run(
@@ -274,11 +339,31 @@ export function withCloneReads(
       ),
   };
   const cloneHistory = (): Required<
-    Pick<CloneReader, 'listDatedTags' | 'readCommitRange' | 'readRangeFiles'>
+    Pick<
+      CloneReader,
+      | 'listDatedTags'
+      | 'readCommitRange'
+      | 'readRangeFiles'
+      | 'readPathHistory'
+      | 'readCommitSubjects'
+    >
   > => {
-    if (reader.listDatedTags && reader.readCommitRange && reader.readRangeFiles)
+    if (
+      reader.listDatedTags &&
+      reader.readCommitRange &&
+      reader.readRangeFiles &&
+      reader.readPathHistory &&
+      reader.readCommitSubjects
+    )
       return reader as Required<
-        Pick<CloneReader, 'listDatedTags' | 'readCommitRange' | 'readRangeFiles'>
+        Pick<
+          CloneReader,
+          | 'listDatedTags'
+          | 'readCommitRange'
+          | 'readRangeFiles'
+          | 'readPathHistory'
+          | 'readCommitSubjects'
+        >
       >;
     throw new GitCloneError('unexpected', 'This reader cannot read tags.', 'not_managed');
   };

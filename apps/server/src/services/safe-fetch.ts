@@ -62,6 +62,10 @@ export type SafeGetOptions = {
   timeoutMs?: number | undefined;
   maxRedirects?: number | undefined;
   accept?: string | undefined;
+  /** Return the response headers (lower case names) on success, not only for a `head` read. */
+  returnHeaders?: boolean | undefined;
+  /** A `304 Not Modified` is a success with an empty body and `status: 304` (a conditional GET: send `if-none-match` or `if-modified-since` in `headers`). */
+  acceptNotModified?: boolean | undefined;
   /** The User-Agent to send. Default `kiln`. */
   userAgent?: string | undefined;
   /** Extra request headers (lower case names). They cannot replace accept, accept-encoding, user-agent, host or range. */
@@ -78,7 +82,7 @@ export type SafeGetResult =
       ok: true;
       status: number;
       body: Uint8Array;
-      /** Only for a `head` read: the response headers (lower case), for the full length. */
+      /** For a `head` read (the full length) and when `returnHeaders` was asked: the response headers (lower case). */
       headers?: Record<string, string | undefined>;
       contentType: string | null;
       finalUrl: string;
@@ -299,7 +303,11 @@ export async function safeGet(rawUrl: string, options: SafeGetOptions): Promise<
           message: `The answer is larger than ${options.maxBytes} bytes.`,
           transient: false,
         };
-      if (res.status !== 200 && !(options.head && res.status === 206)) {
+      if (
+        res.status !== 200 &&
+        !(options.head && res.status === 206) &&
+        !(options.acceptNotModified && res.status === 304)
+      ) {
         return {
           ok: false,
           kind: 'status',
@@ -315,7 +323,7 @@ export async function safeGet(rawUrl: string, options: SafeGetOptions): Promise<
         ok: true,
         status: res.status,
         body: res.body,
-        ...(options.head ? { headers: res.headers } : {}),
+        ...(options.head || options.returnHeaders ? { headers: res.headers } : {}),
         contentType: res.headers['content-type'] ?? null,
         finalUrl: check.url.toString(),
       };

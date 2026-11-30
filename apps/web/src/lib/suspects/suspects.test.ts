@@ -22,6 +22,7 @@ import {
   type SuspectsApi,
   scoreText,
   shortSha,
+  suspectKindText,
   suspectsHref,
   suspectsParam,
   suspectTitle,
@@ -281,6 +282,57 @@ test('titles: a release, a split, an issue (the SDK’s title as it is), an even
     suspectTitle({ ...base, id: 'issue:2', kind: 'tracker_issue', issue: issue({ title: '' }) }),
     'SCAN-1',
   );
+  // A lead that is a mark from outside Kiln names its source (the name and the title are text from outside).
+  assert.equal(
+    suspectTitle({
+      ...base,
+      id: 'event:c:s1:2026-10-08',
+      kind: 'other',
+      event: {
+        id: 'c:s1:2026-10-08',
+        day: '2026-10-08',
+        kind: 'custom',
+        label: null,
+        title: 'We shipped dark mode',
+        version: null,
+        source: { id: 's1', name: 'Blog' },
+      },
+    }),
+    'Blog: We shipped dark mode · Oct 8, 2026',
+  );
+  assert.equal(
+    suspectTitle({
+      ...base,
+      id: 'event:c:s2:2026-10-08',
+      kind: 'other',
+      event: {
+        id: 'c:s2:2026-10-08',
+        day: '2026-10-08',
+        kind: 'custom',
+        label: null,
+        title: null,
+        version: null,
+        source: { id: 's2', name: 'Website' },
+      },
+    }),
+    'Outside Kiln: Website · Oct 8, 2026',
+  );
+  assert.equal(
+    suspectKindText({
+      kind: 'other',
+      event: {
+        id: 'c:s2:2026-10-08',
+        day: '2026-10-08',
+        kind: 'custom',
+        label: null,
+        title: null,
+        version: null,
+        source: { id: 's2', name: 'Website' },
+      },
+    }),
+    'Outside Kiln',
+  );
+  assert.equal(suspectKindText({ kind: 'other' }), 'Other change');
   assert.match(
     suspectTitle({
       ...base,

@@ -9,6 +9,7 @@ import { searchTermsOperations } from '../modules/aso/search-terms-operations.ts
 import { buildsOperations } from '../modules/builds/operations.ts';
 import { chatOperations } from '../modules/chat/operations.ts';
 import { ciOperations } from '../modules/ci/operations.ts';
+import { customSourceOperations } from '../modules/custom-sources/operations.ts';
 import { easOperations } from '../modules/eas/operations.ts';
 import { errorTrackerOperations } from '../modules/error-tracker/operations.ts';
 import { experimentsOperations } from '../modules/experiments/operations.ts';
@@ -63,6 +64,7 @@ const drafts: Draft[] = [
   ...timelineOperations,
   ...lifecycleOperations,
   ...watchOperations,
+  ...customSourceOperations,
   ...releaseLinksOperations,
   ...errorTrackerOperations,
   ...testflightOperations,

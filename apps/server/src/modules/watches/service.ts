@@ -94,6 +94,17 @@ const eventInputs = (g: Gathered): WatchEventInput[] =>
     version: e.version,
     liveDay: liveDayOf(e, g.releaseDays),
     waitsForRelease: e.waitsForRelease,
+    ...(e.custom
+      ? {
+          // A mark from outside: its source's own switch decides whether it is watched; the name of the source is the label (untrusted text, escaped by the screens).
+          watch: e.custom.watch,
+          sourceId: e.custom.sourceId,
+          label: {
+            code: 'customMark',
+            params: { source: e.custom.sourceName, count: e.custom.count },
+          },
+        }
+      : {}),
   }));
 
 /**

@@ -11,6 +11,7 @@
 import type { LifecycleMetricId } from '@kiln/core';
 import { formatDay } from '../analytics/analytics.ts';
 import { parseViewPath } from '../app-scope.ts';
+import { customLeadText, outsideText } from '../custom-sources/custom-sources.ts';
 import { formatDateTime, formatNumber } from '../i18n/format.ts';
 import { k, t } from '../i18n/t.ts';
 import {
@@ -85,6 +86,8 @@ export type SuspectApi = {
     label: { code: string; params: Record<string, string | number> } | null;
     title: string | null;
     version: string | null;
+    /** A mark from outside Kiln: the source it came from (UNTRUSTED TEXT, the name a person gave it). */
+    source?: { id: string; name: string };
   };
   issue?: SuspectIssueApi;
 };
@@ -232,6 +235,10 @@ const kindKeys: Record<SuspectKind, string> = {
 };
 export const kindText = (kind: SuspectKind): string => t(kindKeys[kind]);
 
+/** The badge of a lead: its kind, and for a mark from outside Kiln "Outside Kiln" (its source is in the title), never the generic "Other change". */
+export const suspectKindText = (s: Pick<SuspectApi, 'kind' | 'event'>): string =>
+  s.event?.source ? outsideText() : kindText(s.kind);
+
 /** The score as a number with two decimals. Never a percent: it only orders the list. */
 export const scoreText = (score: number): string =>
   formatNumber(score, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -324,12 +331,14 @@ export function suspectTitle(s: SuspectApi): string {
     return s.issue.title !== '' ? s.issue.title : (s.issue.shortId ?? s.issue.id);
   if (s.event)
     return t('suspects:title.event', {
-      text: eventText({
-        kind: s.event.kind as Parameters<typeof eventText>[0]['kind'],
-        origin: s.event.label ? 'kiln' : 'manual',
-        title: s.event.title,
-        label: s.event.label,
-      }),
+      text: s.event.source
+        ? customLeadText(s.event.source.name, s.event.title)
+        : eventText({
+            kind: s.event.kind as Parameters<typeof eventText>[0]['kind'],
+            origin: s.event.label ? 'kiln' : 'manual',
+            title: s.event.title,
+            label: s.event.label,
+          }),
       date: formatDay(s.event.day, true),
     });
   return s.id;

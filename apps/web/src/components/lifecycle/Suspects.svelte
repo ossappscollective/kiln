@@ -18,7 +18,7 @@
     cautionText,
     evidenceText,
     issueCard,
-    kindText,
+    suspectKindText,
     missingLines,
     moveCaveat,
     moveHeadline,
@@ -150,7 +150,7 @@
               <li class="suspect" data-kind={s.kind}>
                 <div class="top">
                   <span class="score tabular" title={scoreNote()}>{t('suspects:scoreLabel', { score: scoreText(s.score) })}</span>
-                  <Badge tone="neutral">{kindText(s.kind)}</Badge>
+                  <Badge tone="neutral">{suspectKindText(s)}</Badge>
                 </div>
                 <p class="title">{suspectTitle(s)}</p>
                 <ul class="reasons">

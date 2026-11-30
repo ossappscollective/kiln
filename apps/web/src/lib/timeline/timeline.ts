@@ -5,6 +5,7 @@
  */
 import {
   addDays,
+  type CustomEventInfo,
   daysBetween,
   type Platform,
   type TimelineEvent,
@@ -14,6 +15,7 @@ import {
 import { formatDay } from '../analytics/analytics.ts';
 import { appAddress, type PlatformScope } from '../app-scope.ts';
 import { asoViewHref } from '../aso/aso.ts';
+import { customEventText } from '../custom-sources/custom-sources.ts';
 import { k, t } from '../i18n/t.ts';
 import type { IconName } from '../icons.ts';
 
@@ -48,6 +50,7 @@ export const kindLabelKeys: Record<TimelineEventKind, string> = {
   feature: k('timeline:kind.feature'),
   outage: k('timeline:kind.outage'),
   other: k('timeline:kind.other'),
+  custom: k('timeline:kind.custom'),
 };
 
 /** One icon per kind; the kind is also always written, so the icon is never the only carrier. */
@@ -71,6 +74,8 @@ export const kindIcons: Record<TimelineEventKind, IconName> = {
   feature: 'sparkles',
   outage: 'alert-triangle',
   other: 'flag',
+  // From outside Kiln (docs/adr/0078-custom-sources.md): the arrow out of a box. A lane marker also shows the icon of its source's type.
+  custom: 'external-link',
 };
 
 const labelKeys = {
@@ -104,8 +109,14 @@ const competitorKindKeys: Record<string, string> = {
 };
 
 /** The sentence of an event: a person's title as written, a Kiln event from its code (an unknown code reads as its kind). */
-export function eventText(e: Pick<TimelineEvent, 'kind' | 'origin' | 'title' | 'label'>): string {
+export function eventText(
+  e: Pick<TimelineEvent, 'kind' | 'origin' | 'title' | 'label'> & {
+    custom?: CustomEventInfo | undefined;
+  },
+): string {
   if (e.origin === 'manual') return e.title ?? t(kindLabelKeys[e.kind]);
+  // A mark from outside Kiln: its first title (text from outside, drawn as text), else what the source is (docs/adr/0078-custom-sources.md).
+  if (e.origin === 'custom') return customEventText(e);
   const label = e.label;
   const p = label?.params ?? {};
   const count = Number(p.count ?? 0);

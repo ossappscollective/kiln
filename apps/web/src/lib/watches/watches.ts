@@ -11,6 +11,7 @@
  */
 import type { EventLabel, TimelineEvent } from '@kiln/core';
 import { formatDay, formatExact, lagText, sourceLabel } from '../analytics/analytics.ts';
+import { customWatchText } from '../custom-sources/custom-sources.ts';
 import { formatNumber } from '../i18n/format.ts';
 import { k, t } from '../i18n/t.ts';
 import { metricBase } from '../lifecycle/lifecycle.ts';
@@ -147,8 +148,12 @@ export function spokenVerdict(verdict: WatchVerdict, tone: WatchTone): string {
       });
 }
 
-/** The text of a subject: a person's title as written, a Kiln change from its label code, a kind nobody has words for as a generic change with its kind. */
+/**
+ * The text of a subject: a mark from outside Kiln as "Outside Kiln: <source>" (the source's name is text from outside), a person's title as written, a Kiln change from its label
+ * code, a kind nobody has words for as a generic change with its kind.
+ */
 export function subjectText(s: Pick<WatchSubjectApi, 'kind' | 'title' | 'label'>): string {
+  if (s.label?.code === 'customMark') return customWatchText(String(s.label.params.source ?? ''));
   const known = Object.hasOwn(kindLabelKeys, s.kind);
   if (s.title) return s.title;
   if (known && s.label)
@@ -165,9 +170,9 @@ export function subjectText(s: Pick<WatchSubjectApi, 'kind' | 'title' | 'label'>
   return t('watches:subject.other', { kind: s.kind });
 }
 
-/** The one line of a watch: its first subject, and how many more reached the store the same day. */
+/** The one line of a watch: its first subject (a change of Kiln's own before a mark from outside), and how many more reached the store the same day. */
 export function watchTitle(w: Pick<WatchApi, 'subjects'>): string {
-  const first = w.subjects[0];
+  const first = w.subjects.find((s) => s.kind !== 'custom') ?? w.subjects[0];
   if (!first) return t('watches:subject.none');
   const more = w.subjects.length - 1;
   const text = subjectText(first);

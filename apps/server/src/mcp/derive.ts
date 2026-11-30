@@ -85,10 +85,7 @@ export function deriveTools(operations: readonly Operation[]): Derived {
     Object.assign(shape, queryShapeOf);
     const picture = spec.image !== undefined;
     if (!picture)
-      shape.expand = z
-        .boolean()
-        .optional()
-        .describe('true: more rows and longer texts (a bigger answer). Default: compact.');
+      shape.expand = z.boolean().optional().describe('More rows, longer texts (default: compact).');
 
     const base = clip(
       spec.description ?? [op.summary, op.description].filter(Boolean).join(' '),

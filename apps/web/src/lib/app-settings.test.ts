@@ -131,6 +131,7 @@ test('the rail lists only the sections that exist, in groups with no empty group
     'Expo and RevenueCat',
     'Release defaults',
     'Release links',
+    'Custom sources',
     'Notifications',
     'Appearance',
   ]);
@@ -143,6 +144,7 @@ test('the rail lists only the sections that exist, in groups with no empty group
     'Release links',
     'Google Play releases',
     'Reports bucket',
+    'Custom sources',
     'Notifications',
     'AI assistant',
     'Privacy and AI',
@@ -151,6 +153,7 @@ test('the rail lists only the sections that exist, in groups with no empty group
   ]);
   const ids = appSettingsSections({ android: true, ai: true, canDelete: true }).map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.includes('sources'), 'the sources section is reachable by ?section=sources');
 });
 
 test('the save bar says whether there is something to save', () => {

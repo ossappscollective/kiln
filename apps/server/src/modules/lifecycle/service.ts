@@ -26,6 +26,7 @@ import { coded } from '../../i18n/problem.ts';
 import { getApp, type ManagedApp } from '../../services/apps.ts';
 import { type Failure, failure } from '../../services/repositories.ts';
 import { MAX_OVERVIEW_DAYS, type Overview } from '../analytics/query.ts';
+import { customLifecycleEvents } from '../custom-sources/service.ts';
 import { readTrackerForLifecycle } from '../error-tracker/lifecycle.ts';
 import { ratingBuckets } from '../ratings/history.ts';
 import { readRatingDays } from '../ratings/store.ts';
@@ -148,6 +149,8 @@ export async function gatherLifecycle(
     await manualEvents(ctx.db, input.workspaceId, app.id),
     await derivedEvents(ctx.db, input.workspaceId, app.id, { from, through }),
     tracker.events,
+    // Marks from outside Kiln (docs/adr/0078-custom-sources.md): one event per source and day, from the marks stored. The days up to today count (a post made today is a mark).
+    await customLifecycleEvents(ctx.db, input.workspaceId, app.id, { from, through: to }),
     // A release Kiln never saw live but a stored link dates through its git tag (the others are dated in `kilnEvents`).
     await tagDatedReleaseEvents(ctx.db, input.workspaceId, app),
   ]);
@@ -275,6 +278,8 @@ export async function buildLifecycle(
         impact,
         // The detail of a tracker issue marker (ids, counts, dates, the tracker's own release name): the drawer shows it.
         tracker: tracker.details.get(e.id) ?? null,
+        // The source, count and first marks of a `custom` event (marks from outside Kiln).
+        custom: e.custom ?? null,
       };
     });
 

@@ -249,9 +249,12 @@ test("the seed follows the demo's changes as watches: one with a clear reading, 
   assert.ok(n.length >= 1 && w.length >= 1, 'both apps are followed');
   const release = n.find((x) => (x.checkpoints as Json[]).length > 0);
   assert.ok(release, 'Demo Notes 3.4.0 has readings');
+  // Only what comes from outside Kiln landed in its windows (the website's new landing page, the announcement post: docs/adr/0078-custom-sources.md); none of Kiln's own changes.
   assert.ok(
-    (release.checkpoints as Json[]).every((c) => !c.overlapped),
-    'nothing else landed in its windows',
+    (release.checkpoints as Json[])
+      .flatMap((c) => c.overlaps as Json[])
+      .every((o) => o.kind === 'custom'),
+    'no change of Kiln landed in its windows',
   );
   const crossed = w.find((x) => (x.checkpoints as Json[]).some((c) => c.overlapped));
   assert.ok(crossed, "Demo Weather's watch is overlapped by the campaign note");
@@ -266,6 +269,48 @@ test("the seed follows the demo's changes as watches: one with a clear reading, 
   );
   // Only what Kiln stored is read: no store is contacted, and nothing says "caused".
   assert.doesNotMatch(JSON.stringify(all), /caused/i);
+});
+
+test('the seed adds three outside sources to Demo Notes: a website followed through git, posts pushed in and a feed, with no commit text stored', async () => {
+  const rt = await seeded();
+  const { call } = await session(rt);
+  const notes = await appOf(call, 'Demo Notes', 'ios');
+  const sources = (await call('GET', `/apps/${notes}/custom-sources`)).body.sources as Json[];
+  const by = (type: string) => sources.find((x) => x.type === type) as Json;
+  assert.deepEqual(sources.map((x) => x.type).sort(), ['feed', 'git_path', 'ingest']);
+  for (const source of sources) assert.equal(source.lastErrorCode, null, String(source.name));
+  assert.equal(by('git_path').marks.live, 6, 'the commits that changed docs-site/');
+  assert.equal(by('ingest').marks.live, 5);
+  assert.equal(by('feed').marks.live, 4);
+  assert.equal(by('ingest').watch, true);
+  assert.equal(by('git_path').watch, false);
+  const gitMarks = (await call('GET', `/apps/${notes}/custom-sources/${by('git_path').id}/marks`))
+    .body.marks as Json[];
+  assert.ok(
+    gitMarks.every((m) => m.title === null),
+    'a git mark holds no commit text',
+  );
+  // The subjects are read on demand for a day.
+  const dayWithCommit = gitMarks[0]?.day as string;
+  const titles = (
+    await call(
+      'GET',
+      `/apps/${notes}/custom-sources/${by('git_path').id}/marks?day=${dayWithCommit}`,
+    )
+  ).body;
+  assert.equal(titles.titlesRead, 'repository');
+  assert.match(String(titles.marks[0].title), /website/);
+  // The Lifecycle read carries them as custom events, one lane per source.
+  const life = (await call('GET', `/apps/${notes}/lifecycle?days=14`)).body as Json;
+  const lanes = new Set(
+    (life.events as Json[]).filter((e) => e.kind === 'custom').map((e) => e.custom.sourceId),
+  );
+  assert.equal(lanes.size, 3);
+  // The social posts are watched (the switch is on for pushed marks); the website and the blog are not.
+  const watched = ((await call('GET', '/watches?limit=100')).body.watches as Json[]).flatMap((w) =>
+    (w.subjects as Json[]).filter((x) => x.kind === 'custom'),
+  );
+  assert.ok(watched.length >= 2 && watched.every((x) => x.sourceId === by('ingest').id));
 });
 
 test('the seed leaves a stalled release and an unfinished run for the demo to show', async () => {

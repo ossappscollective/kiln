@@ -6,6 +6,8 @@
   Header row: the range bar (the Analytics one; 90 days unless the address says otherwise) and the compare window (7, 14 or 28 days each side of
   an event). Then the chart card: layout (One chart, default, or Stacked), scale for One chart (Sigma, default, or Index), the 7-day average,
   one chip per vital (one colour per vital in both layouts), the chart with its lane, the event drawer, and the kinds of event on or off (followed competitors' changes start off).
+  Marks from outside Kiln (docs/adr/0078-custom-sources.md: a website followed through git, posts pushed in, a feed) are NOT mixed into the lane of Kiln's own events: each source has its own
+  lane under the chart and its own chip (name and count, on to start with) next to the kinds of event. A person who may write can add a mark by hand ("Add an outside event").
   Under it: what each vital is made of with its source, lag and limits, and the data as a table. A vital with no data is said so, never drawn
   as a zero. Reads stored data only; nothing is written to a store (a note is Kiln's own data, needs `aso.write`).
   The range, window, layout and scale live in the address (`?range=`, `?window=`, `?layout=`, `?scale=`), so a link keeps them.
@@ -15,6 +17,7 @@
   import { type LifecycleMetricId, type Role, type TimelineEventKind, can, dateToDay } from '@kiln/core';
   import { untrack } from 'svelte';
   import { appAddress } from '../../lib/app-scope.ts';
+  import { type CustomSourceApi, typeText } from '../../lib/custom-sources/custom-sources.ts';
   import { backendName, crashText, errorText } from '../../lib/error-tracker/error-tracker.ts';
   import { address, replaceHash } from '../../lib/address.svelte.ts';
   import { type RangeChoice, resolveRange } from '../../lib/analytics/analytics.ts';
@@ -24,6 +27,8 @@
     type LifecycleApi,
     WINDOWS,
     datesOf,
+    eventLine,
+    eventOn,
     fitRange,
     isTrackerMetric,
     kindCounts,
@@ -40,6 +45,8 @@
     parseParams,
     seriesSummary,
     setupLine,
+    sourceLanes,
+    sourceLegend,
     sourceLine,
     tableData,
     withLifecycleRange,
@@ -47,7 +54,7 @@
     worseMark,
   } from '../../lib/lifecycle/lifecycle.ts';
   import { eventForSuspects, suspectsParam } from '../../lib/suspects/suspects.ts';
-  import { eventText, kindIcons, kindLabelKeys } from '../../lib/timeline/timeline.ts';
+  import { kindIcons, kindLabelKeys } from '../../lib/timeline/timeline.ts';
   import type { AppSummary } from '../../lib/types.ts';
   import { type WatchApi, type WatchListApi, eventForWatch, watchForEvent, watchParam } from '../../lib/watches/watches.ts';
   import RangeControl from '../analytics/RangeControl.svelte';
@@ -61,6 +68,7 @@
   import EventDrawer from './EventDrawer.svelte';
   import LifecycleChart from './LifecycleChart.svelte';
   import LifecycleTable from './LifecycleTable.svelte';
+  import AddMarkDialog from '../sources/AddMarkDialog.svelte';
   import Seg from './Seg.svelte';
   import WatchStrip from './WatchStrip.svelte';
 
@@ -76,6 +84,7 @@
   const today = $derived(dateToDay(now));
   const canWrite = $derived(can(role, 'aso.write'));
   const canRevert = $derived(can(role, 'changesets.write'));
+  const canSources = $derived(can(role, 'sources.write'));
 
   const choice = $derived(lifecycleRange(address.hash));
   const range = $derived(resolveRange(choice, now));
@@ -115,12 +124,25 @@
       if (mine === watchGeneration) watchList = null;
     }
   }
+  // The custom sources of this app record: their order gives each lane a colour that stays put, and the add dialog offers the pushed-in ones. A read that fails leaves the order to the events.
+  let sourceList = $state<CustomSourceApi[] | null>(null);
+  let sourceGeneration = 0;
+  async function loadSources() {
+    const mine = ++sourceGeneration;
+    try {
+      const read = await api.customSources(workspaceId, app.id);
+      if (mine === sourceGeneration) sourceList = read.sources;
+    } catch {
+      if (mine === sourceGeneration) sourceList = null;
+    }
+  }
   const readKey = $derived(`${workspaceId}/${app.id}/${fit.from}/${fit.to}/${params.window}/${refreshKey}`);
   $effect(() => {
     void readKey;
     untrack(() => {
       void load();
       void loadWatches();
+      void loadSources();
     });
   });
 
@@ -129,6 +151,8 @@
   // Changes at followed competitors are context, not changes of this app, and a watched competitor can change daily: that kind starts off
   // (its chip is there, with its count, one press away).
   let kindsOff = $state<ReadonlySet<TimelineEventKind>>(new Set<TimelineEventKind>(['competitor_change']));
+  // The sources from outside Kiln that are switched off (every source starts on).
+  let sourcesOff = $state<ReadonlySet<string>>(new Set());
   let average = $state(true);
   // The tracker's vital is a sixth line next to the store's five: the palette keeps its five hues (it shares the crash hue, dashed), so with all five store vitals drawn its chip
   // starts OFF, one press away. With fewer it starts on. A choice the person made stays across reads.
@@ -195,6 +219,7 @@
   const suspectsFor = $derived(deepFor && selectedId === deepFor.eventId ? deepFor.vital : null);
   let showTable = $state(false);
   let noteOpen = $state(false);
+  let markOpen = $state(false);
 
   const ids = $derived((data?.series ?? []).map((s) => s.id));
   const shown = $derived(new Set(ids.filter((id) => !off.has(id))));
@@ -211,11 +236,20 @@
     kindsOff = next;
   }
 
+  function toggleSource(id: string) {
+    const next = new Set(sourcesOff);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    sourcesOff = next;
+  }
+
   const dates = $derived(data ? datesOf(data) : []);
   const counts = $derived(data ? kindCounts(data.events) : []);
   const kindsOn = $derived(new Set(counts.map((c) => c.kind).filter((kind) => !kindsOff.has(kind))));
   const markers = $derived(data ? markersFor(data.events, dates, kindsOn) : []);
-  const selected = $derived(data?.events.find((e) => e.id === selectedId && kindsOn.has(e.kind)) ?? null);
+  const legend = $derived(data ? sourceLegend(data.events, sourceList ? sourceList.map((s) => s.id) : null) : []);
+  const lanes = $derived(data ? sourceLanes(data.events, dates, legend, sourcesOff) : []);
+  const selected = $derived(data?.events.find((e) => e.id === selectedId && eventOn(e, kindsOn, sourcesOff)) ?? null);
   const pageStatus = $derived(data ? pageState(data) : 'empty');
   const lagging = $derived(data ? laggingSeries(data) : []);
   const table = $derived(data ? tableData(data, shown) : { headers: [], rows: [] });
@@ -244,6 +278,7 @@
     <Seg items={windowItems} value={String(params.window)} label={t('lifecycle:window.label')} onchange={(id) => setParams({ window: Number(id) as (typeof WINDOWS)[number] })} />
     <span class="spacer"></span>
     {#if canWrite}<Button variant="secondary" size="sm" icon="plus" onclick={() => (noteOpen = true)}>{t('timeline:add.open')}</Button>{/if}
+    {#if canSources}<Button variant="secondary" size="sm" icon="external-link" onclick={() => (markOpen = true)}>{t('sources:lifecycle.add')}</Button>{/if}
     <UpdatedLine {api} {workspaceId} {role} apps={[app]} kinds={['app', 'reviews', 'analytics']} {refreshKey} />
   </div>
 
@@ -275,7 +310,7 @@
           <p class="eyebrow">{t('lifecycle:empty.events')}</p>
           <ul class="events">
             {#each recent as e (e.id)}
-              <li><Icon name={kindIcons[e.kind]} size="sm" /> <span class="tabular muted">{eventDayText(e, true)}</span> {eventText(e)}</li>
+              <li><Icon name={kindIcons[e.kind]} size="sm" /> <span class="tabular muted">{eventDayText(e, true)}</span> {eventLine(e)}</li>
             {/each}
           </ul>
         </section>
@@ -302,9 +337,9 @@
 
         <div class="body">
           <div class="plot">
-            <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {markers} {selected} win={params.window} {split} onselect={(e) => (selectedId = e ? e.id : null)} />
+            <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {markers} {selected} win={params.window} {split} {lanes} onselect={(e) => (selectedId = e ? e.id : null)} />
           </div>
-          <EventDrawer event={selected} api={data} {workspaceId} client={api} win={params.window} kinds={kindsOn} suspectsVital={suspectsFor} watches={watchList?.watches ?? []} canDismiss={canWrite} {canRevert} onwatchchanged={() => void loadWatches()} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
+          <EventDrawer event={selected} api={data} {workspaceId} client={api} win={params.window} kinds={kindsOn} {sourcesOff} suspectsVital={suspectsFor} watches={watchList?.watches ?? []} canDismiss={canWrite} {canRevert} onwatchchanged={() => void loadWatches()} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
         </div>
 
         <div class="foot">
@@ -316,8 +351,18 @@
                 </button>
               {/each}
             </div>
-          {:else}
+          {:else if legend.length === 0}
             <p class="muted small">{t('lifecycle:kinds.none')}</p>
+          {/if}
+          {#if legend.length > 0}
+            <div class="chips" role="group" aria-label={t('lifecycle:sources.label')} data-testid="lifecycle-sources">
+              {#each legend as s (s.id)}
+                <button type="button" class="bare chip" aria-pressed={!sourcesOff.has(s.id)} title={t('lifecycle:sources.chipTitle', { name: s.name, type: typeText(s.type) })} onclick={() => toggleSource(s.id)}>
+                  <i class="key square" style="--c: {s.css}"></i><Icon name={s.icon} size="sm" /><span class="srcname">{s.name}</span> <span class="n tabular">{s.count}</span>
+                </button>
+              {/each}
+            </div>
+            <p class="muted small">{t('lifecycle:sources.note')}</p>
           {/if}
           <p class="muted small footnote">{footnote}</p>
           {#if anyWorse}<p class="muted small">{t('lifecycle:worse.legend')}</p>{/if}
@@ -380,6 +425,9 @@
 </div>
 
 <NoteDialog {api} {workspaceId} members={[app]} {today} bind:open={noteOpen} onsaved={() => void load()} />
+{#if canSources}
+  <AddMarkDialog {api} {workspaceId} {app} sources={sourceList} {today} bind:open={markOpen} onsaved={() => { void load(); void loadSources(); void loadWatches(); }} />
+{/if}
 
 <style>
   .bar {
@@ -455,6 +503,17 @@
   }
 
   /* The tracker's line is dashed in the chart: its key is a dash, so the chip and the line read as the same thing without a sixth hue. */
+  .key.square {
+    border-radius: 3px;
+  }
+
+  .srcname {
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .key.dashed {
     width: 16px;
     height: 3px;

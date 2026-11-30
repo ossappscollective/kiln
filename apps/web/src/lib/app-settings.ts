@@ -220,6 +220,7 @@ export const appSettingsPartIds = {
   releaseLinks: 'release-links',
   playReleases: 'play-releases',
   playBucket: 'play-bucket',
+  sources: 'sources',
   notifications: 'notifications',
   ai: 'ai',
   aiPrivacy: 'ai-privacy',
@@ -265,6 +266,7 @@ export function appSettingsGroups(input: AppSettingsInput): RailGroup[] {
       label: t(k('app:settings.group.data')),
       entries: [
         ...(input.android ? [entry(ids.playBucket, t(k('app:settings.part.playBucket')))] : []),
+        entry(ids.sources, t(k('app:settings.part.sources'))),
         entry(ids.notifications, t(k('app:settings.part.notifications'))),
         ...(input.ai
           ? [

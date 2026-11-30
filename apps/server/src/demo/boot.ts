@@ -24,6 +24,7 @@ import {
   DEFAULT_ASO_LIMITS,
 } from '../modules/aso/service.ts';
 import { CI_POLL_QUEUE, createCiContext, createCiPollHandler } from '../modules/ci/service.ts';
+import { CUSTOM_SYNC_QUEUE, createCustomSyncHandler } from '../modules/custom-sources/index.ts';
 import { createTrackerSyncHandler, TRACKER_SYNC_QUEUE } from '../modules/error-tracker/index.ts';
 import {
   createListingReadHandler,
@@ -152,6 +153,8 @@ export async function createDemoRuntime(
       storePublish: { enabled: true },
       // The simulated Sentry and GlitchTip (tracker.ts): their addresses are not real, so nothing leaves the machine.
       errorTracker: { net: { fetch: seams.trackerFetch } },
+      // The demo's website, social posts and blog (custom.ts): the feed is a fixture, the website's commits come from the demo repository.
+      customSources: { feedNet: seams.feedNet },
       aso: {
         sources: seams.aso,
         limits: DEFAULT_ASO_LIMITS,
@@ -211,6 +214,16 @@ export async function createDemoRuntime(
         db,
         world,
         tracker: { masterKey: config.masterKey, fetch: seams.trackerFetch },
+        custom: {
+          repo: {
+            db,
+            masterKey: config.masterKey,
+            now,
+            connectorFactory: seams.connectorFactory as never,
+            timeoutMs: DEFAULT_REPO_TIMEOUT_MS,
+          },
+          feedNet: seams.feedNet,
+        },
       });
       for (const w of result.warnings) warnings.push(`seed: ${w}`);
       await world.save(config.worldFile);
@@ -289,6 +302,18 @@ export async function createDemoRuntime(
               net: { fetch: seams.trackerFetch },
             }),
             [WATCH_QUEUE]: createWatchHandler({ db, now }),
+            [CUSTOM_SYNC_QUEUE]: createCustomSyncHandler({
+              db,
+              now,
+              repo: {
+                db,
+                masterKey: config.masterKey,
+                now,
+                connectorFactory: seams.connectorFactory as never,
+                timeoutMs: DEFAULT_REPO_TIMEOUT_MS,
+              },
+              feedNet: seams.feedNet,
+            }),
           },
           now,
         ),

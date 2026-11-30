@@ -459,6 +459,8 @@ export async function readSuspects(
           label: e.label,
           title: e.title === null ? null : e.title.slice(0, 200),
           version: e.version,
+          // A mark from outside Kiln is a lead like any other event, labelled with the name of its source (untrusted text).
+          source: e.custom ? { id: e.custom.sourceId, name: e.custom.sourceName } : null,
         },
       },
     });

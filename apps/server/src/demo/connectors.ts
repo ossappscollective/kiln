@@ -37,6 +37,7 @@ import type { AiAnswerLike } from './ai-answers.ts';
 import { aiAnswer } from './ai-answers.ts';
 import { sha256Hex } from './artifacts.ts';
 import { COMPETITORS, DEMO_APPS, KEYWORDS, LANGS, type Platform, REVIEW_LINES } from './content.ts';
+import { createFeedNet } from './custom.ts';
 import { dailySeries, rng } from './data.ts';
 import { failing } from './failures.ts';
 import { iconPng } from './images.ts';
@@ -249,6 +250,8 @@ export function createSeams(world: DemoWorld) {
         'ai',
       ),
     translateFetch: createTranslateFetch(world),
+    /** The network of the feed reader: the demo's blog (custom.ts). */
+    feedNet: createFeedNet(world),
     exchange: createExchange(),
     resolve: async () => [{ address: '93.184.216.34', family: 4 as const }],
     verifiers: () => async () => ({
