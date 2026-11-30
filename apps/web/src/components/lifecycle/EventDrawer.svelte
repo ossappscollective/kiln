@@ -9,7 +9,9 @@
   date for that release (docs/adr/0073-release-identity.md).
   When a vital moved clearly after a live event, the drawer offers "What could explain this?" (Suspects, read only when asked): ranked leads with their evidence,
   never a verdict (docs/adr/0076-suspects.md). `suspectsVital` (from the address) opens it at once for that vital.
-  Props: event (selected or null), api, win, onselect (another event of the same weeks), onclear, workspaceId and client (to read commits), suspectsVital? (open the leads of this vital).
+  A mark from outside Kiln (docs/adr/0078-custom-sources.md) says so ("Outside Kiln", its source and type) and shows its title, link, count and the day's marks (OutsideEvent); the
+  reading below it is the same as for any event, and the words never say the mark caused a move.
+  Props: event (selected or null), api, win, sourcesOff? (outside sources switched off: their events are not listed), onselect (another event of the same weeks), onclear, workspaceId and client (to read commits), suspectsVital? (open the leads of this vital).
 -->
 <script lang="ts">
   import { dateToDay, type LifecycleMetricId, type TimelineEventKind } from '@kiln/core';
@@ -24,6 +26,7 @@
     type LifecycleEventApi,
     caveatText,
     eventDayText,
+    eventLine,
     impactRows,
     metricColor,
     SAME_WEEKS_MAX,
@@ -35,6 +38,7 @@
   import ReleaseCommits from '../release-links/ReleaseCommits.svelte';
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
+  import OutsideEvent from './OutsideEvent.svelte';
   import Suspects from './Suspects.svelte';
   import WatchPanel from './WatchPanel.svelte';
 
@@ -43,6 +47,7 @@
     api,
     win,
     kinds = null,
+    sourcesOff = new Set<string>(),
     onselect,
     onclear,
     workspaceId,
@@ -61,6 +66,8 @@
     win: number;
     /** The kinds of change that are on (the others are not listed). */
     kinds?: ReadonlySet<TimelineEventKind> | null | undefined;
+    /** The outside sources that are switched off on the page (their events are not listed either). */
+    sourcesOff?: ReadonlySet<string> | undefined;
     onselect: (event: LifecycleEventApi) => void;
     onclear: () => void;
     /** The address asked for the leads of this vital: open them at once (the crash alert and the Releases page link here). */
@@ -75,7 +82,7 @@
   const watch = $derived(event ? watchForEvent(watches, event.id) : null);
 
   const rows = $derived<ImpactRow[]>(event ? impactRows(event, api.series) : []);
-  const near = $derived(event ? sameWeeks(api.events, event, 7, kinds) : []);
+  const near = $derived(event ? sameWeeks(api.events, event, 7, kinds, sourcesOff) : []);
   const caveats = $derived(
     rows.reduce<string[]>((all, r) => all.concat(r.caveats.filter((c) => all.indexOf(c) < 0)), []),
   );
@@ -138,6 +145,10 @@
         <Button variant="ghost" size="sm" onclick={onclear}>{t('lifecycle:drawer.clear')}</Button>
       </div>
     </div>
+
+    {#if event.kind === 'custom'}
+      <OutsideEvent {event} api={client} {workspaceId} appId={api.app.id} />
+    {/if}
 
     {#if watch}
       <WatchPanel {watch} api={client} {workspaceId} {canDismiss} {canRevert} onchanged={() => onwatchchanged?.()} />
@@ -237,7 +248,7 @@
           {#each near.slice(0, SAME_WEEKS_MAX) as e (e.id)}
             <li>
               <button type="button" class="bare link" onclick={() => onselect(e)}>
-                <span class="tabular">{eventDayText(e)}</span> · {eventText(e)}
+                <span class="tabular">{eventDayText(e)}</span> · {eventLine(e)}
               </button>
             </li>
           {/each}

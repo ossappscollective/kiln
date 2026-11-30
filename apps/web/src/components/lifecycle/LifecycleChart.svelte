@@ -8,7 +8,8 @@
   that day; the same words go to a screen reader through a live region. Enter selects the event of the day, Escape clears it. When an event is
   selected the days before and after it (its impact window, the anchor day left out) are shaded across the chart.
   View model: lib/lifecycle/lifecycle.ts. Props: api, layout, scale, average, shown (vitals on), markers (the lane), selected (event or null),
-  win (days each side), onselect (event or null).
+  win (days each side), onselect (event or null), lanes? (one lane per source from outside Kiln, docs/adr/0078-custom-sources.md: drawn under the lane of Kiln's own events, and their
+  events are in the hover list and the arrow-key reading like any other).
 -->
 <script lang="ts">
   import type { LifecycleMetricId } from '@kiln/core';
@@ -19,6 +20,7 @@
     type LifecycleEventApi,
     type Marker,
     type Scale,
+    type SourceLane,
     datesOf,
     eventDay,
     lastIndex,
@@ -27,12 +29,13 @@
     spreadLabels,
     stackedPanels,
     SPLIT_DASHES,
+    eventLine,
     stepDay,
+    TOOLTIP_EVENTS,
     tickText,
     tooltipRows,
     worseMark,
   } from '../../lib/lifecycle/lifecycle.ts';
-  import { eventText } from '../../lib/timeline/timeline.ts';
   import EventLane from './EventLane.svelte';
 
   let {
@@ -45,6 +48,7 @@
     selected,
     win,
     split = null,
+    lanes = [],
     onselect,
   }: {
     api: LifecycleApi;
@@ -57,6 +61,8 @@
     win: number;
     /** The split of the tracker's vital by version, drawn in its panel (stacked layout only); null when it is off or the backend cannot give it. */
     split?: NonNullable<LifecycleApi['tracker']>['versionSplit'] | undefined;
+    /** The lanes of the sources from outside Kiln that are on. */
+    lanes?: SourceLane[] | undefined;
     onselect: (event: LifecycleEventApi | null) => void;
   } = $props();
 
@@ -140,9 +146,13 @@
     return Math.max(0, Math.min(n - 1, Math.round(((px - PL) / (width - PL - PR)) * (n - 1))));
   }
 
+  // The events of a day: Kiln's own first, then each source's lane in order.
   const dayEvents = (i: number): LifecycleEventApi[] => {
     const day = dates[i];
-    return markers.filter((m) => dates[m.i] === day).reduce<LifecycleEventApi[]>((all, m) => all.concat(m.events), []);
+    return [markers, ...lanes.map((l) => l.markers)].reduce<LifecycleEventApi[]>(
+      (all, list) => all.concat(list.filter((m) => dates[m.i] === day).reduce<LifecycleEventApi[]>((some, m) => some.concat(m.events), [])),
+      [],
+    );
   };
 
   function onkeydown(event: KeyboardEvent) {
@@ -170,7 +180,7 @@
   const spoken = $derived(
     hover === null
       ? ''
-      : [formatDay(dates[hover] ?? '', true), ...rows.map((r) => `${r.name}: ${r.value}`), ...hoverEvents.map(eventText)].join('. '),
+      : [formatDay(dates[hover] ?? '', true), ...rows.map((r) => `${r.name}: ${r.value}`), ...hoverEvents.map(eventLine)].join('. '),
   );
   const title = $derived(t('lifecycle:chart.label', { days: n, lines: one.lines.length || panels.length }));
 </script>
@@ -273,14 +283,17 @@
       </ul>
       {#if hoverEvents.length > 0}
         <ul class="events">
-          {#each hoverEvents.slice(0, 3) as e (e.id)}<li>{eventText(e)}</li>{/each}
-          {#if hoverEvents.length > 3}<li>{t('lifecycle:tooltip.moreEvents', { count: hoverEvents.length - 3 })}</li>{/if}
+          {#each hoverEvents.slice(0, TOOLTIP_EVENTS) as e (e.id)}<li>{eventLine(e)}</li>{/each}
+          {#if hoverEvents.length > TOOLTIP_EVENTS}<li>{t('lifecycle:tooltip.moreEvents', { count: hoverEvents.length - TOOLTIP_EVENTS })}</li>{/if}
         </ul>
       {/if}
     </div>
   {/if}
 
   <EventLane {markers} xs={markers.map((m) => x(m.i))} {width} selectedId={selected?.id ?? null} {onselect} />
+  {#each lanes as lane (lane.id)}
+    <EventLane markers={lane.markers} xs={lane.markers.map((m) => x(m.i))} {width} selectedId={selected?.id ?? null} {onselect} outside={{ id: lane.id, name: lane.name, caption: lane.caption, css: lane.css, icon: lane.icon }} />
+  {/each}
   <div class="visually-hidden" id="{uid}-live" aria-live="polite">{spoken}</div>
 </div>
 

@@ -33,6 +33,7 @@
   import ReleaseSettingsSection from './settings/ReleaseSettingsSection.svelte';
   import RepositorySection from './settings/RepositorySection.svelte';
   import ReleaseLinksSection from '../release-links/ReleaseLinksSection.svelte';
+  import SourcesSection from '../sources/SourcesSection.svelte';
   import StoresSection from './settings/StoresSection.svelte';
   import Button from '../ui/Button.svelte';
   import Modal from '../ui/Modal.svelte';
@@ -106,6 +107,8 @@
       <ReleaseSettingsSection {api} {workspaceId} {role} {members} />
     {:else if current === ids.playBucket}
       <AnalyticsSection {api} {workspaceId} {role} {members} />
+    {:else if current === ids.sources}
+      <SourcesSection {api} {workspaceId} {role} {members} {now} />
     {:else if current === ids.notifications}
       <NotificationsSection {api} {workspaceId} {role} />
     {:else if current === ids.ai}

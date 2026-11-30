@@ -128,7 +128,7 @@
 
 {#snippet bar(item: ActivityItem)}
   {@const progress = progressOf(item)}
-  {@const step = stepLabel(item.step)}
+  {@const step = stepLabel(item.step, item.kind)}
   {#if progress.mode === 'steps'}
     <progress max={progress.total} value={progress.done} aria-label={t('shell:activity.progress.label', { name: nameOf(item) })}></progress>
     <p class="detail muted">{t('shell:activity.steps', { done: progress.done, total: progress.total })}{step ? ` · ${step}` : ''}</p>
