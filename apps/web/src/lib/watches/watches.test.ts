@@ -166,6 +166,17 @@ test("a subject is a person's title as written, a Kiln change from its label, or
   });
   assert.match(watchTitle(w), /and 1 more change$/);
   assert.equal(watchTitle(watch({ subjects: [] })), 'A change');
+  // A mark from outside Kiln never takes the title of a watch that also holds a change of Kiln's own.
+  const post = {
+    ...watch().subjects[0]!,
+    kind: 'custom',
+    key: 'c:s1:2026-11-10',
+    title: null,
+    label: { code: 'customMark', params: { source: 'Social posts', count: 1 } },
+  };
+  const mixed = watchTitle(watch({ subjects: [post, watch().subjects[0]!] }));
+  assert.doesNotMatch(mixed, /Social posts/);
+  assert.match(mixed, /and 1 more change$/);
 });
 
 test('where a watch stands: waiting for the release, waiting for data until a day, reading soon, finished, dismissed', () => {

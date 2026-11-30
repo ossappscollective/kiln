@@ -170,9 +170,9 @@ export function subjectText(s: Pick<WatchSubjectApi, 'kind' | 'title' | 'label'>
   return t('watches:subject.other', { kind: s.kind });
 }
 
-/** The one line of a watch: its first subject, and how many more reached the store the same day. */
+/** The one line of a watch: its first subject (a change of Kiln's own before a mark from outside), and how many more reached the store the same day. */
 export function watchTitle(w: Pick<WatchApi, 'subjects'>): string {
-  const first = w.subjects[0];
+  const first = w.subjects.find((s) => s.kind !== 'custom') ?? w.subjects[0];
   if (!first) return t('watches:subject.none');
   const more = w.subjects.length - 1;
   const text = subjectText(first);
