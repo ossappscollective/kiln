@@ -48,6 +48,10 @@ export const SUSPECT_EVIDENCE_CODES = [
   'unhandled_crash', // the SDK marked the event as unhandled: it ended the app
   'new_issues_in_release', // {count}: big issues first seen in this release
   'same_release', // {version}: the event belongs to the release that was live at the move
+  'issue_grew', // {release, before, after, days}: the issue has more events a day after the release than before it (before and after: events per day, one decimal)
+  'issue_flat', // {release, before, after, days}: no clear difference in events a day between the two windows
+  'issue_shrank', // {release, before, after, days}: fewer events a day after the release than before it
+  'issue_growth_unknown', // {reason}: not enough data to say (a reason of `GROWTH_REASONS`, or `not_available` when the tracker gives no daily counts)
 ] as const;
 export type SuspectEvidenceCode = (typeof SUSPECT_EVIDENCE_CODES)[number];
 
@@ -90,6 +94,20 @@ export type IssueFacts = Common & {
   firstInRelease: { release: string } | null;
   split: SplitFacts | null;
   unhandled: boolean | null;
+  /**
+   * Whether the issue's events a day grew after the release (docs/adr/0079-tracker-daily-counts.md). Null: not asked (no tracker, or no release for the move), which
+   * adds nothing and says nothing. `unknown` says why there is no answer.
+   */
+  growth?:
+    | {
+        state: 'grew' | 'flat' | 'shrank';
+        release: string;
+        before: number;
+        after: number;
+        days: number;
+      }
+    | { state: 'unknown'; reason: string }
+    | null;
 };
 export type SplitOnlyFacts = Common & { kind: 'version_split'; split: SplitFacts };
 export type OtherFacts = Common & {
@@ -102,13 +120,15 @@ export type SuspectFacts = ReleaseFacts | IssueFacts | SplitOnlyFacts | OtherFac
 /** The weights, per kind: a row adds up to the most that kind of suspect can score (1 for a release and a tracker issue, 0.7 for a version split alone, 0.4 for another event). */
 export const SUSPECT_WEIGHTS = {
   release: { time: 0.55, split: 0.25, newIssues: 0.2 },
+  // Growth after the release (0079) took 0.05 from time and 0.05 from volume; an issue with no daily counts simply cannot reach the 0.1 (it adds nothing).
   tracker_issue: {
-    time: 0.2,
-    volume: 0.25,
+    time: 0.15,
+    volume: 0.2,
     file: 0.2,
     firstInRelease: 0.15,
     split: 0.1,
     unhandled: 0.1,
+    growth: 0.1,
   },
   version_split: { split: 0.5, time: 0.2 },
   other: { time: 0.3, sameRelease: 0.1 },
@@ -248,6 +268,22 @@ export function scoreSuspect(
         points,
         evidence: { code: 'unhandled_crash', params: {}, points: round2(points) },
       });
+    }
+    const g = f.growth;
+    if (g && g.state === 'unknown') {
+      notes.push({ code: 'issue_growth_unknown', params: { reason: g.reason }, points: 0 });
+    } else if (g) {
+      // Only growth adds to the score; a flat or shrinking issue is shown and adds nothing (a score never goes down for being quiet: it only orders the leads).
+      const points = g.state === 'grew' ? w.growth : 0;
+      const code =
+        g.state === 'grew' ? 'issue_grew' : g.state === 'shrank' ? 'issue_shrank' : 'issue_flat';
+      const evidence: SuspectEvidence = {
+        code,
+        params: { release: g.release, before: g.before, after: g.after, days: g.days },
+        points: round2(points),
+      };
+      if (points > 0) parts.push({ points, evidence });
+      else notes.push(evidence);
     }
   } else if (f.kind === 'version_split') {
     const w = SUSPECT_WEIGHTS.version_split;

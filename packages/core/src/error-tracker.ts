@@ -26,6 +26,7 @@ export const TRACKER_CAPABILITIES = [
   'daily_crash_events', // events per day can be counted
   'daily_by_release', // those daily counts can be split by release
   'release_health', // crash-free users and sessions per day (Sentry sessions)
+  'issue_daily_counts', // events per day of one issue (docs/adr/0079-tracker-daily-counts.md)
 ] as const;
 export type TrackerCapability = (typeof TRACKER_CAPABILITIES)[number];
 export type TrackerSupport = 'yes' | 'partial' | 'no';
@@ -42,6 +43,7 @@ export const TRACKER_CAPABILITY_FEEDS: Readonly<Record<TrackerCapability, string
   daily_crash_events: 'crash_series',
   daily_by_release: 'version_split',
   release_health: 'crash_free',
+  issue_daily_counts: 'issue_growth',
 };
 
 /** The crash series a backend can feed to the Lifecycle page. */
@@ -119,3 +121,10 @@ export function normalizeTrackerBaseUrl(raw: string): TrackerUrlResult {
 export const TRACKER_SYNC_DAYS = 14;
 /** The most days of history a first sync asks for (a tracker keeps events for a limited time, and a count needs the events). */
 export const TRACKER_BACKFILL_DAYS = 30;
+
+/** The days of an issue's daily counts a sync reads again (today and the days just behind it: a tracker restates a day as late events arrive). Older days are final. */
+export const TRACKER_COUNT_WINDOW_DAYS = 3;
+/** The most issues whose daily counts one sync reads (the biggest that are new in the last 90 days): one call each at most on the backends that need one. */
+export const TRACKER_COUNT_ISSUES = 20;
+/** How far back an issue is worth a count: the same look back as the suspect finder. */
+export const TRACKER_COUNT_LOOKBACK_DAYS = 90;

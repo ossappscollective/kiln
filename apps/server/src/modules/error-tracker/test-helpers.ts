@@ -112,6 +112,7 @@ export async function dump(t: TrackerBoot) {
     'audit_events',
     'app_tracker_links',
     'tracker_issues',
+    'tracker_issue_days',
     'tracker_releases',
     'jobs',
     'release_links',

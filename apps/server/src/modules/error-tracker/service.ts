@@ -154,6 +154,13 @@ export type LinkView = {
     lastError: string | null;
     consecutiveFailures: number;
     lastSeriesDay: string | null;
+    /** The events per day step of the sync (ADR 0079): its own state, so a failure there does not read as a failed sync. */
+    dailyCounts: {
+      state: 'ok' | 'not_available' | 'failed' | null;
+      lastReadAt: number | null;
+      /** A code, never the tracker's text. */
+      lastError: string | null;
+    };
   };
 };
 
@@ -179,6 +186,11 @@ export const linkView = (l: store.TrackerLink): LinkView => ({
     lastError: l.lastError,
     consecutiveFailures: l.consecutiveFailures,
     lastSeriesDay: l.lastSeriesDay,
+    dailyCounts: {
+      state: l.dailyCounts.state,
+      lastReadAt: l.dailyCounts.at,
+      lastError: l.dailyCounts.error,
+    },
   },
 });
 
@@ -354,6 +366,8 @@ export type StatusView = {
     linkedReleases: number;
     seriesFirstDay: string | null;
     seriesLastDay: string | null;
+    /** The events per day kept for issues: how many issues, how many days, and the span. */
+    dailyCounts: { issues: number; days: number; firstDay: string | null; lastDay: string | null };
   } | null;
   /** Today (UTC): the tracker's newest day is today and partial until the next sync; the stores' numbers are two to five days late. */
   today: string;
@@ -400,6 +414,7 @@ export async function getAppTrackerStatus(
         linkedReleases: releases.filter((r) => r.storeVersion !== null).length,
         seriesFirstDay: first,
         seriesLastDay: last,
+        dailyCounts: await store.countStats(ctx.db, input.workspaceId, app.id),
       },
       today,
     },

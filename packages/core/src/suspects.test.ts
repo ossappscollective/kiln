@@ -258,6 +258,10 @@ test('every evidence code a score can emit is in the list the screens translate'
     issue({ file: { state: 'no_match' }, lagDays: -2 }),
     issue({ file: { state: 'not_read' }, lagDays: 0 }),
     issue({ file: { state: 'no_range' } }),
+    issue({ growth: { state: 'grew', release: 'v', before: 1, after: 9, days: 14 } }),
+    issue({ growth: { state: 'flat', release: 'v', before: 9, after: 9, days: 14 } }),
+    issue({ growth: { state: 'shrank', release: 'v', before: 9, after: 1, days: 14 } }),
+    issue({ growth: { state: 'unknown', reason: 'no_counts' } }),
     {
       kind: 'release' as const,
       lagDays: 0,
@@ -390,4 +394,67 @@ test('the version split: a count rise comes from the new version; a rate gap is 
     }),
     null,
   );
+});
+
+test('growth after the release: only "grew" adds points; flat, shrank and unknown are shown and add nothing', () => {
+  const base = scoreSuspect(issue({ growth: null }));
+  assert.ok(base);
+  assert.ok(!base.evidence.some((e) => e.code.startsWith('issue_')));
+  const grew = scoreSuspect(
+    issue({ growth: { state: 'grew', release: '2.8.0', before: 4.5, after: 31, days: 14 } }),
+  );
+  assert.ok(grew);
+  assert.equal(
+    Math.round((grew.score - base.score) * 100) / 100,
+    SUSPECT_WEIGHTS.tracker_issue.growth,
+    'growth adds its weight and nothing else',
+  );
+  const g = grew.evidence.find((e) => e.code === 'issue_grew');
+  assert.deepEqual(g?.params, { release: '2.8.0', before: 4.5, after: 31, days: 14 });
+  assert.equal(g?.points, SUSPECT_WEIGHTS.tracker_issue.growth);
+
+  for (const [state, code] of [
+    ['flat', 'issue_flat'],
+    ['shrank', 'issue_shrank'],
+  ] as const) {
+    const s = scoreSuspect(
+      issue({
+        growth: { state, release: '2.8.0', before: 10, after: state === 'flat' ? 10 : 2, days: 14 },
+      }),
+    );
+    assert.ok(s);
+    assert.equal(s.score, base.score, `${state} does not change the score`);
+    const e = s.evidence.find((x) => x.code === code);
+    assert.equal(e?.points, 0);
+    assert.equal(s.evidence.at(-1)?.code, code, 'a note with no points comes last');
+  }
+  const unknown = scoreSuspect(issue({ growth: { state: 'unknown', reason: 'no_counts' } }));
+  assert.ok(unknown);
+  assert.equal(unknown.score, base.score);
+  assert.deepEqual(unknown.evidence.at(-1), {
+    code: 'issue_growth_unknown',
+    params: { reason: 'no_counts' },
+    points: 0,
+  });
+});
+
+test('growth can reorder two otherwise equal tracker issues, and a quiet one never ranks below what it scored without counts', () => {
+  const grew = {
+    id: 'issue:a',
+    facts: issue({ growth: { state: 'grew', release: '2.8.0', before: 1, after: 9, days: 14 } }),
+  };
+  const flat = {
+    id: 'issue:0',
+    facts: issue({ growth: { state: 'flat', release: '2.8.0', before: 9, after: 9, days: 14 } }),
+  };
+  // Equal in everything else, the id would put `issue:0` first: growth puts the issue that grew ahead.
+  assert.deepEqual(
+    rankSuspects([flat, grew], 5).map((r) => r.id),
+    ['issue:a', 'issue:0'],
+  );
+  const without = scoreSuspect(issue({ growth: null }));
+  const quiet = scoreSuspect(
+    issue({ growth: { state: 'shrank', release: '2.8.0', before: 9, after: 1, days: 14 } }),
+  );
+  assert.equal(quiet?.score, without?.score);
 });

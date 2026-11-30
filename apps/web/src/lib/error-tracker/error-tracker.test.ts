@@ -32,6 +32,7 @@ const GLITCHTIP = caps({
   latest_event_frames: 'partial',
   daily_crash_events: 'partial',
   daily_by_release: 'partial',
+  issue_daily_counts: 'partial',
 });
 
 test('the checklist says what will and will not be shown, in the order that matters', () => {
@@ -42,6 +43,7 @@ test('the checklist says what will and will not be shown, in the order that matt
       'release_health',
       'daily_crash_events',
       'daily_by_release',
+      'issue_daily_counts',
       'issues',
       'issue_releases',
       'issue_users',
@@ -66,6 +68,7 @@ test('a partial capability states its limit; a plain yes or no states none', () 
   const of = (c: string) => rows.find((r) => r.capability === c) as (typeof rows)[number];
   assert.match(limitText(of('latest_event_frames')) ?? '', /debug files/);
   assert.match(limitText(of('daily_crash_events')) ?? '', /cap/);
+  assert.match(limitText(of('issue_daily_counts')) ?? '', /cap/);
   assert.equal(limitText(of('issues')), null);
   assert.equal(limitText(of('release_health')), null);
 });

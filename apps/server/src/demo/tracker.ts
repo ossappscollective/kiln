@@ -12,6 +12,9 @@ import type { DemoWorld } from './world.ts';
  *
  * The story is the same on both, so the Lifecycle page has something to say: the newest release went live 20 days before the demo's "now", the crashes rise after it and
  * a big new issue appears in it. Bundle ids and names are the demo's own; nothing here is real data.
+ *
+ * The simulated Sentry also answers `events-stats` for one issue (docs/adr/0079-tracker-daily-counts.md), so the suspect finder can say whether an issue grew after the
+ * release: NOTES-1A, 1B and 1C appear with 3.4.0 and grow after it, NOTES-1D (first seen four days before it) is steady on both sides.
  */
 
 export const DEMO_TRACKER_SENTRY = 'https://sentry.demo.example';
@@ -95,6 +98,20 @@ export function createTrackerFetch(world: DemoWorld): typeof fetch {
           firstSeen: t0() - 8 * DAY,
           lastSeen: t0() - 4 * 3_600_000,
           first: current,
+          last: current,
+        },
+        {
+          // First seen four days before 3.4.0, under 3.3.0, and as busy before the release as after it: the issue that did not grow.
+          id: '1005',
+          shortId: 'NOTES-1D',
+          title: 'Fatal error: Unexpectedly found nil while unwrapping an Optional value',
+          culprit: 'NoteStore.load',
+          level: 'fatal',
+          count: 340,
+          users: 150,
+          firstSeen: t0() - 24 * DAY,
+          lastSeen: t0() - 3_600_000,
+          first: old,
           last: current,
         },
         {
@@ -183,6 +200,7 @@ export function createTrackerFetch(world: DemoWorld): typeof fetch {
       },
       '1003': { filename: 'Notes/NoteCell.swift', function: 'NoteCell.configure(_:)', lineNo: 17 },
       '1004': { filename: 'Sync/SyncClient.swift', function: 'SyncClient.fetch()', lineNo: 203 },
+      '1005': { filename: 'Notes/NoteStore.swift', function: 'NoteStore.load()', lineNo: 64 },
     };
     return { ...(frames[id] ?? frames['1001']), inApp: true };
   };
@@ -211,6 +229,31 @@ export function createTrackerFetch(world: DemoWorld): typeof fetch {
     else if (by === '-first_seen' || by === 'new') list.sort((a, b) => b.firstSeen - a.firstSeen);
     else list.sort((a, b) => b.lastSeen - a.lastSeen);
     return list;
+  };
+
+  /**
+   * The events of a Notes issue on one UTC day, for `events-stats`. Deterministic. The three issues of 3.4.0 start with it and grow (1001 settles after a first spike, 1002 turns
+   * from a trickle to a steady flow, 1003 is a small steady stream); 1004 (old) and 1005 (four days before the release) are steady on both sides. Today is half a day.
+   */
+  const issueEvents = (i: Issue, d: number): number => {
+    const first = Math.floor(i.firstSeen / DAY) * DAY;
+    if (d < first || d > t0()) return 0;
+    const k = Math.round((d - first) / DAY);
+    const rate =
+      i.id === '1001'
+        ? 190 + 170 * 0.72 ** k
+        : i.id === '1002'
+          ? k < 5
+            ? 8
+            : 60
+          : i.id === '1003'
+            ? 5
+            : i.id === '1004'
+              ? 80
+              : 14;
+    const r = rng(`sentry:issue:${i.id}:${day(d)}`);
+    const partial = day(d) === day(t0()) ? 0.5 : 1;
+    return Math.max(0, Math.round(rate * partial * (0.85 + r() * 0.3)));
   };
 
   const sentry = (url: URL): Response => {
@@ -281,6 +324,19 @@ export function createTrackerFetch(world: DemoWorld): typeof fetch {
         firstRelease: { version: issue.first },
         lastRelease: { version: issue.last },
       });
+    }
+    if (p === '/api/0/organizations/demo-studio/events-stats/') {
+      const id = /^issue\.id:(\d+)$/.exec(url.searchParams.get('query') ?? '')?.[1];
+      const issue = n.issues.find((i) => i.id === id);
+      const start = Date.parse(`${(url.searchParams.get('start') ?? '').slice(0, 10)}T00:00:00Z`);
+      const end = Date.parse(`${(url.searchParams.get('end') ?? '').slice(0, 10)}T00:00:00Z`);
+      if (!issue || !Number.isFinite(start) || !Number.isFinite(end))
+        return json({ detail: 'bad query' }, {}, 400);
+      // One bucket per UTC day, zero filled, as Sentry answers.
+      const data: unknown[] = [];
+      for (let d = start; d <= end; d += DAY)
+        data.push([d / 1000, [{ count: issueEvents(issue, d) }]]);
+      return json({ data, start: start / 1000, end: (end + DAY) / 1000 });
     }
     if (p === '/api/0/organizations/demo-studio/sessions/') {
       const start = Date.parse(`${(url.searchParams.get('start') ?? '').slice(0, 10)}T00:00:00Z`);
@@ -425,8 +481,12 @@ export function createTrackerFetch(world: DemoWorld): typeof fetch {
         for (let i = 0; i < n; i++) {
           const at = d + Math.floor((1 - i / n) * (DAY - 1));
           const release = d >= release14 ? weather().current : weather().old;
+          // The issue of the event (`groupID`, as GlitchTip names it): one that was already first seen at that moment, the oldest one most often.
+          const open = weather().issues.filter((i) => i.firstSeen <= at);
+          const group = open[Math.floor(r() * r() * open.length)];
           events.push({
             dateCreated: iso(at),
+            ...(group ? { groupID: group.id } : {}),
             tags: [
               { key: 'release', value: release },
               { key: 'environment', value: 'production' },

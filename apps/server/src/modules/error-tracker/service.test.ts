@@ -252,6 +252,7 @@ dbTest(
     assert.equal(audit.length, 1);
     assert.deepEqual(Object.keys(JSON.parse(String(audit[0]?.detail))).sort(), [
       'appId',
+      'dailyCountDays',
       'issues',
       'linked',
       'points',
@@ -379,7 +380,7 @@ dbTest(
   },
 );
 
-dbTest('the progress of a sync is reported: four steps, a failure as a code', async (db) => {
+dbTest('the progress of a sync is reported: five steps, a failure as a code', async (db) => {
   const { t, appId } = await boot(db);
   await t.link(appId);
   await syncTracker(ctx(t), { workspaceId: t.workspaceId, appId, actor, trigger: 'job' });
@@ -387,8 +388,8 @@ dbTest('the progress of a sync is reported: four steps, a failure as a code', as
   const run = runs.find((r) => r.kind === 'error_tracker_sync');
   assert.ok(run, 'a run was recorded');
   assert.equal(run?.state, 'done');
-  assert.equal(run?.stepsTotal, 4);
-  assert.equal(run?.stepsDone, 4);
+  assert.equal(run?.stepsTotal, 5);
+  assert.equal(run?.stepsDone, 5);
 });
 
 dbTest(

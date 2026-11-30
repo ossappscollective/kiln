@@ -1,9 +1,13 @@
 import { TRACKER_CAPABILITIES, type TrackerCapabilities } from '@kiln/core';
+import { TrackerError } from './errors.ts';
 import type { TrackerHttp, TrackerResponse } from './http.ts';
 import { arr, dayOf, ms, num, rec, segment, str, topInAppFrame, unreadable } from './read.ts';
 import type {
   DailyPoint,
   DailySeries,
+  IssueCountRequest,
+  IssueDailyCounts,
+  IssueDailyResult,
   IssuePage,
   IssueQuery,
   ProbeResult,
@@ -23,6 +27,9 @@ import type {
  *   `issues/?project=&sort=digest_order|digested_event_count|last_seen&order=&state=&q=` (`friendly_id`, `digested_event_count`, `first_seen`, `last_seen`,
  *   `calculated_type`, `calculated_value`, `transaction`, `is_resolved`; NO release, NO users, NO level, NO link), `events/?issue=<id>&order=` and `events/{id}/` (the
  *   `data` payload; its shape is NOT documented, so the stack frames are read as Sentry shaped and are null when absent).
+ * - the events of one issue per day (docs/adr/0079-tracker-daily-counts.md): there is no statistic for an issue, so they are COUNTED from `events/?issue=<id>&order=desc`
+ *   (newest first by digest order; each result has `timestamp`, UNVERIFIED), at most `BUGSINK_COUNT_PAGES` pages per issue. A read that stops at the cap leaves out the oldest day it
+ *   saw (that day may have more events behind the cap). An events list with no readable timestamp is `not_available`, not guessed.
  * - `projects/{id}/event-counts/?start=&end=`: hourly buckets of the events of the project, UTC hour boundaries, at most 90 days. This is the only series: EVERY event
  *   of the project per day, not only crashes, and not split by release. No release health, no commits, no sessions.
  */
@@ -37,12 +44,17 @@ const CAPS: Record<string, 'yes' | 'partial' | 'no'> = {
   daily_crash_events: 'partial',
   daily_by_release: 'no',
   release_health: 'no',
+  // Counted from the events list of the issue (UNVERIFIED: the list's own fields come from the documentation, never from a live instance).
+  issue_daily_counts: 'partial',
 };
 export const BUGSINK_CAPABILITIES = Object.fromEntries(
   TRACKER_CAPABILITIES.map((c) => [c, CAPS[c] ?? 'no']),
 ) as unknown as TrackerCapabilities;
 
 const API = '/api/canonical/0';
+
+/** The most pages of an issue's events one count reads, and how many issues' events one sync counts: the cap that keeps a busy issue from becoming a download. */
+export const BUGSINK_COUNT_PAGES = 6;
 
 const SORT = {
   volume: 'sort=digested_event_count&order=desc',
@@ -196,6 +208,76 @@ export function createBugsinkAdapter(http: TrackerHttp): TrackerAdapter {
         points.push({ day, metric: 'crash_events', value: totals.get(day) ?? 0, release: null });
       }
       return { kind: 'crash_events', points, covered: { from: coveredFrom, to: query.to }, notes };
+    },
+
+    async issueDailyCounts(
+      _ref,
+      requests: readonly IssueCountRequest[],
+    ): Promise<IssueDailyResult> {
+      const issues: IssueDailyCounts[] = [];
+      const notes: string[] = ['events_counted'];
+      const today = dayOf(http.now());
+      for (const r of requests) {
+        const to = r.to < today ? r.to : today;
+        const startMs = Date.parse(`${r.from}T00:00:00Z`);
+        if (!Number.isFinite(startMs) || to < r.from) continue;
+        let seen = 0;
+        let reachedBack = false;
+        const stamps: number[] = [];
+        let truncated = false;
+        try {
+          const page = await http.pages<number | null>(
+            `${API}/events/?issue=${segment(r.issueId)}&order=desc`,
+            (body) => {
+              const out: (number | null)[] = [];
+              for (const v of results(body)) {
+                const e = rec(v);
+                const at = e ? (ms(e.timestamp) ?? ms(e.ingested_at)) : null;
+                seen += 1;
+                if (at !== null && at < startMs) reachedBack = true;
+                out.push(at);
+              }
+              return out;
+            },
+            (res) => (reachedBack ? null : nextOfBody(res)),
+            { maxPages: BUGSINK_COUNT_PAGES, maxItems: 100_000 },
+          );
+          truncated = page.truncated;
+          for (const at of page.items) if (at !== null) stamps.push(at);
+        } catch (error) {
+          // An issue the tracker no longer has: it has no counts, the others go on.
+          if (error instanceof TrackerError && error.code === 'tracker_not_found') continue;
+          throw error;
+        }
+        // Events that do not say when they happened cannot be counted by day.
+        if (seen > 0 && stamps.length === 0)
+          return { state: 'not_available', issues: [], notes: [] };
+        const perDay = new Map<string, number>();
+        let oldest: string | null = null;
+        for (const at of stamps) {
+          const d = dayOf(at);
+          perDay.set(d, (perDay.get(d) ?? 0) + 1);
+          if (oldest === null || d < oldest) oldest = d;
+        }
+        let from = r.from;
+        if (truncated && !reachedBack && oldest !== null) {
+          // Newest first: the oldest day read may have more events behind the cap, so it is left out.
+          if (!notes.includes('cut')) notes.push('cut');
+          const next = dayOf(Date.parse(`${oldest}T00:00:00Z`) + 86_400_000);
+          if (next > from) from = next;
+        }
+        const counts: IssueDailyCounts['counts'] = [];
+        for (
+          let t = Date.parse(`${from}T00:00:00Z`);
+          t <= Date.parse(`${to}T00:00:00Z`);
+          t += 86_400_000
+        ) {
+          const day = dayOf(t);
+          counts.push({ day, count: perDay.get(day) ?? 0 });
+        }
+        issues.push({ issueId: r.issueId, counts });
+      }
+      return { state: 'ok', issues, notes };
     },
   };
   return adapter;

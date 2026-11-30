@@ -42,6 +42,12 @@ export type TrackerLink = {
   /** The newest day the daily series was read for. */
   lastSeriesDay: string | null;
   seriesKind: 'crash_free' | 'crash_events' | 'none' | null;
+  /** The events per day step of the sync (docs/adr/0079-tracker-daily-counts.md). `state` is null before the first read. */
+  dailyCounts: {
+    state: 'ok' | 'not_available' | 'failed' | null;
+    at: number | null;
+    error: string | null;
+  };
 };
 
 const SELECT = `SELECT l.*, c.label AS credential_label, c.kind AS credential_kind
@@ -89,6 +95,16 @@ const toLink = (r: Row): TrackerLink => {
     consecutiveFailures: Number(r.consecutive_failures ?? 0),
     lastSeriesDay: mapOrNull(r.last_series_day, String),
     seriesKind: kind === 'crash_free' || kind === 'crash_events' || kind === 'none' ? kind : null,
+    dailyCounts: {
+      state:
+        r.daily_counts_state === 'ok' ||
+        r.daily_counts_state === 'not_available' ||
+        r.daily_counts_state === 'failed'
+          ? r.daily_counts_state
+          : null,
+      at: mapOrNull(r.daily_counts_at, Number),
+      error: mapOrNull(r.daily_counts_error, String),
+    },
   };
 };
 
@@ -162,13 +178,13 @@ export async function saveLink(sql: Sql, i: LinkInput): Promise<void> {
   );
 }
 
-/** Everything the tracker gave for an app record: the issues, the release names, the daily numbers (source `error_tracker`) and the name on a release link. */
+/** Everything the tracker gave for an app record: the issues, their events per day, the release names, the daily numbers (source `error_tracker`) and the name on a release link. */
 export async function clearTrackerData(
   sql: Sql,
   workspaceId: string,
   appId: string,
 ): Promise<void> {
-  for (const table of ['tracker_issues', 'tracker_releases']) {
+  for (const table of ['tracker_issues', 'tracker_issue_days', 'tracker_releases']) {
     await sql.execute(`DELETE FROM ${table} WHERE app_id = ? AND workspace_id = ?`, [
       appId,
       workspaceId,
@@ -499,4 +515,150 @@ export async function linkedNames(sql: Sql, workspaceId: string, appId: string, 
     [workspaceId, appId, platform],
   );
   return rows.map((r) => ({ version: String(r.version), name: String(r.tracker_release) }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Events per day of an issue (migration 80, docs/adr/0079-tracker-daily-counts.md)
+
+/**
+ * The issues whose daily counts a sync reads: first seen since `firstSeenFrom`, the biggest first. These are the issues the suspect finder can look at (new in a
+ * release, or first seen around a move), bounded.
+ */
+export async function listCountIssues(
+  sql: Sql,
+  workspaceId: string,
+  appId: string,
+  input: { firstSeenFrom: number; limit: number },
+): Promise<Array<{ trackerIssueId: string; events: number }>> {
+  const rows = await sql.query(
+    `SELECT tracker_issue_id, events FROM tracker_issues
+      WHERE workspace_id = ? AND app_id = ? AND first_seen IS NOT NULL AND first_seen >= ?
+      ORDER BY events DESC, tracker_issue_id LIMIT ${Math.min(Math.max(Math.trunc(input.limit), 1), 200)}`,
+    [workspaceId, appId, input.firstSeenFrom],
+  );
+  return rows.map((r) => ({
+    trackerIssueId: String(r.tracker_issue_id),
+    events: Number(r.events),
+  }));
+}
+
+/** The newest day stored for each of these issues (an issue with no row is absent): where a sync's window starts. */
+export async function newestCountDays(
+  sql: Sql,
+  workspaceId: string,
+  appId: string,
+  issueIds: readonly string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (issueIds.length === 0) return out;
+  const rows = await sql.query(
+    `SELECT tracker_issue_id, MAX(day) AS day FROM tracker_issue_days
+      WHERE workspace_id = ? AND app_id = ? AND tracker_issue_id IN (${issueIds.map(() => '?').join(', ')})
+      GROUP BY tracker_issue_id`,
+    [workspaceId, appId, ...issueIds],
+  );
+  for (const r of rows) out.set(String(r.tracker_issue_id), String(r.day));
+  return out;
+}
+
+export type IssueDayWrite = { trackerIssueId: string; day: string; events: number };
+
+/**
+ * Writes the days a sync read. A day written again takes the new count and the new fetch date; a day the sync did not ask for is not touched, so a settled day keeps
+ * the date it was fetched. Whole numbers only: a count is never negative.
+ */
+export async function upsertIssueDays(
+  sql: Sql,
+  input: { workspaceId: string; appId: string; at: number },
+  rows: readonly IssueDayWrite[],
+): Promise<number> {
+  let written = 0;
+  for (const r of rows) {
+    written += await sql.execute(
+      `INSERT INTO tracker_issue_days (app_id, tracker_issue_id, day, workspace_id, events, fetched_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (app_id, tracker_issue_id, day) DO UPDATE SET events = excluded.events, fetched_at = excluded.fetched_at`,
+      [
+        input.appId,
+        r.trackerIssueId.slice(0, 100),
+        r.day,
+        input.workspaceId,
+        Math.max(0, Math.trunc(r.events)),
+        input.at,
+      ],
+    );
+  }
+  return written;
+}
+
+/** The stored events per day of these issues from `from` to `to`: issue to day to count. A day that is not in a map was not read. */
+export async function readIssueDays(
+  sql: Sql,
+  workspaceId: string,
+  appId: string,
+  issueIds: readonly string[],
+  from: string,
+  to: string,
+): Promise<Map<string, Map<string, number>>> {
+  const out = new Map<string, Map<string, number>>();
+  if (issueIds.length === 0) return out;
+  const rows = await sql.query(
+    `SELECT tracker_issue_id, day, events FROM tracker_issue_days
+      WHERE workspace_id = ? AND app_id = ? AND day >= ? AND day <= ? AND tracker_issue_id IN (${issueIds.map(() => '?').join(', ')})
+      ORDER BY day`,
+    [workspaceId, appId, from, to, ...issueIds],
+  );
+  for (const r of rows) {
+    const id = String(r.tracker_issue_id);
+    const days = out.get(id) ?? new Map<string, number>();
+    days.set(String(r.day), Number(r.events));
+    out.set(id, days);
+  }
+  return out;
+}
+
+export type CountStats = {
+  issues: number;
+  days: number;
+  firstDay: string | null;
+  lastDay: string | null;
+};
+
+export async function countStats(
+  sql: Sql,
+  workspaceId: string,
+  appId: string,
+): Promise<CountStats> {
+  const [row] = await sql.query(
+    `SELECT COUNT(DISTINCT tracker_issue_id) AS issues, COUNT(*) AS days, MIN(day) AS first_day, MAX(day) AS last_day
+       FROM tracker_issue_days WHERE workspace_id = ? AND app_id = ?`,
+    [workspaceId, appId],
+  );
+  return {
+    issues: Number(row?.issues ?? 0),
+    days: Number(row?.days ?? 0),
+    firstDay: mapOrNull(row?.first_day, String),
+    lastDay: mapOrNull(row?.last_day, String),
+  };
+}
+
+/** The state of the events per day step of the sync: a read that worked, one the backend cannot give, or a failure as a CODE. The rest of the sync is not affected. */
+export async function recordDailyCounts(
+  sql: Sql,
+  workspaceId: string,
+  appId: string,
+  input: { state: 'ok' | 'not_available' | 'failed'; at: number; error: string | null },
+): Promise<void> {
+  // A failure keeps the moment of the last good read.
+  if (input.state === 'failed') {
+    await sql.execute(
+      'UPDATE app_tracker_links SET daily_counts_state = ?, daily_counts_error = ? WHERE app_id = ? AND workspace_id = ?',
+      [input.state, (input.error ?? 'tracker_unavailable').slice(0, 60), appId, workspaceId],
+    );
+    return;
+  }
+  await sql.execute(
+    'UPDATE app_tracker_links SET daily_counts_state = ?, daily_counts_at = ?, daily_counts_error = NULL WHERE app_id = ? AND workspace_id = ?',
+    [input.state, input.at, appId, workspaceId],
+  );
 }

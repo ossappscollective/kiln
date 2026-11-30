@@ -15,7 +15,7 @@ malformed `Link` header, issues of several apps in one project, and a `userCount
 
 1. **One small adapter interface, one adapter per backend, a capability probe.** `TrackerAdapter` (`packages/connectors/src/error-tracker/types.ts`): `probe`, `listProjects`,
    `listEnvironments`, `listReleases`, `listIssues`, `getIssue`, `latestEvent` (the top in-app frame with a file, when the backend gives it) and `dailyCrashSeries`. Each backend
-   states `capabilities` (`yes`, `partial`, `no` for nine capabilities, core `error-tracker.ts`); connecting asks the tracker and the screen says what **will and will not be shown**
+   states `capabilities` (`yes`, `partial`, `no` for ten capabilities, core `error-tracker.ts`; the tenth, `issue_daily_counts`, is [0079](0079-tracker-daily-counts.md)); connecting asks the tracker and the screen says what **will and will not be shown**
    (and a `partial` states its limit). The module speaks one vocabulary; the adapter owns the backend's sort words, query words, paging and shapes.
 2. **Access is a base URL and a token, like an MCP configuration.** One workspace credential of the new kind `error_tracker` (a JSON secret `{ baseUrl, token, backend? }`; encrypted, bound
    to its owner, never returned; its address is shown as a non secret identifier, the token never). No OAuth: GlitchTip and Bugsink have plain tokens, so OAuth would only work for
@@ -45,7 +45,7 @@ malformed `Link` header, issues of several apps in one project, and a `userCount
    version is compared as written, another app's bundle id or another platform's variant is **ignored** (one tracker project held two apps), a build the store contradicts is a conflict, a name
    already on a release link wins. The sync stores the link in `tracker_releases.store_version` and fills `release_links.tracker_release` **only on rows that already exist** (nothing writes
    a release link by itself, as in 0073). Issues and releases of another app of the same project are left out.
-7. **Sync.** Queue job `error_tracker.sync` (kind `error_tracker_sync`, steps `projects`, `releases`, `series`, `issues`, reported with `jobProgress.track`) once a day per connected app
+7. **Sync.** Queue job `error_tracker.sync` (kind `error_tracker_sync`, steps `projects`, `releases`, `series`, `issues`, and since [0079](0079-tracker-daily-counts.md) `counts`, reported with `jobProgress.track`) once a day per connected app
    (`KILN_TRACKER_INTERVAL_MINUTES`, default 1440, `0` off) and on demand (`POST .../error-tracker/sync`, a job). Incremental by day: from two days behind the newest stored day (the tracker
    restates a day); the first read goes 30 days back (90 on Sentry). Rate limits: `Retry-After` and `X-Sentry-Rate-Limit-*` pause the next request (bounded), a long wait is an error with the
    seconds; a failure is a code, counted, and the scheduler backs off by it. **Honest lag:** tracker numbers are fresh (the newest day is today and partial until the next sync), the stores' are two

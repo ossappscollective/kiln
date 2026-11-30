@@ -17,6 +17,9 @@ import {
 import type {
   DailyPoint,
   DailySeries,
+  IssueCountRequest,
+  IssueDailyCounts,
+  IssueDailyResult,
   IssuePage,
   IssueQuery,
   ProbeResult,
@@ -52,6 +55,8 @@ const CAPS: Record<string, 'yes' | 'partial' | 'no'> = {
   daily_crash_events: 'partial',
   daily_by_release: 'partial',
   release_health: 'no',
+  // Counted from the events list of the project (`groupID` is on every event, verified in a fixture), newest first under a cap: exact for the days it reaches.
+  issue_daily_counts: 'partial',
 };
 export const GLITCHTIP_CAPABILITIES = Object.fromEntries(
   TRACKER_CAPABILITIES.map((c) => [c, CAPS[c] ?? 'no']),
@@ -70,6 +75,97 @@ const needOrg = (ref: TrackerProjectRef): string => {
 };
 
 export function createGlitchtipAdapter(http: TrackerHttp): TrackerAdapter {
+  type Counted = {
+    day: string;
+    release: string | null;
+    crash: boolean;
+    /** The issue the event belongs to (`groupID`), null when the event does not say. */
+    group: string | null;
+  };
+  type EventsRead = { items: Counted[]; truncated: boolean; from: string; to: string };
+  /** The last read of the events list: the crash series and the issue counts of one sync share one pass over the (large) events (about 46 KB each). */
+  let last: {
+    key: string;
+    at: number;
+    read: EventsRead;
+    asked: { from: string; to: string };
+  } | null = null;
+
+  /**
+   * The events of the project from `from` to `to` (UTC days), newest first under the cap of pages. `from` of the answer is the first day the read is complete for: a
+   * read that hits the cap leaves out the oldest day it saw. Null when the range is not usable. A read that covers a later ask (same project and environment, within a
+   * minute) is reused.
+   */
+  async function readEvents(
+    ref: TrackerProjectRef,
+    fromDay: string,
+    toDay: string,
+  ): Promise<EventsRead | null> {
+    const start = Date.parse(`${fromDay}T00:00:00Z`);
+    const end = Date.parse(`${toDay}T00:00:00Z`) + 86_400_000;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+    const key = `${ref.projectId}\u0000${ref.organization ?? ''}\u0000${ref.environment ?? ''}`;
+    if (
+      last &&
+      last.key === key &&
+      http.now() - last.at < 60_000 &&
+      last.asked.from <= fromDay &&
+      last.asked.to >= toDay
+    ) {
+      const from = last.read.from > fromDay ? last.read.from : fromDay;
+      return { ...last.read, from, to: toDay };
+    }
+    const params = [
+      `limit=${GLITCHTIP_EVENT_PAGE}`,
+      `start=${encodeURIComponent(new Date(start).toISOString().replace('.000Z', 'Z'))}`,
+      `end=${encodeURIComponent(new Date(end).toISOString().replace('.000Z', 'Z'))}`,
+    ];
+    const path = `/api/0/projects/${needOrg(ref)}/${segment(ref.projectSlug)}/events/?${params.join('&')}`;
+    const { items, truncated } = await http.pages<Counted>(
+      path,
+      (body) => {
+        const out: Counted[] = [];
+        for (const v of arr(body)) {
+          const e = rec(v);
+          const at = e && (ms(e.dateCreated) ?? ms(e.date_created));
+          if (!e || at === null || at === undefined) continue;
+          const env = arr(e.tags)
+            .map(rec)
+            .find((t) => t?.key === 'environment');
+          if (ref.environment && str(env?.value) !== ref.environment) continue;
+          const group = e.groupID ?? e.group_id;
+          out.push({
+            day: dayOf(at),
+            release: releaseTag(e.tags),
+            crash: exceptionOf(arr(e.entries)).handled === false,
+            group:
+              typeof group === 'string' && group
+                ? group
+                : typeof group === 'number'
+                  ? String(group)
+                  : null,
+          });
+        }
+        return out;
+      },
+      (r) => nextFromLinkHeader(r.headers.get('link')),
+      {
+        maxPages: GLITCHTIP_EVENT_PAGES,
+        maxItems: GLITCHTIP_EVENT_PAGE * GLITCHTIP_EVENT_PAGES,
+        maxBytes: EVENTS_MAX_BYTES,
+      },
+    );
+    let from = fromDay;
+    if (truncated) {
+      // Newest first: the oldest day read may have more events behind the cap, so it is left out.
+      const oldest = items.reduce((m, e) => (e.day < m ? e.day : m), toDay);
+      from = dayOf(Date.parse(`${oldest}T00:00:00Z`) + 86_400_000);
+    }
+    const read: EventsRead = { items, truncated, from, to: toDay };
+    last = { key, at: http.now(), read, asked: { from: fromDay, to: toDay } };
+    return read;
+  }
+
   const adapter: TrackerAdapter = {
     backend: 'glitchtip',
     capabilities: GLITCHTIP_CAPABILITIES,
@@ -208,54 +304,13 @@ export function createGlitchtipAdapter(http: TrackerHttp): TrackerAdapter {
     },
 
     async dailyCrashSeries(ref, query): Promise<DailySeries> {
-      const start = Date.parse(`${query.from}T00:00:00Z`);
-      const end = Date.parse(`${query.to}T00:00:00Z`) + 86_400_000;
-      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
+      const read = await readEvents(ref, query.from, query.to);
+      if (read === null)
         return { kind: 'crash_events', points: [], covered: null, notes: ['events_counted'] };
-      const params = [
-        `limit=${GLITCHTIP_EVENT_PAGE}`,
-        `start=${encodeURIComponent(new Date(start).toISOString().replace('.000Z', 'Z'))}`,
-        `end=${encodeURIComponent(new Date(end).toISOString().replace('.000Z', 'Z'))}`,
-      ];
-      const path = `/api/0/projects/${needOrg(ref)}/${segment(ref.projectSlug)}/events/?${params.join('&')}`;
-      type Counted = { day: string; release: string | null; crash: boolean };
-      const { items, truncated } = await http.pages<Counted>(
-        path,
-        (body) => {
-          const out: Counted[] = [];
-          for (const v of arr(body)) {
-            const e = rec(v);
-            const at = e && (ms(e.dateCreated) ?? ms(e.date_created));
-            if (!e || at === null || at === undefined) continue;
-            const env = arr(e.tags)
-              .map(rec)
-              .find((t) => t?.key === 'environment');
-            if (ref.environment && str(env?.value) !== ref.environment) continue;
-            out.push({
-              day: dayOf(at),
-              release: releaseTag(e.tags),
-              crash: exceptionOf(arr(e.entries)).handled === false,
-            });
-          }
-          return out;
-        },
-        (r) => nextFromLinkHeader(r.headers.get('link')),
-        {
-          maxPages: GLITCHTIP_EVENT_PAGES,
-          maxItems: GLITCHTIP_EVENT_PAGE * GLITCHTIP_EVENT_PAGES,
-          maxBytes: EVENTS_MAX_BYTES,
-        },
-      );
       const notes = ['events_counted'];
-      let from = query.from;
-      if (truncated) {
-        // Newest first: the oldest day read may have more events behind the cap, so it is left out.
-        notes.push('cut');
-        const oldest = items.reduce((m, e) => (e.day < m ? e.day : m), query.to);
-        const next = new Date(Date.parse(`${oldest}T00:00:00Z`) + 86_400_000);
-        from = dayOf(next.getTime());
-        if (from > query.to) return { kind: 'crash_events', points: [], covered: null, notes };
-      }
+      const { items, from } = read;
+      if (read.truncated) notes.push('cut');
+      if (from > query.to) return { kind: 'crash_events', points: [], covered: null, notes };
       const totals = new Map<string, number>();
       const split = new Map<string, number>();
       for (
@@ -280,6 +335,44 @@ export function createGlitchtipAdapter(http: TrackerHttp): TrackerAdapter {
         points.push({ day, metric: 'crash_events', value, release });
       }
       return { kind: 'crash_events', points, covered: { from, to: query.to }, notes };
+    },
+
+    async issueDailyCounts(ref, requests: readonly IssueCountRequest[]): Promise<IssueDailyResult> {
+      const notes = ['events_counted'];
+      if (requests.length === 0) return { state: 'ok', issues: [], notes };
+      const first = requests.reduce((m, r) => (r.from < m ? r.from : m), requests[0]?.from ?? '');
+      const last = requests.reduce((m, r) => (r.to > m ? r.to : m), requests[0]?.to ?? '');
+      const read = await readEvents(ref, first, last);
+      if (read === null) return { state: 'ok', issues: [], notes };
+      // Events that name no issue (another version of the API) cannot be attributed: a zero for an issue would be invented.
+      if (read.items.length > 0 && read.items.every((e) => e.group === null))
+        return { state: 'not_available', issues: [], notes: [] };
+      if (read.truncated) notes.push('cut');
+      // One tally for every issue: the events of the project by group (the issue) and day.
+      const tally = new Map<string, Map<string, number>>();
+      for (const e of read.items) {
+        if (e.group === null) continue;
+        const days = tally.get(e.group) ?? new Map<string, number>();
+        days.set(e.day, (days.get(e.day) ?? 0) + 1);
+        tally.set(e.group, days);
+      }
+      const issues: IssueDailyCounts[] = [];
+      for (const r of requests) {
+        // The days of a cut read start after the oldest day it saw (that day may have more events behind the cap). A quiet day inside what was read is a written zero.
+        const from = r.from > read.from ? r.from : read.from;
+        const counts: IssueDailyCounts['counts'] = [];
+        const days = tally.get(r.issueId);
+        for (
+          let t = Date.parse(`${from}T00:00:00Z`);
+          t <= Date.parse(`${r.to}T00:00:00Z`);
+          t += 86_400_000
+        ) {
+          const day = dayOf(t);
+          counts.push({ day, count: days?.get(day) ?? 0 });
+        }
+        issues.push({ issueId: r.issueId, counts });
+      }
+      return { state: 'ok', issues, notes };
     },
   };
   return adapter;

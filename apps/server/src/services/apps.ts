@@ -611,7 +611,12 @@ export async function deleteApp(
       input.workspaceId,
     ]);
     // The link to the app's error tracker project and what it gave (modules/error-tracker; the daily numbers go with the analytics rows).
-    for (const table of ['app_tracker_links', 'tracker_issues', 'tracker_releases']) {
+    for (const table of [
+      'app_tracker_links',
+      'tracker_issues',
+      'tracker_issue_days',
+      'tracker_releases',
+    ]) {
       await tx.execute(`DELETE FROM ${table} WHERE app_id = ? AND workspace_id = ?`, [
         input.id,
         input.workspaceId,

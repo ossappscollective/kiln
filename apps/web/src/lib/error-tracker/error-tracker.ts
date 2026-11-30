@@ -59,6 +59,12 @@ export type TrackerLinkApi = {
     lastError: string | null;
     consecutiveFailures: number;
     lastSeriesDay: string | null;
+    /** The events per day step of the sync (ADR 0079); absent from an older server. */
+    dailyCounts?: {
+      state: 'ok' | 'not_available' | 'failed' | null;
+      lastReadAt: number | null;
+      lastError: string | null;
+    };
   };
 };
 
@@ -72,6 +78,7 @@ export type TrackerStatusApi = {
     linkedReleases: number;
     seriesFirstDay: string | null;
     seriesLastDay: string | null;
+    dailyCounts?: { issues: number; days: number; firstDay: string | null; lastDay: string | null };
   } | null;
   today: string;
 };
@@ -97,6 +104,7 @@ const feedKeys: Record<TrackerCapability, string> = {
   daily_crash_events: k('error-tracker:feeds.dailyCrashEvents'),
   daily_by_release: k('error-tracker:feeds.dailyByRelease'),
   release_health: k('error-tracker:feeds.releaseHealth'),
+  issue_daily_counts: k('error-tracker:feeds.issueDailyCounts'),
 };
 
 /** The capabilities a person is told about, in the order that matters: what the chart gets first, then the issues. */
@@ -104,6 +112,7 @@ export const CHECKLIST_ORDER: readonly TrackerCapability[] = [
   'release_health',
   'daily_crash_events',
   'daily_by_release',
+  'issue_daily_counts',
   'issues',
   'issue_releases',
   'issue_users',
@@ -137,6 +146,7 @@ const limitKeys: Partial<Record<TrackerCapability, string>> = {
   daily_crash_events: k('error-tracker:limit.dailyCrashEvents'),
   daily_by_release: k('error-tracker:limit.dailyByRelease'),
   issue_releases: k('error-tracker:limit.issueReleases'),
+  issue_daily_counts: k('error-tracker:limit.issueDailyCounts'),
 };
 /** The limit of a `partial` capability, as a sentence; null for a plain `yes` or `no`. */
 export const limitText = (r: Pick<ChecklistRow, 'capability' | 'support'>): string | null => {

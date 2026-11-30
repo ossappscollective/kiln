@@ -4,12 +4,14 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after } from 'node:test';
+import { SUSPECT_WEIGHTS } from '@kiln/core';
 import { dbTest } from '@kiln/db/testing';
 import { glitchtipFixture } from '../../../../../packages/connectors/src/error-tracker/test-helpers.ts';
 import { createCloneReads } from '../../services/clone-reads.ts';
 import { bootCi } from '../ci/test-helpers.ts';
 import { syncTracker } from '../error-tracker/sync.ts';
 import {
+  event,
   type FakeRoutesInput,
   fakeTrackerFor,
   glitchtipRoutes,
@@ -117,6 +119,8 @@ type Options = {
   repository?: boolean;
   issues?: object[];
   extra?: FakeRoutesInput;
+  /** The events of the project the fake tracker lists (they carry `groupID`, as a real GlitchTip does): the daily counts of the issues are counted from them. */
+  events?: object[];
 };
 
 async function boot(db: Parameters<typeof bootCi>[0], options: Options = {}) {
@@ -154,6 +158,9 @@ async function boot(db: Parameters<typeof bootCi>[0], options: Options = {}) {
         ...latest('9001', 'event-latest-js'),
         ...latest('9002', 'event-latest-native'),
         ...latest('9003', 'event-latest-hang'),
+        ...(options.events
+          ? { '/api/0/projects/acme/scanner/events/': { body: options.events } }
+          : {}),
         ...options.extra,
       },
     }),
@@ -685,6 +692,164 @@ dbTest(
       refused.body.error.message,
       /no such tool for this token/,
       'the tool is not offered without analytics.read',
+    );
+  },
+);
+
+// ---------------------------------------------------------------------------------------------
+// Growth after the release (docs/adr/0079-tracker-daily-counts.md)
+
+/** `n` events of one issue on each day from `from` to `to` (inclusive). A real GlitchTip names the issue of an event in `groupID`. */
+const perDay = (group: string, from: string, to: string, n: number) => {
+  const out: object[] = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86_400_000)
+    for (let i = 0; i < n; i++)
+      out.push({
+        ...event(`${new Date(t).toISOString().slice(0, 10)}T${10 + i}:00:00Z`, RELEASE_92, null),
+        groupID: group,
+      });
+  return out;
+};
+
+/** The release 2.00.1 went live on 20 November; the issues are counted from the events the sync read on the 28th (30 days back). */
+const growthEvents = () => [
+  // 9001: 1 a day before the release, 6 a day after it.
+  ...perDay('9001', '2026-11-13', '2026-11-19', 1),
+  ...perDay('9001', '2026-11-21', '2026-11-27', 6),
+  // 9002: 5 a day on both sides.
+  ...perDay('9002', '2026-11-13', '2026-11-19', 5),
+  ...perDay('9002', '2026-11-21', '2026-11-27', 5),
+  // 9003: 8 a day before, 1 after.
+  ...perDay('9003', '2026-11-13', '2026-11-19', 8),
+  ...perDay('9003', '2026-11-21', '2026-11-27', 1),
+];
+
+dbTest(
+  'an issue that grew after the release, one that did not, one that shrank: each says so with its numbers; only growth adds to the score',
+  async (db) => {
+    const { suspects } = await boot(db, { events: growthEvents() });
+    const res = await suspects('vital=crash&day=2026-11-20&days=7');
+    assert.equal(res.status, 200, res.text);
+    const b = res.body;
+    assert.equal(b.tracker.dailyCounts.state, 'ok');
+    const g = (id: string) => byId(b, id).issue.growth;
+    assert.equal(g('issue:9001').state, 'grew');
+    assert.equal(g('issue:9001').before.perDay, 1);
+    assert.equal(g('issue:9001').after.perDay, 6);
+    assert.equal(g('issue:9001').release.version, '2.00.1');
+    assert.equal(g('issue:9001').release.day, '2026-11-20');
+    assert.ok(g('issue:9001').confidence > 0.99);
+    assert.equal(g('issue:9002').state, 'flat');
+    assert.equal(g('issue:9003').state, 'shrank');
+    assert.ok(
+      g('issue:9001').series.some(
+        (p: { day: string; events: number }) => p.day === '2026-11-22' && p.events === 6,
+      ),
+      'the days that were read, for the panel',
+    );
+
+    const evidence = (id: string, code: string) =>
+      byId(b, id).evidence.find((e: { code: string }) => e.code === code);
+    assert.deepEqual(evidence('issue:9001', 'issue_grew').params, {
+      release: '2.00.1',
+      before: 1,
+      after: 6,
+      days: 7,
+    });
+    assert.equal(evidence('issue:9001', 'issue_grew').points, SUSPECT_WEIGHTS.tracker_issue.growth);
+    assert.equal(evidence('issue:9002', 'issue_flat').points, 0);
+    assert.equal(evidence('issue:9003', 'issue_shrank').points, 0);
+    // A score is not a probability and never above one.
+    for (const s of b.suspects) assert.ok(s.score >= 0 && s.score <= 1);
+    // The tracker's numbers stay the tracker's: nothing of the store's crash move was merged into them.
+    assert.equal(b.vital, 'crash');
+    assert.ok(!JSON.stringify(b).includes('caused'));
+  },
+);
+
+dbTest(
+  'a tracker that gives no daily counts: every issue says "not available", adds nothing and invents no zero; the score is what it was',
+  async (db) => {
+    // The default events of the fake carry no `groupID`: the counts cannot be attributed, so the step says so.
+    const { suspects } = await boot(db);
+    const res = await suspects('vital=crash&day=2026-11-20&days=7');
+    assert.equal(res.status, 200, res.text);
+    const b = res.body;
+    assert.equal(b.tracker.dailyCounts.state, 'not_available');
+    const i = byId(b, 'issue:9001');
+    assert.deepEqual(
+      [i.issue.growth.state, i.issue.growth.reason],
+      ['not_enough_data', 'not_available'],
+    );
+    const note = i.evidence.find((e: { code: string }) => e.code === 'issue_growth_unknown');
+    assert.deepEqual(note.params, { reason: 'not_available' });
+    assert.equal(note.points, 0);
+    assert.ok(
+      !i.evidence.some((e: { code: string }) =>
+        ['issue_grew', 'issue_flat', 'issue_shrank'].includes(e.code),
+      ),
+    );
+  },
+);
+
+dbTest(
+  'an issue with no stored count, or a release older than the stored days, is "not enough data" with the reason, not a zero',
+  async (db) => {
+    const { t, appId, suspects } = await boot(db, { events: growthEvents() });
+    // An issue the sync did not count (it came after the last sync).
+    await t.db.execute(
+      `INSERT INTO tracker_issues (id, workspace_id, app_id, platform, tracker_issue_id, title, first_release, first_seen, events, level, status, updated_at)
+       VALUES ('i-new', ?, ?, 'ios', '9100', 'Fresh', ?, ?, 400, 'error', 'unresolved', 1)`,
+      [t.workspaceId, appId, RELEASE_92, MS('2026-11-22T10:00:00Z')],
+    );
+    const res = await suspects('vital=crash&day=2026-11-20&days=7');
+    const fresh = byId(res.body, 'issue:9100');
+    assert.equal(fresh.issue.growth.state, 'not_enough_data');
+    assert.equal(fresh.issue.growth.reason, 'no_counts');
+    assert.ok(fresh.evidence.some((e: { code: string }) => e.code === 'issue_growth_unknown'));
+
+    // The release before: its before window (14 days) reaches back past the days the first sync read (30 days).
+    const old = await suspects('vital=crash&day=2026-11-05&days=14&version=2.00.0');
+    assert.equal(old.status, 200, old.text);
+    for (const s of old.body.suspects.filter((x: { kind: string }) => x.kind === 'tracker_issue')) {
+      assert.equal(s.issue.growth.state, 'not_enough_data');
+      assert.ok(
+        ['gaps', 'no_before', 'too_early', 'no_counts'].includes(s.issue.growth.reason),
+        s.issue.growth.reason,
+      );
+    }
+  },
+);
+
+dbTest('reading the suspects fetches no count: the tracker is not asked for days', async (db) => {
+  const { tracker, suspects } = await boot(db, { events: growthEvents() });
+  tracker.calls.length = 0;
+  clearSuspectFrames();
+  const res = await suspects('vital=crash&day=2026-11-20&days=7');
+  assert.equal(res.status, 200, res.text);
+  assert.ok(
+    !tracker.calls.some((c) => c.url.includes('/events/?') || c.url.includes('events-stats')),
+    'only the latest event of an issue is read, never the list',
+  );
+});
+
+dbTest(
+  'an issue first seen four days before the release is compared from its first day: steady on both sides is flat, not a rise from nothing',
+  async (db) => {
+    const { suspects } = await boot(db, {
+      issues: [issue('9005', '60', '2026-11-16T09:00:00.000Z', RELEASE_91, 'Steady')],
+      events: [
+        ...perDay('9005', '2026-11-16', '2026-11-19', 3),
+        ...perDay('9005', '2026-11-21', '2026-11-27', 3),
+      ],
+    });
+    const res = await suspects('vital=crash&day=2026-11-20&days=7');
+    assert.equal(res.status, 200, res.text);
+    const growth = byId(res.body, 'issue:9005').issue.growth;
+    assert.equal(growth.state, 'flat');
+    assert.deepEqual(
+      [growth.before.from, growth.before.calendarDays, growth.before.perDay],
+      ['2026-11-16', 4, 3],
     );
   },
 );
