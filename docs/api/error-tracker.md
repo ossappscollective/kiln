@@ -11,7 +11,7 @@ or created. One workspace credential of the kind `error_tracker` (an address and
 | `getAppErrorTracker`      | `GET /apps/{appId}/error-tracker`                                                           | `apps.read`      | `get_tracker_status`                       |
 | `setAppErrorTracker`      | `PUT /apps/{appId}/error-tracker` `{ credentialId, organization, projectId, environment }`  | `apps.write`     | no (write)                                 |
 | `removeAppErrorTracker`   | `DELETE /apps/{appId}/error-tracker`                                                        | `apps.write`     | no (write)                                 |
-| `syncAppErrorTracker`     | `POST /apps/{appId}/error-tracker/sync` (`202 { queued: true }`)                            | `apps.sync`      | no (write)                                 |
+| `syncAppErrorTracker`     | `POST /apps/{appId}/error-tracker/sync` `{ refreshDailyCounts? }` (`202 { queued: true }`)  | `apps.sync`      | no (write)                                 |
 | `listAppTrackerIssues`    | `GET /apps/{appId}/error-tracker/issues?sort=volume\|new\|recent&newInRelease=&limit=`      | `analytics.read` | `list_tracker_issues`                      |
 | `getAppTrackerSeries`     | `GET /apps/{appId}/error-tracker/series?from=&to=`                                          | `analytics.read` | `get_tracker_series`                       |
 
@@ -19,8 +19,8 @@ A probe and a pick are limited to 20 a minute per workspace (`429`). Each use of
 
 ## Probe
 
-`{ probe: { backend, version, capabilities, crashKind, projects: [{ id, slug, name, organization, platform }], truncated } }`. `capabilities` has nine keys (`projects`, `releases`, `issues`, `issue_releases`, `issue_users`,
-`latest_event_frames`, `daily_crash_events`, `daily_by_release`, `release_health`), each `yes`, `partial` or `no`. `crashKind`: `crash_free` (a rate, release health), `crash_events` (a count) or `none`. The backend is detected (`sentry.io` is
+`{ probe: { backend, version, capabilities, crashKind, projects: [{ id, slug, name, organization, platform }], truncated } }`. `capabilities` has ten keys (`projects`, `releases`, `issues`, `issue_releases`, `issue_users`,
+`latest_event_frames`, `daily_crash_events`, `daily_by_release`, `release_health`, `issue_daily_counts`), each `yes`, `partial` or `no`. `crashKind`: `crash_free` (a rate, release health), `crash_events` (a count) or `none`. The backend is detected (`sentry.io` is
 Sentry; else GlitchTip by `GET /api/settings/`, Bugsink by `GET /api/canonical/0/projects/`, Sentry by `GET /api/0/organizations/`) unless the credential names it.
 
 ## Errors (`error`)
@@ -42,7 +42,15 @@ Issues: `{ app, state, lastSuccessAt, lastError, issues, truncated }`, each `id`
 Series: `{ app, state, from, to, metric, unit, points, versions, notes, lastSeriesDay }`. `metric` is `crash_free_users` or `crash_free_sessions` (a RATE, 0 to 1) or `crash_events` (a COUNT per day). `null` is a day with no number. `versions` is the
 top four store versions when the backend can split. `notes`: `events_not_a_rate`, `events_counted` (GlitchTip), `all_events` (Bugsink: every event, not only crashes). At most 120 days.
 
+## Events per day of an issue ([ADR 0079](../adr/0079-tracker-daily-counts.md))
+
+The sync has a fifth step, `counts` (steps: `projects`, `releases`, `series`, `issues`, `counts`), that stores the **events per UTC day** of the biggest 20 issues first seen in the last 90 days, so the suspect finder can say whether an issue grew after a release ([lifecycle](lifecycle.md#suspects-get-apiworkspacesworkspaceidappsappidlifecyclesuspects)). Where the backend can say (capability `issue_daily_counts`): Sentry one `events-stats` call per issue (**UNVERIFIED**), GlitchTip counted from the project's events list by issue, in one read shared with the crash series (the `groupID` of events is verified on 7.0.0; capped at 600 events, a cut read drops its oldest day), Bugsink counted from the issue's events list (**UNVERIFIED**). A backend that cannot says so (`dailyCounts.state: not_available`) and nothing is invented.
+
+The data rule: **a saved day is never read again because it is old.** An issue with nothing stored is read over the whole range once (30 days; 90 on Sentry); afterwards only the trailing window of **3 days** (today, partial, and the two days behind), widened back to the day after the newest stored day when a sync was missed. Older days are final and keep their fetch date. `POST .../error-tracker/sync` with `{ "refreshDailyCounts": true }` reads the whole range again and replaces settled days: the only way past the rule (the body is optional; any other body is `422`).
+
+`sync.dailyCounts.state` is `ok`, `not_available` or `failed` (with `lastError`, a code, and `lastReadAt` kept from the last good read). **A failure of this step never fails the sync**: `sync.lastError` and `consecutiveFailures` are untouched.
+
 ## What is stored
 
-Ids, counts, dates and short names (tables `app_tracker_links`, `tracker_issues`, `tracker_releases`; the daily numbers in `analytics_daily`, source `error_tracker`). No stack trace, no event, no user. Removing the link deletes all of it
+Ids, counts, dates and short names (tables `app_tracker_links`, `tracker_issues`, `tracker_releases`, `tracker_issue_days` (issue, day, events, fetch date); the daily crash numbers in `analytics_daily`, source `error_tracker`). No stack trace, no event, no user. Removing the link deletes all of it
 and the tracker name on release links. See the [ADR](../adr/0075-error-tracker.md) for the definition of each crash series per backend; **Sentry and Bugsink are UNVERIFIED** (built from documentation).

@@ -16,7 +16,7 @@ The Lifecycle page says a vital moved. The next question is where to look. Sentr
    | Kind | Parts (weight) |
    | --- | --- |
    | `release` (went live before or during the move, newest 8) | time 0.55, version split 0.25, big new tracker issues in it 0.20 |
-   | `tracker_issue` (at most 10 examined) | volume 0.25 (log scale, full at 1,000 users, **events when users are null**, never zero), time 0.20, file match 0.20, first seen in the release live at the move 0.15, version split 0.10, unhandled 0.10 |
+   | `tracker_issue` (at most 10 examined) | volume 0.20 (log scale, full at 1,000 users, **events when users are null**, never zero), time 0.15, file match 0.20, first seen in the release live at the move 0.15, version split 0.10, unhandled 0.10, **grew after the release 0.10** ([0079](0079-tracker-daily-counts.md): 0.05 each taken from volume and time) |
    | `version_split` (the tracker's crash series, new version worse than the previous) | split 0.5, time 0.2 (at most 0.7) |
    | `other` (screenshots, text, experiments, notes, review spikes...; competitors' changes are context and are not leads) | time 0.3, same release 0.1 (at most 0.4) |
 
@@ -35,7 +35,7 @@ Measured on the three real GlitchTip 7.0.0 events of the spike (`docs/spikes/err
 
 ## Not done, and why
 
-- "Grew after the release" needs a per-day count per issue, which no backend gives cheaply; issues are chosen by first release or first-seen day.
+- "Grew after the release" needed a per-day count per issue. **Done in [0079](0079-tracker-daily-counts.md)**: the sync stores the events per day of the biggest new issues where the backend can say, and each lead says grew, flat, shrank or not enough data. Issues are still chosen by first release or first-seen day.
 - A GitHub-only repository does not name the commit of a file (see 6); a clone does.
 - The score weights are judgement, not fitted to data. They are constants in one file so they can be argued with.
 
