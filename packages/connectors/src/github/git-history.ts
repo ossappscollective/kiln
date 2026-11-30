@@ -306,6 +306,48 @@ export function parseNameList(
   return { files, total: cut ? null : all.length, truncated };
 }
 
+/** A commit of a path history (docs/adr/0078-custom-sources.md): the sha, the committer time and the subject, read to filter and then dropped. */
+export type PathCommit = {
+  sha: string;
+  /** Epoch milliseconds (committer date); null when the source did not say. */
+  at: number | null;
+  /** Untrusted text, cut to `MAX_SUBJECT`. Kiln tests a filter on it and never stores it. */
+  subject: string;
+};
+
+export type PathHistory = {
+  branch: string;
+  /** The paths asked for (folder prefixes), as passed to git or GitHub; empty: every commit of the branch. */
+  paths: string[];
+  /** Newest first, merge commits left out, at most `limit`. */
+  commits: PathCommit[];
+  /** There were more commits than `limit` (or than the source lists): the history read is a cut, newest first. */
+  truncated: boolean;
+  limit: number;
+  /** Commits Kiln could not say anything about (the shallow boundary whose parent could not be fetched): left out, never guessed. */
+  unknown: number;
+  /** `shallow-since`: the read started at a date; `depth`: the whole history up to `limit` commits; `api`: GitHub's list. */
+  mode: 'since' | 'depth' | 'api';
+};
+
+export const MAX_PATH_COMMITS = 5000;
+export const MAX_SUBJECT_SHAS = 40;
+
+/** A path prefix as git and GitHub take it: no trailing slash. Callers pass normalised folder prefixes (`docs-site/`). */
+export const pathspecOf = (prefix: string): string => prefix.replace(/\/$/, '');
+
+/** `git log --format=LOG_FORMAT --name-only` read as commits with the number of parents and the paths listed; keeps what the path history needs. */
+export function parsePathLog(
+  text: string,
+  cut = false,
+): { commit: PathCommit; parents: number; paths: string[] }[] {
+  return parseRecords(text, cut).map((r) => ({
+    commit: { sha: r.commit.sha, at: r.commit.at, subject: r.commit.subject },
+    parents: r.parents,
+    paths: r.paths.filter(keepPath),
+  }));
+}
+
 /** The `parent` lines of a raw commit object (`git cat-file commit`): the parents git hides in a shallow range are still named in the object. */
 export function parentsOfRawCommit(text: string): string[] {
   const out: string[] = [];
@@ -468,5 +510,78 @@ export async function rangeFilesFromApi(
     total: range.total,
     commitsTruncated: range.truncated,
     commitPaths: 'none',
+  };
+}
+
+/** What the API connector offers for a path history (`GithubRepoConnector.listCommits`); a test fake implements the same method. */
+export type PathHistoryApi = {
+  listCommits(options: {
+    branch?: string;
+    path?: string;
+    since?: number;
+    maxPages?: number;
+    signal?: AbortSignal;
+  }): Promise<{
+    commits: {
+      sha: string;
+      message: string;
+      committedAt?: number;
+      date?: number;
+      parents: number;
+    }[];
+    truncated: boolean;
+  }>;
+};
+
+/**
+ * The same read through the GitHub API (the fall back when there is no clone), one list per path prefix (GitHub takes one `path` at a time) merged by sha, or
+ * one list of the branch when there is no path. Merge commits are left out. Less exact than a clone and says so: `mode: 'api'`, at most `maxPages` pages of 100
+ * per list, a path prefix is tried as GitHub understands a path (a folder name, no trailing slash), and the cap is on the merged list. Not tried against real GitHub.
+ */
+export async function pathHistoryFromApi(
+  api: PathHistoryApi,
+  input: {
+    branch: string;
+    paths: string[];
+    since: number | null;
+    limit: number;
+    signal?: AbortSignal;
+  },
+): Promise<PathHistory> {
+  const limit = Math.min(Math.max(Math.trunc(input.limit), 1), MAX_PATH_COMMITS);
+  const maxPages = Math.max(1, Math.ceil(limit / 100));
+  const lists = input.paths.length > 0 ? input.paths.map((p) => pathspecOf(p)) : [undefined];
+  const byShaMap = new Map<string, PathCommit>();
+  let truncated = false;
+  for (const path of lists) {
+    const read = await api.listCommits({
+      branch: input.branch,
+      ...(path !== undefined ? { path } : {}),
+      ...(input.since !== null ? { since: input.since } : {}),
+      maxPages,
+      ...(input.signal ? { signal: input.signal } : {}),
+    });
+    truncated = truncated || read.truncated;
+    for (const c of read.commits) {
+      if (c.parents > 1 || !SHA.test(c.sha) || byShaMap.has(c.sha.toLowerCase())) continue;
+      byShaMap.set(c.sha.toLowerCase(), {
+        sha: c.sha.toLowerCase(),
+        at: c.committedAt ?? c.date ?? null,
+        subject: clip(
+          (c.message.split('\n')[0] ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim(),
+          MAX_SUBJECT,
+        ),
+      });
+    }
+  }
+  const all = [...byShaMap.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  return {
+    branch: input.branch,
+    paths: input.paths,
+    commits: all.slice(0, limit),
+    truncated: truncated || all.length > limit,
+    limit,
+    unknown: 0,
+    mode: 'api',
   };
 }

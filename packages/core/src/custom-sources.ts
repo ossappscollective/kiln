@@ -259,7 +259,7 @@ export function checkConfig(
       url.length === 0 ||
       url.length > CUSTOM_LIMITS.feedUrl ||
       !parsed ||
-      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
+      parsed.protocol !== 'https:'
     )
       issues.push({ path: 'url', code: 'invalid_url' });
     else if (parsed.username !== '' || parsed.password !== '')

@@ -192,7 +192,7 @@ test('a commit belongs to a git source when it passes the paths AND the filter (
   );
 });
 
-test('config: a git source needs paths or a filter, a feed a plain http(s) URL without credentials, ingest has none', () => {
+test('config: a git source needs paths or a filter, a feed an https URL without credentials, ingest has none', () => {
   assert.deepEqual(
     checkConfig('git_path', { paths: ['docs-site', 'docs-site/'], branch: 'main' }),
     {
@@ -217,7 +217,13 @@ test('config: a git source needs paths or a filter, a feed a plain http(s) URL w
     ok: true,
     config: { url: 'https://example.com/feed.xml' },
   });
-  for (const bad of ['', 'ftp://x/feed', 'not a url', 'https://u:p@example.com/feed'])
+  for (const bad of [
+    '',
+    'ftp://x/feed',
+    'http://example.com/feed',
+    'not a url',
+    'https://u:p@example.com/feed',
+  ])
     assert.equal(checkConfig('feed', { url: bad }).ok, false, bad);
   assert.deepEqual(checkConfig('ingest', { anything: 1 }), { ok: true, config: {} });
 });

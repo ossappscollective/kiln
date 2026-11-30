@@ -13,7 +13,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { devNull } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type {
   BlobEntry,
@@ -32,16 +32,23 @@ import {
   LOG_FORMAT,
   MAX_BOUNDARY_COMMITS,
   MAX_COMMIT_PATHS,
+  MAX_PATH_COMMITS,
   MAX_RANGE_COMMITS,
   MAX_RANGE_SCAN,
+  MAX_SUBJECT,
+  MAX_SUBJECT_SHAS,
   MAX_TAG_LIMIT,
   newestTags,
+  type PathCommit,
+  type PathHistory,
   parentsOfRawCommit,
   parseLog,
   parseLogWithPaths,
   parseNameList,
+  parsePathLog,
   parseRemoteTags,
   parseTagRefs,
+  pathspecOf,
   type RangeFiles,
   TAG_REF_FORMAT,
 } from './git-history.ts';
@@ -1443,6 +1450,247 @@ export class GitCloneReader implements RepoReader {
         commitPaths: 'git' as const,
       };
     });
+  }
+
+  /**
+   * The commits of a branch that changed some folders (docs/adr/0078-custom-sources.md, a website followed through git): newest first, merge commits left out, at
+   * most `limit` (default 1000, at most 5000). `since` (YYYY-MM-DD) reads only the commits on or after that day (`--shallow-since`: an incremental read, the
+   * trailing window); null reads the history up to `limit` commits (`--depth`: the first read, `truncated` says when there was more). Read in a throwaway bare
+   * repository under the base directory (`.history-*`, removed at the end) with the clone's filter, so no file content comes over and the managed clone is not
+   * touched. Git itself applies the folders (`--literal-pathspecs`, no glob), so a commit that touched none is never returned.
+   *
+   * A shallow read lists the oldest commit it brought as if it had no parent; git would then show its whole tree for the folders. Such a commit is worked out
+   * against its real parent (fetched at depth 1) and, when that fails, left out and counted in `unknown`: never a guess. A real first commit of the repository
+   * is a commit like any other.
+   */
+  async readPathHistory(
+    options: CloneCallOptions & {
+      paths: readonly string[];
+      branch?: string;
+      since?: string | null;
+      limit?: number;
+    },
+  ): Promise<PathHistory> {
+    const limit = Math.min(Math.max(Math.trunc(options.limit ?? 1000), 1), MAX_PATH_COMMITS);
+    const specs = options.paths.map((p) => checkRepoPath(pathspecOf(p)));
+    const since = options.since ?? null;
+    if (since !== null && !/^\d{4}-\d{2}-\d{2}$/.test(since))
+      throw new GithubError('invalid_input', 'since must be a day, YYYY-MM-DD.');
+    const branch = checkRefName(options.branch ?? (await this.defaultBranch(options)));
+    return this.#inScratch(options.signal, async ({ read, fetch }) => {
+      try {
+        await fetch(
+          [
+            ...(since !== null ? [`--shallow-since=${since}T00:00:00Z`] : [`--depth=${limit + 1}`]),
+            `+refs/heads/${branch}:refs/kiln/path`,
+          ],
+          branch,
+        );
+      } catch (error) {
+        // `--shallow-since` with no commit that new is an error of git, and an answer for us: nothing happened since.
+        if (since !== null && /no commits selected/i.test(String((error as Error).message)))
+          return {
+            branch,
+            paths: specs,
+            commits: [],
+            truncated: false,
+            limit,
+            unknown: 0,
+            mode: 'since' as const,
+          };
+        throw error;
+      }
+      const log = await read(
+        [
+          '-c',
+          'core.quotePath=false',
+          '--literal-pathspecs',
+          'log',
+          `--max-count=${limit + 1}`,
+          `--format=${LOG_FORMAT}`,
+          '--name-only',
+          '--no-renames',
+          '--no-color',
+          '--no-show-signature',
+          '--no-ext-diff',
+          '--no-textconv',
+          'refs/kiln/path',
+          ...(specs.length > 0 ? ['--', ...specs] : []),
+        ],
+        8 * MIB,
+      );
+      if (log.code !== 0)
+        throw new GitCloneError('unexpected', 'The commits could not be read.', 'git_failed');
+      const parsed = parsePathLog(log.stdout.toString('utf8'), log.stdout.length >= 8 * MIB);
+      const shallow = new Set(await this.#shallowBoundary(read));
+      const kept: PathCommit[] = [];
+      let unknown = 0;
+      for (const { commit, parents } of parsed) {
+        if (parents > 1) continue; // a merge changes nothing itself
+        if (parents === 0 && shallow.has(commit.sha)) {
+          // The oldest commit of a shallow read: its folders are listed against nothing. Work them out against the real parent.
+          const touched = await this.#boundaryTouches(read, fetch, commit.sha, specs);
+          if (touched === 'yes') kept.push(commit);
+          else if (touched === 'unknown') unknown += 1;
+          continue;
+        }
+        kept.push(commit);
+      }
+      return {
+        branch,
+        paths: specs,
+        commits: kept.slice(0, limit),
+        truncated: kept.length > limit || parsed.length > limit,
+        limit,
+        unknown,
+        mode: since !== null ? ('since' as const) : ('depth' as const),
+      };
+    });
+  }
+
+  /** The commits a shallow repository treats as having no parent (`<git dir>/shallow`). */
+  async #shallowBoundary(
+    read: (args: string[], cap?: number) => Promise<RunResult>,
+  ): Promise<string[]> {
+    const r = await read(['rev-parse', '--git-dir'], 4096);
+    const dir = r.stdout.toString('utf8').trim();
+    if (r.code !== 0 || dir === '') return [];
+    const file = isAbsolute(dir) ? join(dir, 'shallow') : join(this.#baseDir, dir, 'shallow');
+    const text = await readTextFile(file, 'utf8').catch(() => '');
+    return text.split('\n').filter((l) => /^[0-9a-f]{40}$/.test(l));
+  }
+
+  /** Did a shallow boundary commit change the folders? Against its real parent when that can be fetched; `unknown` when it cannot. A root commit is read as it is. */
+  async #boundaryTouches(
+    read: (args: string[], cap?: number) => Promise<RunResult>,
+    fetch: (args: string[], ref: string) => Promise<void>,
+    sha: string,
+    specs: readonly string[],
+  ): Promise<'yes' | 'no' | 'unknown'> {
+    const raw = await read(['cat-file', 'commit', sha], 64 * 1024);
+    if (raw.code !== 0) return 'unknown';
+    const parents = parentsOfRawCommit(raw.stdout.toString('utf8'));
+    if (parents.length === 0) return 'yes'; // the repository's first commit: it added what it holds
+    if (parents.length > 1) return 'no';
+    try {
+      await fetch(['--depth=1', `+${parents[0]}:refs/kiln/boundary-parent`], parents[0] as string);
+    } catch {
+      return 'unknown';
+    }
+    const diff = await read(
+      [
+        '-c',
+        'core.quotePath=false',
+        '--literal-pathspecs',
+        'diff',
+        '--name-only',
+        '--no-renames',
+        '-z',
+        parents[0] as string,
+        sha,
+        ...(specs.length > 0 ? ['--', ...specs] : []),
+      ],
+      1 * MIB,
+    );
+    if (diff.code !== 0) return 'unknown';
+    return diff.stdout.length > 0 ? 'yes' : 'no';
+  }
+
+  /**
+   * The subject (first line of the message) of some commits, asked when a person opens a mark: Kiln never stores a commit message. Each commit is fetched at
+   * depth 1 into a throwaway repository, so the managed clone (shallow, with no history) does not need to have it. At most 40 shas; one Kiln cannot read is
+   * absent from the answer. Cut to 200 characters and untrusted: data for the screen, never instructions.
+   */
+  async readCommitSubjects(
+    shas: readonly string[],
+    options: CloneCallOptions = {},
+  ): Promise<Map<string, string>> {
+    const list = [...new Set(shas.map((s) => s.toLowerCase()))].slice(0, MAX_SUBJECT_SHAS);
+    for (const sha of list)
+      if (!/^[0-9a-f]{40}$/.test(sha))
+        throw new GithubError('invalid_input', 'Not a valid commit id.');
+    const out = new Map<string, string>();
+    if (list.length === 0) return out;
+    return this.#inScratch(options.signal, async ({ read, fetch }) => {
+      for (let i = 0; i < list.length; i++) {
+        const sha = list[i] as string;
+        try {
+          await fetch(['--depth=1', `+${sha}:refs/kiln/s/${i}`], sha);
+        } catch {
+          continue;
+        }
+        const r = await read(
+          ['log', '-1', '--format=%s', '--no-show-signature', `refs/kiln/s/${i}`],
+          8192,
+        );
+        const subject = r.stdout
+          .toString('utf8')
+          .replace(/[\x00-\x1f\x7f]/g, ' ')
+          .trim();
+        if (r.code === 0 && subject !== '')
+          out.set(
+            sha,
+            subject.length > MAX_SUBJECT ? `${subject.slice(0, MAX_SUBJECT - 1)}…` : subject,
+          );
+      }
+      return out;
+    });
+  }
+
+  /** A throwaway bare repository under the base directory (`.history-*`), removed at the end: `read` runs a git command in it, `fetch` fetches from the remote into it. */
+  async #inScratch<T>(
+    signal: AbortSignal | undefined,
+    work: (r: {
+      read: (args: string[], cap?: number) => Promise<RunResult>;
+      fetch: (args: string[], ref: string) => Promise<void>;
+    }) => Promise<T>,
+  ): Promise<T> {
+    this.#touch();
+    return raceAbort(
+      (async () => {
+        const url = await this.#remoteUrl();
+        await mkdir(this.#baseDir, { recursive: true, mode: 0o700 });
+        await this.#sweepHistory();
+        const gitDir = await mkdtemp(join(this.#baseDir, `${HISTORY_DIR}-`));
+        const read = (args: string[], cap = 4 * MIB) => {
+          let at = 0;
+          while (args[at]?.startsWith('-')) at += args[at] === '-c' ? 2 : 1;
+          return this.#git(args, {
+            gitDir,
+            maxStdout: cap,
+            truncate: true,
+            signal,
+            what: args[at] ?? 'git',
+          });
+        };
+        const flags = [
+          'fetch',
+          '--quiet',
+          '--no-tags',
+          '--no-write-fetch-head',
+          '--no-show-forced-updates',
+          '--recurse-submodules=no',
+          ...(this.#filter ? [`--filter=${this.#filter}`] : []),
+        ];
+        const fetch = async (args: string[], ref: string) => {
+          await this.#gitOk(
+            [...flags, ...args.slice(0, -1), url, args[args.length - 1] as string],
+            { network: true, gitDir, signal, what: 'fetch' },
+            { label: this.#label, ref },
+          );
+        };
+        try {
+          await this.#gitOk(['init', '--bare', '--quiet', '--template=', gitDir], {
+            init: true,
+            what: 'init',
+          });
+          return await work({ read, fetch });
+        } finally {
+          await rm(gitDir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+        }
+      })(),
+      signal,
+    );
   }
 
   /**

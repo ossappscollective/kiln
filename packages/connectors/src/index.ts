@@ -35,6 +35,7 @@ export * from './expo/eas-config.ts';
 export * from './expo/index.ts';
 export * from './expo-store.ts';
 export * from './fastlane.ts';
+export * from './feed/feed.ts';
 export * from './github/git-clone.ts';
 export * from './github/git-history.ts';
 export * from './github/github.ts';
