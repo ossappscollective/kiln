@@ -619,7 +619,8 @@ export async function addMarks(
   const counts = await countMarks(db, input.workspaceId, source.id);
   const recent = await countRecentIngest(db, input.workspaceId, source.id, now - INGEST_WINDOW_MS);
   const results: (AddOutcome | { rejected: MarkIssue })[] = [];
-  const seen = new Map<string, string>();
+  // The ids of the marks this request added, by reference: a repeat inside the same batch is a duplicate of the first.
+  const seen: Record<string, string> = Object.create(null);
   let added = 0;
   let duplicates = 0;
   const fresh = cleaned.filter(
@@ -642,7 +643,7 @@ export async function addMarks(
         continue;
       }
       const m = c.mark.mark;
-      const existing = m.ref ? (known.get(m.ref)?.id ?? seen.get(m.ref)) : undefined;
+      const existing = m.ref ? (known.get(m.ref)?.id ?? seen[m.ref]) : undefined;
       if (existing) {
         duplicates += 1;
         results.push({ id: existing, duplicate: true });
@@ -664,7 +665,7 @@ export async function addMarks(
         },
         now,
       );
-      if (m.ref) seen.set(m.ref, id);
+      if (m.ref) seen[m.ref] = id;
       added += 1;
       results.push({ id, duplicate: false });
     }

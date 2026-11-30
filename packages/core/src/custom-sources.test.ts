@@ -185,6 +185,10 @@ test('a commit belongs to a git source when it passes the paths AND the filter (
     commitQualifies({ files: ['anything'], subject: 'feat(app): x' }, subjectOnly),
     false,
   );
+  // A source that already applied the paths (git's pathspec, GitHub's `path`) says `files: null`: only the subject is tested.
+  assert.equal(commitQualifies({ files: null, subject: 'fix: x' }, both), false);
+  assert.equal(commitQualifies({ files: null, subject: 'feat: x' }, both), true);
+  assert.equal(commitQualifies({ files: null, subject: 'x' }, pathsOnly), true);
   // Neither: nothing belongs (a config the checker refuses anyway).
   assert.equal(
     commitQualifies({ files: ['a'], subject: 'x' }, { paths: [], subjectFilter: null }),

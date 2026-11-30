@@ -410,7 +410,7 @@ export const customSourceOperations: Draft[] = [
     summary: 'Hide a mark (a soft delete)',
     description:
       'The row is kept with a `deleted` mark, so a pushed mark that cannot be read again is never lost for good and a feed or git read does not bring it back. `PATCH` with `deleted: false` restores it. Needs `sources.write`. Audited as `custom_mark.deleted`.',
-    risk: 'write',
+    risk: 'destructive',
     access: { action: 'sources.write' },
     appScope: { kind: 'param', name: 'appId' },
     responses: { '200': { description: 'Hidden.', schema: z.object({ mark: markSchema }) } },
