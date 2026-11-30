@@ -25,6 +25,7 @@ import {
   PLAY_LOCALES,
   playTexts,
 } from './content.ts';
+import { demoWebsiteCommits } from './custom.ts';
 import { featureGraphicPng, iconPng, screenshotPng } from './images.ts';
 import type { DemoBuild, DemoWorld } from './world.ts';
 
@@ -703,9 +704,32 @@ export class DemoRepo extends BlobRepo {
   listTags = (options?: { maxPages?: number; signal?: AbortSignal }) => this.ci.listTags(options);
   listMatchingTags = (prefix: string, options?: { signal?: AbortSignal }) =>
     this.ci.listMatchingTags(prefix, options);
-  getCommit = (ref: string, signal?: AbortSignal) => this.ci.getCommit(ref, signal);
   listReleases = (options?: { maxPages?: number; signal?: AbortSignal }) =>
     this.ci.listReleases(options);
+  /**
+   * GitHub's commit list of a branch, optionally of the commits that changed a folder and only since a time: the demo's website commits (custom.ts), merge commits none.
+   * What a git source of the Lifecycle reads when there is no clone (docs/adr/0078-custom-sources.md).
+   */
+  async listCommits(options: { path?: string; since?: number } = {}) {
+    const folder = options.path === undefined ? null : `${options.path.replace(/\/$/, '')}/`;
+    const commits = demoWebsiteCommits(this.world.seededAt)
+      .filter((c) => options.since === undefined || c.at >= options.since)
+      .filter((c) => folder === null || c.paths.some((p) => p.startsWith(folder)))
+      .map((c) => ({
+        sha: c.sha,
+        message: `${c.subject}\n\nA message body Kiln never keeps.`,
+        committedAt: c.at,
+        parents: 1,
+      }));
+    return { commits, truncated: false };
+  }
+  /** A commit of the website's folders answers with its message (read when a person opens a day of the Website lane), any other as the CI fake does. */
+  getCommit = async (ref: string, signal?: AbortSignal) => {
+    const own = demoWebsiteCommits(this.world.seededAt).find((c) => c.sha === ref);
+    return own
+      ? { sha: own.sha, message: own.subject, parents: [], committedAt: own.at }
+      : this.ci.getCommit(ref, signal);
+  };
   compareCommits = (base: string, head: string) => this.ci.compareCommits(base, head);
   compareFiles = (base: string, head: string) => this.ci.compareFiles(base, head);
 

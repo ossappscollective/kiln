@@ -2,11 +2,15 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Database } from '@kiln/db';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../http.ts';
+import type { FeedNet } from '../modules/custom-sources/read.ts';
+import { syncSource } from '../modules/custom-sources/sync.ts';
 import { createTrackerSyncHandler } from '../modules/error-tracker/index.ts';
 import { runWatches } from '../modules/watches/service.ts';
+import type { RepoContext } from '../services/repositories.ts';
 import { seedAlertRules, seedAlerts } from './alerts.ts';
 import { DEMO_WORKSPACE_NAME } from './config.ts';
 import { COMPETITORS, DEMO_APPS, type DemoApp, KEYWORDS, type Platform } from './content.ts';
+import { DEMO_FEED_URL, DEMO_SOCIAL_POSTS } from './custom.ts';
 import { REPO } from './repo.ts';
 import { DEMO_USERS } from './routes.ts';
 import { DEMO_TRACKER_GLITCHTIP, DEMO_TRACKER_SENTRY, DEMO_TRACKER_TOKEN } from './tracker.ts';
@@ -71,6 +75,8 @@ export async function seedDemo(input: {
   world: DemoWorld;
   /** The master key and the network of the simulated error trackers: with them the seed reads the trackers once, so the Lifecycle page has their numbers at once. */
   tracker?: { masterKey: Buffer; fetch: typeof fetch };
+  /** The repository context and the feed network of the outside sources (custom.ts): with them the seed reads the website's commits and the blog once, so the Lifecycle page opens with their lanes. */
+  custom?: { repo: RepoContext; feedNet: FeedNet };
   log?: (m: string) => void;
 }): Promise<SeedResult> {
   const { app, db, world } = input;
@@ -436,6 +442,61 @@ export async function seedDemo(input: {
         title: 'Rain-alert campaign',
       }),
     );
+
+  // ---- custom sources (docs/adr/0078-custom-sources.md): Demo Notes' website (git folder `docs-site/`), social posts (pushed in) and blog (a feed) ------------------------------
+  at(0, -0.65);
+  const notesCustom = apps['notes:ios'];
+  if (notesCustom && input.custom) {
+    const base = `/apps/${notesCustom}/custom-sources`;
+    const jobsBefore = "DELETE FROM jobs WHERE queue = 'custom_sources.sync' AND status = 'queued'";
+    const website = await soft(
+      'custom source website',
+      call('POST', base, {
+        name: 'Website',
+        type: 'git_path',
+        config: { paths: ['docs-site/'] },
+        colour: 'c2',
+        lane: 'Website',
+      }),
+    );
+    const social = await soft(
+      'custom source social',
+      call('POST', base, { name: 'Social posts', type: 'ingest', colour: 'c4', lane: 'Social' }),
+    );
+    const blog = await soft(
+      'custom source blog',
+      call('POST', base, {
+        name: 'Blog',
+        type: 'feed',
+        config: { url: DEMO_FEED_URL },
+        colour: 'c3',
+        lane: 'Blog',
+      }),
+    );
+    // The creation queued a first read of each polled source as a job; the seed reads now instead, and drops the queued jobs, so the demo opens with their marks.
+    await db.execute(jobsBefore);
+    const ctx = { db, now: world.now, repo: input.custom.repo, feedNet: input.custom.feedNet };
+    for (const created of [website, blog]) {
+      const id = created?.source?.id as string | undefined;
+      if (!id) continue;
+      const done = await syncSource(ctx, { workspaceId, sourceId: id });
+      if (!done.ok) warnings.push(`custom source read: ${done.code}`);
+    }
+    const socialId = social?.source?.id as string | undefined;
+    if (socialId)
+      for (const post of DEMO_SOCIAL_POSTS)
+        await soft(
+          'custom mark',
+          call('POST', `${base}/${socialId}/ingest`, {
+            title: post.title,
+            day: new Date(T - post.days * DAY).toISOString().slice(0, 10),
+            url: post.url,
+            kind: post.kind,
+            externalId: post.externalId,
+          }),
+        );
+  }
+  log('custom sources');
 
   // ---- watches (docs/adr/0077-watches.md): the pass the scheduler runs, once, so the Lifecycle page and the dashboard open with the follow-ups of the demo's changes ----------
   at(0, -0.6);
