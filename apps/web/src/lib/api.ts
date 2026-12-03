@@ -116,6 +116,16 @@ import type { RefreshResult, Resolution, Staleness } from './change-set-refresh.
 import type { ChatDelivery, ChatDestination } from './chat/chat.ts';
 import type { CloneReport, PurgeResult, RepositoryClone } from './clone-upkeep.ts';
 import type { IntegrationLinks, RevenueCatPlan } from './connect/connect.ts';
+import type {
+  CustomImportApi,
+  CustomMarkApi,
+  CustomMarkInput,
+  CustomMarksApi,
+  CustomSourceApi,
+  CustomSourceBody,
+  CustomSourcePatch,
+  CustomTestApi,
+} from './custom-sources/custom-sources.ts';
 import { isDemoStatus } from './demo.ts';
 import type { ExpoDetection, ExpoLinkView, SetExpoLinkBody } from './eas/eas.ts';
 import type { EasStatusView } from './eas/eas-status.ts';
@@ -233,7 +243,12 @@ import type {
   SubmitResult,
   SubmitState,
 } from './store-submit.ts';
-import type { VersionPreview, VersionResult } from './store-version.ts';
+import type {
+  RenamePreview,
+  RenameResult,
+  VersionPreview,
+  VersionResult,
+} from './store-version.ts';
 import type { SuspectsApi } from './suspects/suspects.ts';
 import type { SyncPlanEntry } from './sync-sources.ts';
 import type {
@@ -338,16 +353,11 @@ import type {
   WorkflowRuns,
 } from './types.ts';
 import type {
-  CustomImportApi,
-  CustomMarkApi,
-  CustomMarkInput,
-  CustomMarksApi,
-  CustomSourceApi,
-  CustomSourceBody,
-  CustomSourcePatch,
-  CustomTestApi,
-} from './custom-sources/custom-sources.ts';
-import type { WatchApi, WatchDetailApi, WatchListApi, WatchRevertResultApi } from './watches/watches.ts';
+  WatchApi,
+  WatchDetailApi,
+  WatchListApi,
+  WatchRevertResultApi,
+} from './watches/watches.ts';
 
 type Issue = { path: string; message: string };
 
@@ -2074,6 +2084,30 @@ export function createApi(options: ApiOptions = {}) {
         undefined,
         grantHeader(grant),
       ),
+    // Renaming the editable version (docs/api/store-version.md, "Rename"): a preview (a store read), then one PATCH with its hash, never retried.
+    previewRenameStoreVersion: (
+      workspaceId: string,
+      appId: string,
+      body: { versionString: string },
+    ) =>
+      request<{ preview: RenamePreview }>(
+        'POST',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/store-version/rename/preview`,
+        body,
+      ),
+    renameStoreVersion: (
+      workspaceId: string,
+      appId: string,
+      body: { versionString: string; confirmHash: string },
+      grant?: string,
+    ) =>
+      request<{ result: RenameResult }>(
+        'POST',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/store-version/rename`,
+        body,
+        undefined,
+        grantHeader(grant),
+      ),
     // Copy the previous version's App Review Information to the editable version (docs/api/review-information.md). The preview is a store
     // read and masked (initials and yes/no); the copy writes blank attributes only, is sent once with the preview's hash, never retried.
     previewStoreReviewInformation: (workspaceId: string, appId: string) =>
@@ -3238,20 +3272,36 @@ export function createApi(options: ApiOptions = {}) {
       ),
     // Watches (docs/api/watches.md, docs/adr/0077-watches.md): the follow-ups of changes, read a week, two weeks and four weeks after, from what is stored. Reading needs `analytics.read`,
     // dismissing `aso.write`; "Prepare a revert" stages the earlier listing text as DRAFTS in the pending cart (`changesets.write`) and never publishes.
-    watches: (workspaceId: string, query: { appId?: string; status?: 'open' | 'finished' | 'all'; limit?: number } = {}) => {
+    watches: (
+      workspaceId: string,
+      query: { appId?: string; status?: 'open' | 'finished' | 'all'; limit?: number } = {},
+    ) => {
       const q = [
         query.appId ? `appId=${encodeURIComponent(query.appId)}` : '',
         query.status ? `status=${query.status}` : '',
         query.limit ? `limit=${query.limit}` : '',
       ].filter((x) => x !== '');
-      return request<WatchListApi>('GET', `${workspace(workspaceId)}/watches${q.length > 0 ? `?${q.join('&')}` : ''}`);
+      return request<WatchListApi>(
+        'GET',
+        `${workspace(workspaceId)}/watches${q.length > 0 ? `?${q.join('&')}` : ''}`,
+      );
     },
     watch: (workspaceId: string, watchId: string) =>
-      request<WatchDetailApi>('GET', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`),
+      request<WatchDetailApi>(
+        'GET',
+        `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`,
+      ),
     updateWatch: (workspaceId: string, watchId: string, dismissed: boolean) =>
-      request<{ watch: WatchApi; changed: boolean }>('PATCH', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`, { dismissed }),
+      request<{ watch: WatchApi; changed: boolean }>(
+        'PATCH',
+        `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`,
+        { dismissed },
+      ),
     prepareWatchRevert: (workspaceId: string, watchId: string) =>
-      request<WatchRevertResultApi>('POST', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}/revert`),
+      request<WatchRevertResultApi>(
+        'POST',
+        `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}/revert`,
+      ),
     // Custom sources (docs/api/custom-sources.md, docs/adr/0078-custom-sources.md): outside marks next to the store vitals. Reading needs `analytics.read`; making, changing and
     // removing a source and its marks needs `sources.write`. Everything in a source or a mark is untrusted text. A git mark has no stored title: `customMarks` with a `day` reads
     // the commit subjects for that answer only. Pushing marks (`ingestCustomMarks`) is for tools (Zapier, n8n) with a `marks.ingest` token; no screen calls it.

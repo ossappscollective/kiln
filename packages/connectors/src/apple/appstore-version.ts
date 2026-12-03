@@ -31,6 +31,9 @@ import { appleError } from './appstoreconnect.ts';
  * and any 2xx counts as created (Apple documents 201). The version attributes read back are `versionString`, `platform`,
  * `appVersionState` / `appStoreState` and `releaseType`, as the other App Store connectors read them.
  *
+ * RENAME: `PATCH /v1/appStoreVersions/{id}` with `attributes.versionString`, for a version that is still editable (a mistake in the number
+ * of a draft). UNVERIFIED against a real account like the create; any 2xx counts as renamed. Nothing else is sent: not the build, not the text.
+ *
  * The platform is the record's (`IOS`, `MAC_OS`). A write never retries (also not a 429): a lost answer or a 5xx is
  * `VersionOutcomeUnknownError` and the caller reads the versions back. No message carries the key, a JWT or an address.
  */
@@ -81,6 +84,22 @@ export type VersionCreateResult = {
   /** What the store showed right before the write (the state the guard accepted). */
   before: VersionListState;
   /** The version Apple created, as it answered (null when the answer carried no id). */
+  version: { id: string; versionString: string | null; state: string } | null;
+};
+
+export type VersionRenameInput = {
+  versionString: string;
+  /**
+   * Called with the versions read right before the write. It answers the id of the version to rename (`appStoreVersions.id`), or null:
+   * nothing is written and `VersionDriftError` is thrown. The id comes from the list just read, never from before it.
+   */
+  guard: (current: VersionListState) => string | null;
+};
+
+export type VersionRenameResult = {
+  /** What the store showed right before the write (the state the guard accepted). */
+  before: VersionListState;
+  /** The version as Apple answered (null when the answer carried no id). */
   version: { id: string; versionString: string | null; state: string } | null;
 };
 
@@ -226,6 +245,40 @@ export class AppleVersionConnector {
   }
 
   // -------------------------------------------------------------------------------------------
+  // Renaming
+
+  async renameVersion(input: VersionRenameInput): Promise<VersionRenameResult> {
+    const before = await this.readVersions();
+    const versionId = input.guard(before);
+    if (versionId === null) throw new VersionDriftError(before);
+    const reply = await this.#write(
+      `renaming the ${this.#label} version`,
+      {
+        data: {
+          type: 'appStoreVersions',
+          id: versionId,
+          attributes: { versionString: input.versionString },
+        },
+      },
+      'PATCH',
+      `/v1/appStoreVersions/${enc(versionId)}`,
+    );
+    const data = isRecord(reply.json) && isRecord(reply.json.data) ? reply.json.data : {};
+    const a = isRecord(data.attributes) ? data.attributes : {};
+    const id = text(data.id);
+    return {
+      before,
+      version: id
+        ? {
+            id,
+            versionString: text(a.versionString) ?? null,
+            state: (text(a.appVersionState) ?? text(a.appStoreState) ?? '').toUpperCase(),
+          }
+        : null,
+    };
+  }
+
+  // -------------------------------------------------------------------------------------------
   // App Review Information (appstore-review-detail.ts): carried over from the previous version, never over a filled value
 
   /** What carrying over would do for a version about to be created (or this one when `targetId` is given): read only, masked. */
@@ -298,11 +351,16 @@ export class AppleVersionConnector {
     throw this.#fail(reply, what);
   }
 
-  /** The one write. No retries. A lost answer or a 5xx is `VersionOutcomeUnknownError`; a 4xx is a refusal and nothing was created. */
-  async #write(what: string, json: unknown): Promise<StoreReply> {
+  /** The one write (the create by default). No retries. A lost answer or a 5xx is `VersionOutcomeUnknownError`; a 4xx is a refusal and nothing was changed. */
+  async #write(
+    what: string,
+    json: unknown,
+    method: 'POST' | 'PATCH' = 'POST',
+    path = '/v1/appStoreVersions',
+  ): Promise<StoreReply> {
     let reply: StoreReply;
     try {
-      reply = await this.#writeHttp.send('POST', `${this.#base}/v1/appStoreVersions`, {
+      reply = await this.#writeHttp.send(method, `${this.#base}${path}`, {
         headers: { authorization: `Bearer ${this.#bearer()}` },
         json,
       });
