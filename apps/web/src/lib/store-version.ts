@@ -1,4 +1,10 @@
-import { newestDottedVersion, nextVersion, type Platform } from '@kiln/core';
+import {
+  isCreatableVersion,
+  newestDottedVersion,
+  nextVersion,
+  type Platform,
+  sameVersion,
+} from '@kiln/core';
 import { ApiError } from './api.ts';
 import { k, t } from './i18n/t.ts';
 import type { ReviewInformationView } from './review-information.ts';
@@ -37,6 +43,19 @@ export type VersionResult = {
   note: string;
 };
 
+/** Renaming the editable version (docs/api/store-version.md, "Rename"): the same preview-then-confirm shape as the create. */
+export type RenamePreview = {
+  request: { versionString: string };
+  version: { versionString: string | null; state: string } | null;
+  checks: { blocking: VersionCheck[]; warnings: VersionCheck[]; canRename: boolean };
+  confirmHash: string | null;
+};
+export type RenameResult = {
+  version: { id: string | null; versionString: string; state: string; was: string | null };
+  confirmedByReread: boolean;
+  note: string;
+};
+
 /** The version to offer: the next patch of the newest version this platform's stored releases show ('' when none is a number). */
 export function suggestedVersion(
   releases: readonly { platform: Platform; version: string }[],
@@ -46,6 +65,21 @@ export function suggestedVersion(
     releases.filter((r) => r.platform === platform).map((r) => r.version),
   );
   return newest === null ? '' : nextVersion(newest);
+}
+
+/**
+ * The name to offer the editable version, when it is not the version of the build the release is about: the build's version, as long as it is
+ * one App Store Connect takes (one to three numbers). Null: nothing to offer. The server judges the rest (a name another version has, one that
+ * is not higher than what is live).
+ */
+export function renameOffer(
+  current: string | null | undefined,
+  build: string | null | undefined,
+): string | null {
+  const wanted = (build ?? '').trim();
+  if (current === null || current === undefined || wanted === '' || !isCreatableVersion(wanted))
+    return null;
+  return sameVersion(current, wanted) ? null : wanted;
 }
 
 /** One sentence per blocking check, for the line under the field. */
@@ -131,6 +165,52 @@ export function classifyVersionFailure(error: unknown): VersionFailure {
     }
     case 'rate_limited':
       return { kind: 'other', message: t('release-store:version.nothingCreated', { message }) };
+    default:
+      return { kind: 'other', message };
+  }
+}
+
+/** The words for each answer of a RENAME (the server words its own refusals; the store's reasons ride in `details`). */
+export function classifyRenameFailure(error: unknown): VersionFailure {
+  if (!(error instanceof ApiError))
+    return { kind: 'other', message: t('release-store:rename.failRequest') };
+  const message = bodyMessage(error);
+  const step = stepUpMessage(error.code, error.retryAfter);
+  if (step !== undefined) return { kind: 'other', message: step };
+  switch (error.code) {
+    case 'store_draft_disabled':
+      return {
+        kind: 'disabled',
+        message: t('release-store:rename.failDisabled', { env: VERSION_ENV }),
+      };
+    case 'forbidden':
+      return { kind: 'forbidden', message: t(VERSION_ROLE_REASON) };
+    case 'blocked': {
+      const checks = error.body.checks as { blocking?: unknown } | undefined;
+      const list = checks && Array.isArray(checks.blocking) ? checks.blocking.filter(isCheck) : [];
+      return {
+        kind: 'blocked',
+        message: t('release-store:rename.nothingChanged', {
+          message: list.length > 0 ? blockingText(list) : message,
+        }),
+      };
+    }
+    case 'state_changed':
+      return { kind: 'state_changed', message: t('release-store:rename.stateChanged') };
+    case 'outcome_unknown':
+      return {
+        kind: 'outcome_unknown',
+        message: t('release-store:rename.outcomeUnknown', { message }),
+      };
+    case 'store_rejected': {
+      const why = reasonsOf(error);
+      return {
+        kind: 'other',
+        message: t('release-store:rename.nothingChanged', {
+          message: `${message}${why !== '' && message.indexOf(why) < 0 ? ` ${why}` : ''}`,
+        }),
+      };
+    }
     default:
       return { kind: 'other', message };
   }

@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from './api.ts';
-import { classifyVersionFailure, suggestedVersion, type VersionResult } from './store-version.ts';
+import {
+  classifyVersionFailure,
+  renameOffer,
+  suggestedVersion,
+  type VersionResult,
+} from './store-version.ts';
 
 const release = (platform: 'ios' | 'macos' | 'android', version: string) => ({ platform, version });
 
@@ -86,4 +91,14 @@ test('a version result and preview may carry the review information (older serve
   const old: VersionResult = { ...result };
   delete old.reviewInformation;
   assert.equal(old.reviewInformation, undefined);
+});
+
+test('a rename is offered when the build is of another version, and only to a version the store takes', () => {
+  assert.equal(renameOffer('2.0.0', '2.0.1'), '2.0.1');
+  assert.equal(renameOffer('2.0.0', ' 2.1 '), '2.1');
+  assert.equal(renameOffer('2.0.0', '2.0.0'), null);
+  assert.equal(renameOffer('2.0', '2.0.0'), null);
+  assert.equal(renameOffer('2.0.0', '2.0.1.90'), null);
+  assert.equal(renameOffer('2.0.0', null), null);
+  assert.equal(renameOffer(null, '2.0.1'), null);
 });

@@ -220,7 +220,12 @@ import type {
   SubmitResult,
   SubmitState,
 } from './store-submit.ts';
-import type { VersionPreview, VersionResult } from './store-version.ts';
+import type {
+  RenamePreview,
+  RenameResult,
+  VersionPreview,
+  VersionResult,
+} from './store-version.ts';
 import type { SyncPlanEntry } from './sync-sources.ts';
 import type {
   CrashGroups,
@@ -2040,6 +2045,30 @@ export function createApi(options: ApiOptions = {}) {
       request<{ result: VersionResult }>(
         'POST',
         `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/store-version`,
+        body,
+        undefined,
+        grantHeader(grant),
+      ),
+    // Renaming the editable version (docs/api/store-version.md, "Rename"): a preview (a store read), then one PATCH with its hash, never retried.
+    previewRenameStoreVersion: (
+      workspaceId: string,
+      appId: string,
+      body: { versionString: string },
+    ) =>
+      request<{ preview: RenamePreview }>(
+        'POST',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/store-version/rename/preview`,
+        body,
+      ),
+    renameStoreVersion: (
+      workspaceId: string,
+      appId: string,
+      body: { versionString: string; confirmHash: string },
+      grant?: string,
+    ) =>
+      request<{ result: RenameResult }>(
+        'POST',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/store-version/rename`,
         body,
         undefined,
         grantHeader(grant),
