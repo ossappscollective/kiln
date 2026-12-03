@@ -122,7 +122,10 @@ type Dest = { href: string; external: boolean };
 export function trainDest(t: Train, input: Pick<NextStepInput, 'scope' | 'reviewUrlOf'>): Dest {
   const store = t.button.review ? (input.reviewUrlOf?.(t.button.appId) ?? null) : null;
   if (store !== null) return { href: store, external: true };
-  const scope = input.scope;
+  // A train of one platform opens on that platform: under the scope `both` the page would land on its first tab (iOS), so a
+  // "Create release" for the Mac build would be made in the iOS stepper.
+  const [only] = t.platforms;
+  const scope = t.platforms.length === 1 && only !== undefined ? only : input.scope;
   const href =
     t.button.page === 'release' && t.version !== null
       ? appAddress(t.button.appId, 'releases', scope, t.version)

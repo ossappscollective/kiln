@@ -358,3 +358,9 @@ test("with one platform selected only its trains count, so the lead is never ano
   );
   assert.equal(s.rows.length, 2);
 });
+
+test('regression: a macOS release opened from the scope `both` carries macos, not the first tab (iOS)', () => {
+  const trains = releaseTrains([{ ...base, appId: 'mac', platform: 'macos' }]);
+  const s = chooseNextStep(input({ trains, scope: 'both' }));
+  assert.match(s.primary?.href ?? '', /^#\/portfolio\/mac\/releases\?platform=macos&/);
+});
