@@ -27,7 +27,12 @@ const LISTED = [
 ];
 
 function setup(
-  options: { post?: () => Response; list?: unknown[]; platform?: 'ios' | 'macos' } = {},
+  options: {
+    post?: () => Response;
+    patch?: () => Response;
+    list?: unknown[];
+    platform?: 'ios' | 'macos';
+  } = {},
 ) {
   const calls: Call[] = [];
   const fetchFake: typeof fetch = async (input, init) => {
@@ -45,6 +50,18 @@ function setup(
             'v-new',
             body.data.attributes.versionString,
             body.data.attributes.platform,
+            'PREPARE_FOR_SUBMISSION',
+          ),
+        })
+      );
+    if (method === 'PATCH' && url.pathname.startsWith('/v1/appStoreVersions/'))
+      return (
+        options.patch?.() ??
+        json(200, {
+          data: version(
+            url.pathname.split('/').pop() ?? '',
+            body.data.attributes.versionString,
+            'IOS',
             'PREPARE_FOR_SUBMISSION',
           ),
         })
@@ -189,4 +206,58 @@ test('errors carry no key material', async () => {
       return true;
     },
   );
+});
+
+const patches = (calls: Call[]) => calls.filter((c) => c.method === 'PATCH');
+
+test('renameVersion patches the version string of that version only, once', async () => {
+  const { connector, calls } = setup({
+    list: [...LISTED, version('v-next', '3.1.1.9', 'IOS', 'PREPARE_FOR_SUBMISSION')],
+  });
+  const done = await connector.renameVersion({
+    versionString: '3.1.2',
+    guard: () => 'v-next',
+  });
+  assert.deepEqual(patches(calls), [
+    {
+      method: 'PATCH',
+      path: '/v1/appStoreVersions/v-next',
+      body: {
+        data: { type: 'appStoreVersions', id: 'v-next', attributes: { versionString: '3.1.2' } },
+      },
+    },
+  ]);
+  assert.equal(posts(calls).length, 0);
+  assert.deepEqual(done.version, {
+    id: 'v-next',
+    versionString: '3.1.2',
+    state: 'PREPARE_FOR_SUBMISSION',
+  });
+});
+
+test('renameVersion: a guard that refuses writes nothing', async () => {
+  const { connector, calls } = setup();
+  await assert.rejects(
+    connector.renameVersion({ versionString: '3.1.2', guard: () => null }),
+    (e) => e instanceof VersionDriftError,
+  );
+  assert.equal(patches(calls).length, 0);
+});
+
+test("renameVersion: a 409 is Apple's refusal, a 5xx is an unknown outcome, neither is retried", async () => {
+  const refused = setup({
+    patch: () =>
+      json(409, { errors: [{ code: 'ENTITY_ERROR', title: 'Version', detail: 'not editable' }] }),
+  });
+  await assert.rejects(
+    refused.connector.renameVersion({ versionString: '3.2', guard: () => 'v1' }),
+    (e) => e instanceof StoreError && !(e instanceof VersionOutcomeUnknownError),
+  );
+  assert.equal(patches(refused.calls).length, 1);
+  const lost = setup({ patch: () => json(503) });
+  await assert.rejects(
+    lost.connector.renameVersion({ versionString: '3.2', guard: () => 'v1' }),
+    (e) => e instanceof VersionOutcomeUnknownError,
+  );
+  assert.equal(patches(lost.calls).length, 1);
 });

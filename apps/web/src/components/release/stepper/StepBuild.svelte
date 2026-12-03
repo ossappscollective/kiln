@@ -56,7 +56,9 @@
   import InfoTip from '../../ui/InfoTip.svelte';
   import BuildOriginLine from './BuildOriginLine.svelte';
   import CreateVersion from './CreateVersion.svelte';
+  import RenameVersion from './RenameVersion.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
+  import { renameOffer } from '../../../lib/store-version.ts';
   import { useNow } from '../../../lib/app-state/clock.svelte.ts';
   import { reportShown } from '../../../lib/app-state/dev-assert.ts';
 
@@ -151,6 +153,8 @@
   const listed = $derived(visibleBuilds(ordered.rows, { showAll, pickedId: picked }));
   const selectedRow = $derived(rows.filter((r) => r.id === (picked !== '' ? picked : (chosenId ?? ordered.firstId ?? '')))[0]);
   const problemOpen = $derived(buildHasProblem(selectedRow));
+  // The draft is named otherwise than the build the release is about: one click renames the draft to the build's version (App Store, a draft that can be edited).
+  const renameTo = $derived(applePart?.version && editableState.state !== 'none' ? renameOffer(applePart.version.versionString, selectedRow?.version) : null);
   const unstaged = $derived(picked !== '' && picked !== (stagedBuild?.value ?? '') && picked !== attachedId);
 
   const clock = useNow({ everyMs: 30_000 });
@@ -282,6 +286,10 @@
       </Alert>
     {:else if editableState.state === 'error'}
       <Alert tone="error" title={t('release-stepper:sb.readVersionFailed')}>{editableState.message}</Alert>
+    {/if}
+
+    {#if renameTo !== null && applePart?.version?.versionString}
+      <RenameVersion {api} {workspaceId} {role} {app} {onread} current={applePart.version.versionString} wanted={renameTo} />
     {/if}
 
     {#if candidatesState.state === 'loading'}

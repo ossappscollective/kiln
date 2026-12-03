@@ -124,6 +124,12 @@ export const VERDICT_SURFACES: readonly VerdictSurface[] = [
     evidence: /appStateStore\.verdict\(workspaceId, role, app, 'create_version'\)/,
   },
   {
+    // "Rename the version to 2.0.1": a store draft write like creating a version, held back the same way.
+    file: 'components/release/stepper/RenameVersion.svelte',
+    action: 'create_version',
+    evidence: /appStateStore\.verdict\(workspaceId, role, app, 'create_version'\)/,
+  },
+  {
     // "Copy review information from 1.19.0": a store draft write like creating a version, held back the same way.
     file: 'components/publish/ReviewInfoCopy.svelte',
     action: 'create_version',

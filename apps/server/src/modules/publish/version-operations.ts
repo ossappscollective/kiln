@@ -1,7 +1,13 @@
 import { PLATFORMS } from '@kiln/core';
 import { z } from 'zod';
 import type { Operation } from '../../operations/openapi.ts';
-import { reviewCopyBody, versionApplyBody, versionPreviewBody } from './version-routes.ts';
+import {
+  reviewCopyBody,
+  versionApplyBody,
+  versionPreviewBody,
+  versionRenameApplyBody,
+  versionRenamePreviewBody,
+} from './version-routes.ts';
 
 /**
  * The operations that create the next App Store version (docs/api/store-version.md, docs/adr/0031-create-app-store-version.md),
@@ -93,6 +99,52 @@ const resultSchema = z.object({
   note: z.string(),
 });
 
+const renamePreviewSchema = z.object({
+  app: z.object({
+    id: z.string(),
+    name: z.string(),
+    platform: z.enum(PLATFORMS),
+    store: z.string(),
+  }),
+  request: z.object({ versionString: z.string() }),
+  version: z
+    .object({ versionString: z.string().nullable(), state: z.string() })
+    .nullable()
+    .describe(
+      'The version that would be renamed: the one that can be edited (null: none, or several).',
+    ),
+  versions: z.array(
+    z.object({ versionString: z.string().nullable(), state: z.string(), editable: z.boolean() }),
+  ),
+  checks: z.object({
+    blocking: z.array(check),
+    warnings: z.array(check),
+    canRename: z.boolean(),
+  }),
+  confirmHash: z.string().nullable().describe('Null while a check blocks.'),
+  reversible: z.literal(true),
+  note: z.string(),
+});
+
+const renameResultSchema = z.object({
+  app: z.object({
+    id: z.string(),
+    name: z.string(),
+    platform: z.enum(PLATFORMS),
+    store: z.string(),
+  }),
+  version: z.object({
+    id: z.string().nullable(),
+    versionString: z.string(),
+    state: z.string(),
+    was: z.string().nullable().describe('The name it had before.'),
+  }),
+  reversible: z.literal(true),
+  confirmedByReread: z.boolean(),
+  renamedAt: z.number().int().describe('Epoch milliseconds.'),
+  note: z.string(),
+});
+
 const copyAppSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -149,6 +201,43 @@ export const storeVersionOperations: Operation[] = [
       '200': {
         description: 'The version that was created.',
         schema: z.object({ result: resultSchema }),
+      },
+    },
+  },
+  {
+    id: 'previewStoreVersionRename',
+    method: 'post',
+    path: `${W}/apps/{id}/store-version/rename/preview`,
+    tags: ['staged-changes'],
+    summary:
+      'Preview renaming the editable App Store version: what it is called, checks and a confirmHash',
+    description:
+      'Needs `store.push_draft` and `KILN_STORE_DRAFT_WRITE_ENABLED=true` (`409 store_draft_disabled`). READS the versions of the app’s platform from App Store Connect, writes nothing, and settles an earlier unknown outcome of a create or a rename. `checks.blocking` stops a rename: no version that can be edited (`no_editable_version`), several (`several_editable_versions`), a version string that is not one to three dotted numbers, one that is already the name (`unchanged`), one another version has, one that is not higher than every version that cannot be edited. While anything blocks, `confirmHash` is null. `422 not_supported` for Google Play.',
+    risk: 'read',
+    access: { action: 'store.push_draft' },
+    appScope: { kind: 'param', name: 'id' },
+    body: versionRenamePreviewBody,
+    responses: {
+      '200': { description: 'The preview.', schema: z.object({ preview: renamePreviewSchema }) },
+    },
+  },
+  {
+    id: 'renameStoreVersion',
+    method: 'post',
+    path: `${W}/apps/{id}/store-version/rename`,
+    tags: ['staged-changes'],
+    summary:
+      'RENAME the editable App Store version (change its version number; nothing is submitted)',
+    description:
+      'A STORE WRITE, reversible while the version can be edited. Needs `store.push_draft` and `KILN_STORE_DRAFT_WRITE_ENABLED=true`; a workspace that covers `store.push_draft` with a step-up asks for the person’s confirmation. `confirmHash` must come from a preview of the same request. The versions are READ AGAIN right before the write: if they are not the ones previewed nothing is written (`409 state_changed`, with a new `preview`); if a check blocks, nothing is written (`409 blocked`, with `checks`). One write per app and platform at a time, shared with the create and the draft push (`409 write_in_progress`). `PATCH /v1/appStoreVersions/{id}` with only `versionString`; never retried: after a timeout or a 5xx the versions are read back: `200` with `confirmedByReread: true`, or `409 outcome_unknown`. Apple’s refusals are `422 store_rejected` with `details`. Audited as `store.version_renamed` / `store.version_rename_failed` (ids and the version strings, never a credential or a store response body). Refused with `409 publish_in_progress` while a batch publish of the app runs.',
+    risk: 'destructive',
+    access: { action: 'store.push_draft' },
+    appScope: { kind: 'param', name: 'id' },
+    body: versionRenameApplyBody,
+    responses: {
+      '200': {
+        description: 'The version that was renamed.',
+        schema: z.object({ result: renameResultSchema }),
       },
     },
   },

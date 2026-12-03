@@ -18,6 +18,7 @@ import {
   type VersionContext,
   versionDisabledFailure,
 } from './store-version.ts';
+import { applyRename, previewRename } from './store-version-rename.ts';
 
 /**
  * Creating the next App Store version (docs/api/store-version.md, docs/adr/0031-create-app-store-version.md): a reversible store
@@ -58,6 +59,17 @@ export const versionPreviewBody = z.object(what).strict();
 export const versionApplyBody = z
   .object({
     ...what,
+    confirmHash: z
+      .string()
+      .regex(hash64, 'The confirmHash of the preview, 64 hexadecimal characters.'),
+  })
+  .strict();
+
+const rename = { versionString: z.string().trim().min(1).max(40) };
+export const versionRenamePreviewBody = z.object(rename).strict();
+export const versionRenameApplyBody = z
+  .object({
+    ...rename,
     confirmHash: z
       .string()
       .regex(hash64, 'The confirmHash of the preview, 64 hexadecimal characters.'),
@@ -137,6 +149,50 @@ export function storeVersionRoutes(ctx: VersionRoutesContext) {
         confirmHash: body.data.confirmHash,
         actor: actor(c),
       });
+      return done.ok ? c.json({ result: done.result }) : respond(c, done);
+    },
+  );
+
+  // Renames the editable version (docs/api/store-version.md, "Rename"): preview, then one PATCH of `versionString` with the preview's hash.
+  routes.post(
+    '/:workspaceId/apps/:id/store-version/rename/preview',
+    needs('store.push_draft'),
+    async (c) => {
+      if (!version.versionEnabled) return respond(c, versionDisabledFailure());
+      const body = await parseBody(c, versionRenamePreviewBody);
+      if (!body.ok) return body.response;
+      const done = await previewRename(version, {
+        workspaceId: ws(c),
+        appId: param(c, 'id'),
+        versionString: body.data.versionString,
+        actor: actor(c),
+      });
+      c.header('Cache-Control', 'no-store');
+      return done.ok ? c.json({ preview: done.preview }) : respond(c, done);
+    },
+  );
+
+  routes.post(
+    '/:workspaceId/apps/:id/store-version/rename',
+    needs('store.push_draft'),
+    notPublishing,
+    async (c) => {
+      if (!version.versionEnabled) return respond(c, versionDisabledFailure());
+      const stepUpRefusal = await requireStepUp({ db, now: ctx.now }, c, 'store.push_draft', {
+        id: param(c, 'id'),
+        hashField: 'confirmHash',
+      });
+      if (stepUpRefusal) return stepUpRefusal;
+      const body = await parseBody(c, versionRenameApplyBody);
+      if (!body.ok) return body.response;
+      const done = await applyRename(version, {
+        workspaceId: ws(c),
+        appId: param(c, 'id'),
+        versionString: body.data.versionString,
+        confirmHash: body.data.confirmHash,
+        actor: actor(c),
+      });
+      c.header('Cache-Control', 'no-store');
       return done.ok ? c.json({ result: done.result }) : respond(c, done);
     },
   );

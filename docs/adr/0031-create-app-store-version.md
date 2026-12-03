@@ -43,3 +43,9 @@ connector ("nothing here creates a version"), so this needs its own decision.
 - After a create the app is synced from the web app (the same announcement a publish makes), so the stepper finds the version.
   The server does not sync by itself.
 - Whether Apple accepts the request body and which key roles may create a version are unverified.
+- **Rename** (a later addition): a version made with the wrong number is renamed in place, `PATCH /v1/appStoreVersions/{id}` with
+  `versionString` only, rather than left behind with the build of another number. It is the same write in every respect that matters (draft
+  switch, `store.push_draft`, preview and hash, re-read, the claim of the draft push, never retried) and reversible while the version can be
+  edited. The connector's guard returns the id to patch from the list it has just read, so an id never outlives the read it comes from. The
+  string is judged by `createReleaseRules` against every version except the renamed one. UNVERIFIED like the create:
+  [api/store-version](../api/store-version.md#rename-the-editable-version).

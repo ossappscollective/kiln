@@ -68,7 +68,41 @@ information an outcome, the version it came from and a count. Never a credential
 number, email address, demo account or note. No event is emitted. For a version that already exists, the same copy is
 [`POST /apps/{id}/review-information`](review-information.md#3-the-repair-copy-the-information-to-a-version-that-already-exists).
 
+## Rename the editable version
+
+A version made with the wrong number no longer matches its build, and App Store Connect offers no way to say so from the build. The same
+gate (`store.push_draft`, `KILN_STORE_DRAFT_WRITE_ENABLED`, a step-up when the workspace covers the action) and the same shape: a preview,
+then a rename with the preview's hash. Reversible: a version that can be edited can be renamed again.
+
+### `POST /apps/{id}/store-version/rename/preview`
+
+Body `{ versionString }`. READS the versions of the app's platform and writes nothing; a successful read settles an earlier unknown outcome
+of a create or a rename. Returns `{ preview }`: `app`, `request`, `version { versionString, state }` (the version that would be renamed, or
+`null`), `versions[]`, `checks { blocking[], warnings[], canRename }`, `confirmHash` (`null` while a check blocks), `reversible: true`, `note`.
+
+`checks.blocking`: `no_editable_version`, `several_editable_versions` (rename is for one), `invalid_version` (one to three dotted numbers),
+`unchanged` (it is already named so), `version_exists` (another version has the name), `not_higher` (not higher than the newest version
+that cannot be edited). The string is judged by the rule of the create, against every version except the one renamed.
+
+### `POST /apps/{id}/store-version/rename`
+
+Body `{ versionString, confirmHash }`.
+
+1. The right, the switch and the step-up as above; `409 publish_in_progress` while a batch publish of the app runs.
+2. One write in flight per app and platform: the claim of the draft push (`409 write_in_progress`).
+3. The versions are READ AGAIN right before the write. A different list is `409 state_changed` with a new `preview`; a blocking check is
+   `409 blocked` with `checks`.
+4. `PATCH /v1/appStoreVersions/{id}` with `attributes.versionString` only: not the build, the text or the release type. Never retried. A lost
+   answer or a 5xx: the versions are read back (`200` with `confirmedByReread: true`) or `409 outcome_unknown`.
+5. Apple's refusals are `422 store_rejected` with Apple's reasons in `details[]`.
+
+Returns `{ result }`: `app`, `version { id, versionString, state, was }`, `reversible: true`, `confirmedByReread`, `renamedAt`, `note`.
+After it, sync the app. **Audit**: `store.version_renamed` and `store.version_rename_failed` (ids, the old and the new string, hashes, outcomes).
+
 ## UNVERIFIED: check with a real account
+
+- Rename: checked by hand against a real account (2026-12-03): `PATCH /v1/appStoreVersions/{id}` accepts `versionString`. Not checked: the
+  other editable states (`REJECTED`, ...) and which key roles may do it. Any 2xx counts as renamed.
 
 - The request body (`type: appStoreVersions`, `attributes { platform, versionString, releaseType? }`, `relationships.app`) is from
   Apple's documentation, never sent to Apple. Any 2xx counts as created.

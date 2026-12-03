@@ -59,7 +59,7 @@ export { DEFAULT_VERSION_CLAIM_TTL_MS };
  * - `previewReviewCopy` / `applyReviewCopy`: the same copy for a version that already exists (the repair of one made without it).
  */
 
-type Actor = { type: 'user' | 'token' | 'system'; id: string };
+export type Actor = { type: 'user' | 'token' | 'system'; id: string };
 
 export const VERSION_ENV = DRAFT_ENV;
 export const VERSION_PURPOSE = 'store.version_create';
@@ -70,7 +70,12 @@ export const DEFAULT_VERSION_TIMEOUT_MS = 120_000;
 // Context
 
 export type VersionConnector = Pick<AppleVersionConnector, 'readVersions' | 'createVersion'> &
-  Partial<Pick<AppleVersionConnector, 'previewReviewInformation' | 'carryOverReviewInformation'>>;
+  Partial<
+    Pick<
+      AppleVersionConnector,
+      'previewReviewInformation' | 'carryOverReviewInformation' | 'renameVersion'
+    >
+  >;
 export type VersionConnectorInput = {
   secret: string;
   storeAppId?: string | null;
@@ -106,9 +111,9 @@ export const versionDisabledFailure = (): Failure =>
     { envName: VERSION_ENV },
   );
 
-class VersionTimeout extends Error {}
+export class VersionTimeout extends Error {}
 
-async function withConnector<T>(
+export async function withConnector<T>(
   ctx: VersionContext,
   input: Omit<VersionConnectorInput, 'fetch'>,
   job: (connector: VersionConnector) => Promise<T>,
@@ -139,12 +144,16 @@ async function withConnector<T>(
 // ---------------------------------------------------------------------------------------------
 // The claim: one write in flight per app and platform (the table of the draft push)
 
-type Claim = { appId: string; platform: Platform; at: number };
+export type Claim = { appId: string; platform: Platform; at: number };
 const ACTION = 'create_version';
+/** The claim `action` of a rename (docs/api/store-version.md, "Rename"): one write at a time, shared with the create and the draft push. */
+export const RENAME_ACTION = 'rename_version';
+type ClaimAction = typeof ACTION | typeof RENAME_ACTION;
 
-async function takeClaim(
+export async function takeClaim(
   ctx: VersionContext,
   input: { workspaceId: string; app: ManagedApp; actor: Actor },
+  action: ClaimAction = ACTION,
 ): Promise<{ ok: true; claim: Claim } | Failure> {
   const { db } = ctx;
   const ttl = ctx.claimTtlMs ?? DEFAULT_VERSION_CLAIM_TTL_MS;
@@ -159,8 +168,8 @@ async function takeClaim(
   const insert = () =>
     db.execute(
       `INSERT INTO store_draft_claims (app_id, platform, workspace_id, action, status, claimed_by, claim_at)
-       VALUES (?, ?, ?, '${ACTION}', 'writing', ?, ?) ON CONFLICT (app_id, platform) DO NOTHING`,
-      [claim.appId, claim.platform, input.workspaceId, input.actor.id, claim.at],
+       VALUES (?, ?, ?, ?, 'writing', ?, ?) ON CONFLICT (app_id, platform) DO NOTHING`,
+      [claim.appId, claim.platform, input.workspaceId, action, input.actor.id, claim.at],
     );
   if ((await insert()) === 1) return { ok: true, claim };
   const [existing] = await db.query(
@@ -172,36 +181,38 @@ async function takeClaim(
     return failure(
       409,
       'outcome_unknown',
-      String(existing.action) === ACTION
-        ? 'It is not known whether the last version this app tried to create reached App Store Connect. Look at the app there, then preview again. Nothing is created until you confirm a new preview.'
-        : 'It is not known whether the last draft push of this app reached the store. Preview that push again first (staged changes), then create the version.',
+      String(existing.action) === RENAME_ACTION
+        ? 'It is not known whether the last rename of a version of this app reached App Store Connect. Look at the app there, then preview again. Nothing is renamed until you confirm a new preview.'
+        : String(existing.action) === ACTION
+          ? 'It is not known whether the last version this app tried to create reached App Store Connect. Look at the app there, then preview again. Nothing is created until you confirm a new preview.'
+          : 'It is not known whether the last draft push of this app reached the store. Preview that push again first (staged changes), then create the version.',
     );
   }
   const startedAt = Number(existing.claim_at);
   if (claim.at - startedAt < ttl) return busy();
   // A write that started long ago and never finished (a process died): the re-read and the hash refuse a version that now exists.
   const taken = await db.execute(
-    `UPDATE store_draft_claims SET claim_at = ?, claimed_by = ?, workspace_id = ?, action = '${ACTION}'
+    `UPDATE store_draft_claims SET claim_at = ?, claimed_by = ?, workspace_id = ?, action = ?
       WHERE app_id = ? AND platform = ? AND status = 'writing' AND claim_at = ?`,
-    [claim.at, input.actor.id, input.workspaceId, claim.appId, claim.platform, startedAt],
+    [claim.at, input.actor.id, input.workspaceId, action, claim.appId, claim.platform, startedAt],
   );
   return taken === 1 ? { ok: true, claim } : busy();
 }
 
-const releaseClaim = (sql: Sql, claim: Claim) =>
+export const releaseClaim = (sql: Sql, claim: Claim) =>
   sql.execute(
     "DELETE FROM store_draft_claims WHERE app_id = ? AND platform = ? AND claim_at = ? AND status = 'writing'",
     [claim.appId, claim.platform, claim.at],
   );
-const markUnknown = (sql: Sql, claim: Claim) =>
+export const markUnknown = (sql: Sql, claim: Claim) =>
   sql.execute(
     "UPDATE store_draft_claims SET status = 'unknown' WHERE app_id = ? AND platform = ? AND claim_at = ? AND status = 'writing'",
     [claim.appId, claim.platform, claim.at],
   );
 /** A successful read settles an unknown outcome of an earlier create (an unknown draft push is settled by its own preview, not here). */
-const clearUnknown = (sql: Sql, app: ManagedApp) =>
+export const clearUnknown = (sql: Sql, app: ManagedApp) =>
   sql.execute(
-    `DELETE FROM store_draft_claims WHERE app_id = ? AND platform = ? AND status = 'unknown' AND action = '${ACTION}'`,
+    `DELETE FROM store_draft_claims WHERE app_id = ? AND platform = ? AND status = 'unknown' AND action IN ('${ACTION}', '${RENAME_ACTION}')`,
     [app.id, app.platform],
   );
 
@@ -290,7 +301,7 @@ export function evaluateChecks(request: VersionInput, state: VersionListState): 
   return { blocking, warnings, canCreate: blocking.length === 0 };
 }
 
-const sha = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
+export const sha = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
 
 /** What the person confirms: this app, the version asked for, and the versions the store lists as they were read. */
 export function versionConfirmHash(input: {
@@ -319,7 +330,7 @@ const requestOf = (input: VersionInput): VersionCreateRequest => ({
   ...(input.releaseType !== undefined ? { releaseType: input.releaseType } : {}),
 });
 
-function ready(app: ManagedApp): Failure | null {
+export function ready(app: ManagedApp): Failure | null {
   if (!supports(app.platform, 'versionCreation'))
     return failure(
       422,
@@ -404,7 +415,7 @@ function previewOf(
 }
 
 /** A store failure as an answer, with the reasons Apple gave (they say what to fix). */
-function mapped(error: unknown, secret: string): { failure: Failure; code: string } {
+export function mapped(error: unknown, secret: string): { failure: Failure; code: string } {
   const m = mapStoreError(error, secret);
   if (error instanceof StoreError && error.details !== undefined && error.details.length > 0)
     return { ...m, failure: { ...m.failure, body: { ...m.failure.body, details: error.details } } };
@@ -469,13 +480,15 @@ export type VersionResult = {
   note: string;
 };
 
-async function audit(
+export async function audit(
   ctx: VersionContext,
   input: { workspaceId: string; actor: Actor; confirmHash: string },
   app: ManagedApp,
   action:
     | 'store.version_created'
     | 'store.version_create_failed'
+    | 'store.version_renamed'
+    | 'store.version_rename_failed'
     | 'store.review_information_copied'
     | 'store.review_information_copy_failed',
   detail: Record<string, unknown>,
