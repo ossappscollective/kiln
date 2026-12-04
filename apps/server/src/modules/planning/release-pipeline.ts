@@ -130,7 +130,8 @@ export async function loadPipelineFacts(
     return { facts: [], apps, settings: { stalledAfterHours, stalledRepeatHours } };
 
   const releases = await sql.query(
-    `SELECT app_id, platform, version, track, build, status, raw_state, details_json, status_since, synced_at
+    `SELECT app_id, platform, version, track, build, status, raw_state, details_json, status_since, synced_at,
+            store_updated_at, released_at
        FROM app_releases WHERE workspace_id = ?`,
     [workspaceId],
   );
@@ -234,6 +235,9 @@ export async function loadPipelineFacts(
           rolloutFraction: details.rolloutFraction,
           // A row written before the sync recorded the time of the move: its last sync is the best lower bound.
           since: inReview ? now : Number(r.status_since ?? r.synced_at),
+          // The store's own times: what puts the release the store made last before a higher version number (docs/adr/0080-stale-builds.md).
+          storeUpdatedAt: nullableNumber(r.store_updated_at),
+          releasedAt: nullableNumber(r.released_at),
         };
       });
 

@@ -143,6 +143,12 @@ const VERSION_LOCALIZATION_FIELDS = {
  * review or waiting to be released is neither.
  */
 const LIVE_VERSION_STATES = new Set(['READY_FOR_DISTRIBUTION', 'READY_FOR_SALE']);
+/** `appVersionState` values of a version that is not on the store any more: they are final, the older `appStoreState` is not asked. */
+const SUPERSEDED_VERSION_STATES = new Set([
+  'REPLACED_WITH_NEW_VERSION',
+  'REMOVED_FROM_SALE',
+  'DEVELOPER_REMOVED_FROM_SALE',
+]);
 const EDITABLE_VERSION_STATES = new Set([
   'PREPARE_FOR_SUBMISSION',
   'DEVELOPER_REJECTED',
@@ -605,7 +611,12 @@ export class AppStoreConnectConnector implements StoreConnector, TestFlightLinks
       const newer = text(attributes.appVersionState);
       const older = text(attributes.appStoreState);
       const rawState = newer ?? older ?? 'UNKNOWN';
-      const lifecycleState = mapAppStoreState(newer) ?? mapAppStoreState(older);
+      // A version the store says is replaced or off sale is history: the deprecated field must not bring it back to "live"
+      // (an old version whose `appStoreState` still reads READY_FOR_SALE was shown as what is on the store).
+      const lifecycleState =
+        newer !== undefined && SUPERSEDED_VERSION_STATES.has(newer.trim().toUpperCase())
+          ? undefined
+          : (mapAppStoreState(newer) ?? mapAppStoreState(older));
       const created = Date.parse(text(attributes.createdDate) ?? '');
       versions.push({
         storeId: id,
