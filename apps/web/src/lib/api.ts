@@ -101,13 +101,15 @@ import type {
   ToRepoResult,
   UploadQuery,
 } from './assets/sync.ts';
-import type {
-  ArtifactItem,
-  BuildsList,
-  DownloadLink,
-  InternalSharingConfig,
-  SharePreview,
-  ShareResult,
+import {
+  type ArtifactItem,
+  type BuildsList,
+  type BuildsQuery,
+  buildsQueryString,
+  type DownloadLink,
+  type InternalSharingConfig,
+  type SharePreview,
+  type ShareResult,
 } from './builds.ts';
 import type { CartSummary } from './cart-summary.ts';
 import type { ApplyBody } from './change-set-apply.ts';
@@ -116,6 +118,16 @@ import type { RefreshResult, Resolution, Staleness } from './change-set-refresh.
 import type { ChatDelivery, ChatDestination } from './chat/chat.ts';
 import type { CloneReport, PurgeResult, RepositoryClone } from './clone-upkeep.ts';
 import type { IntegrationLinks, RevenueCatPlan } from './connect/connect.ts';
+import type {
+  CustomImportApi,
+  CustomMarkApi,
+  CustomMarkInput,
+  CustomMarksApi,
+  CustomSourceApi,
+  CustomSourceBody,
+  CustomSourcePatch,
+  CustomTestApi,
+} from './custom-sources/custom-sources.ts';
 import { isDemoStatus } from './demo.ts';
 import type { ExpoDetection, ExpoLinkView, SetExpoLinkBody } from './eas/eas.ts';
 import type { EasStatusView } from './eas/eas-status.ts';
@@ -338,16 +350,11 @@ import type {
   WorkflowRuns,
 } from './types.ts';
 import type {
-  CustomImportApi,
-  CustomMarkApi,
-  CustomMarkInput,
-  CustomMarksApi,
-  CustomSourceApi,
-  CustomSourceBody,
-  CustomSourcePatch,
-  CustomTestApi,
-} from './custom-sources/custom-sources.ts';
-import type { WatchApi, WatchDetailApi, WatchListApi, WatchRevertResultApi } from './watches/watches.ts';
+  WatchApi,
+  WatchDetailApi,
+  WatchListApi,
+  WatchRevertResultApi,
+} from './watches/watches.ts';
 
 type Issue = { path: string; message: string };
 
@@ -1373,10 +1380,10 @@ export function createApi(options: ApiOptions = {}) {
         `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/builds`,
       ),
     /** Builds to test: the CI artifacts of the runs of an app and its store builds (docs/api/builds.md). Needs the member role. */
-    buildArtifacts: (workspaceId: string, appId: string) =>
+    buildArtifacts: (workspaceId: string, appId: string, query: BuildsQuery = {}) =>
       request<BuildsList>(
         'GET',
-        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/builds/artifacts`,
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/builds/artifacts${buildsQueryString(query)}`,
       ),
     /** The real build number of a CI artifact, read from inside the file; kept by the server (docs/api/builds.md). Needs `builds.download` and the server switch. */
     inspectBuildArtifact: (workspaceId: string, appId: string, artifactId: string) =>
@@ -3238,20 +3245,36 @@ export function createApi(options: ApiOptions = {}) {
       ),
     // Watches (docs/api/watches.md, docs/adr/0077-watches.md): the follow-ups of changes, read a week, two weeks and four weeks after, from what is stored. Reading needs `analytics.read`,
     // dismissing `aso.write`; "Prepare a revert" stages the earlier listing text as DRAFTS in the pending cart (`changesets.write`) and never publishes.
-    watches: (workspaceId: string, query: { appId?: string; status?: 'open' | 'finished' | 'all'; limit?: number } = {}) => {
+    watches: (
+      workspaceId: string,
+      query: { appId?: string; status?: 'open' | 'finished' | 'all'; limit?: number } = {},
+    ) => {
       const q = [
         query.appId ? `appId=${encodeURIComponent(query.appId)}` : '',
         query.status ? `status=${query.status}` : '',
         query.limit ? `limit=${query.limit}` : '',
       ].filter((x) => x !== '');
-      return request<WatchListApi>('GET', `${workspace(workspaceId)}/watches${q.length > 0 ? `?${q.join('&')}` : ''}`);
+      return request<WatchListApi>(
+        'GET',
+        `${workspace(workspaceId)}/watches${q.length > 0 ? `?${q.join('&')}` : ''}`,
+      );
     },
     watch: (workspaceId: string, watchId: string) =>
-      request<WatchDetailApi>('GET', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`),
+      request<WatchDetailApi>(
+        'GET',
+        `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`,
+      ),
     updateWatch: (workspaceId: string, watchId: string, dismissed: boolean) =>
-      request<{ watch: WatchApi; changed: boolean }>('PATCH', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`, { dismissed }),
+      request<{ watch: WatchApi; changed: boolean }>(
+        'PATCH',
+        `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`,
+        { dismissed },
+      ),
     prepareWatchRevert: (workspaceId: string, watchId: string) =>
-      request<WatchRevertResultApi>('POST', `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}/revert`),
+      request<WatchRevertResultApi>(
+        'POST',
+        `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}/revert`,
+      ),
     // Custom sources (docs/api/custom-sources.md, docs/adr/0078-custom-sources.md): outside marks next to the store vitals. Reading needs `analytics.read`; making, changing and
     // removing a source and its marks needs `sources.write`. Everything in a source or a mark is untrusted text. A git mark has no stored title: `customMarks` with a `day` reads
     // the commit subjects for that answer only. Pushing marks (`ingestCustomMarks`) is for tools (Zapier, n8n) with a `marks.ingest` token; no screen calls it.

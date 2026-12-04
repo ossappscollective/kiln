@@ -1,6 +1,6 @@
 import { type Platform, STORE_BUILDS_READ_TTL_MS, supports } from '@kiln/core';
 import type { Api } from '../api.ts';
-import type { BuildsList } from '../builds.ts';
+import { type BuildsList, type BuildsQuery, buildsQueryString, SUMMARY_QUERY } from '../builds.ts';
 import { readFact, readKeys } from '../facts/invalidate.ts';
 import { navSignals } from '../nav-signals.svelte.ts';
 import type { EditableRelease, ReleaseCandidates } from '../release-candidates.ts';
@@ -27,8 +27,10 @@ import { storeBuildFactOf } from './facts.ts';
  *   releases        the store versions of each record (`GET apps/{id}`): pushed by the app page (`setReleases`) or read here (`readApp`), read
  *                   by the sidebar, the Overview, the Releases page, the stepper and the model: they can no longer hold different lists.
  *   pipeline        the release pipeline of a record and the workspace summary (`GET release/pipeline`): the next step, the alerts, the strip.
- *   builds          the ONE read of `GET builds/artifacts` per record (store builds with their origin, CI artifacts): the Test builds page, the
- *                   build picker's CI reads, the Publish summary and the candidate model (`storeBuildFactsOf`) all read this entry.
+ *   builds          the reads of `GET builds/artifacts` per record (store builds with their origin, CI artifacts), all under one key family so one
+ *                   event forgets them: the whole list (the build picker's CI reads, the Publish summary), one PAGE of it (the Test builds page:
+ *                   `readBuildsPage`, a window and filters on the server), and the SUMMARY the candidate model and the Overview read
+ *                   (`readBuildsSummary`: the store builds newer than the latest release, newest first, nothing from GitHub or App Store Connect).
  *   candidates      the builds / version codes a release can use (`GET release/candidates`), the editable version or draft (`.../editable`)
  *   others          the CI-linked builds (`GET builds`), the release plans, earlier release notes, TestFlight: read through the same cache.
  *
@@ -46,6 +48,8 @@ let summaries = $state<Record<string, PipelineSummary | undefined>>({});
 let summaryFailed = $state<Record<string, boolean | undefined>>({});
 let pipelines = $state<Record<string, AppPipeline | undefined>>({});
 let buildLists = $state<Record<string, BuildsList | undefined>>({});
+/** The store builds newer than the latest release, newest first, with the counts (`SUMMARY_QUERY`): what the candidate model reads. */
+let buildSummaries = $state<Record<string, BuildsList | undefined>>({});
 const generation: Record<string, number> = {};
 const bump = (key: string): number => (generation[key] = (generation[key] ?? 0) + 1);
 
@@ -57,6 +61,7 @@ function scope(workspaceId: string): void {
   summaryFailed = {};
   pipelines = {};
   buildLists = {};
+  buildSummaries = {};
 }
 
 export const releaseFactsStore = {
@@ -144,10 +149,55 @@ export const releaseFactsStore = {
   buildsOf(appId: string): BuildsList | null {
     return buildLists[appId] ?? null;
   },
-  /** The store rows as the candidate model's facts (TestFlight rows, Play version codes), or null until read. */
+  /**
+   * The store rows as the candidate model's facts (TestFlight rows, Play version codes), or null until read. The small read first (the
+   * builds newer than the latest release: nothing older is a candidate), else the whole list a page held.
+   */
   storeBuildFactsOf(appId: string): readonly StoreBuildFact[] | null {
-    const list = buildLists[appId];
+    const list = buildSummaries[appId] ?? buildLists[appId];
     return list === undefined ? null : list.store.map(storeBuildFactOf);
+  },
+  /** The small read of a record's builds (`SUMMARY_QUERY`) as last read: the newest builds and how many are newer than the latest release (`page.total`). */
+  buildsSummaryOf(appId: string): BuildsList | null {
+    return buildSummaries[appId] ?? null;
+  },
+  /** One page of the builds of a record (a query of `GET builds/artifacts`), through the read cache. Throws like the api. */
+  async readBuildsPage(
+    api: Api,
+    workspaceId: string,
+    appId: string,
+    query: BuildsQuery,
+    options: ReadOptions = {},
+  ): Promise<BuildsList> {
+    scope(workspaceId);
+    return readFact('storeBuilds', {
+      workspaceId,
+      key: readKeys.storeBuilds(appId, buildsQueryString(query)),
+      ttlMs: STORE_BUILDS_READ_TTL_MS,
+      ...(options.force === undefined ? {} : { force: options.force }),
+      load: () => api.buildArtifacts(workspaceId, appId, query),
+    });
+  },
+  /**
+   * The small read the Overview and the candidate model make: the store builds newer than the latest release, newest first, no GitHub and
+   * no App Store Connect read. Throws like the api.
+   */
+  async readBuildsSummary(
+    api: Api,
+    workspaceId: string,
+    appId: string,
+    options: ReadOptions = {},
+  ): Promise<BuildsList> {
+    const mine = bump(`builds-summary/${appId}`);
+    const out = await releaseFactsStore.readBuildsPage(
+      api,
+      workspaceId,
+      appId,
+      SUMMARY_QUERY,
+      options,
+    );
+    if (mine === generation[`builds-summary/${appId}`]) buildSummaries[appId] = out;
+    return out;
   },
   /** The builds of a record through the read cache: the Test builds page, the picker and the Publish summary share this entry. Throws like the api. */
   async readBuilds(
@@ -168,10 +218,10 @@ export const releaseFactsStore = {
     if (mine === generation[`builds/${appId}`]) buildLists[appId] = out;
     return out;
   },
-  /** The model's read: never throws (the candidates fall back to the newest build of the pipeline). */
+  /** The model's read: never throws (the candidates fall back to the newest build of the pipeline). It reads the small summary, never the whole list. */
   async loadBuilds(api: Api, workspaceId: string, appId: string, force = false): Promise<void> {
     try {
-      await releaseFactsStore.readBuilds(api, workspaceId, appId, { force });
+      await releaseFactsStore.readBuildsSummary(api, workspaceId, appId, { force });
     } catch {
       // Not read: the model knows the pipeline's newest build instead.
     }

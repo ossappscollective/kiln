@@ -102,6 +102,22 @@ export type BuildsProblem = {
   needs: string | null;
 };
 
+/**
+ * What the answer says about the rows it did not return (docs/api/builds.md, "The window and the page"): the window (older than the
+ * latest release), the filters and the page. Absent from a server that does not know it: then nothing was left out.
+ */
+export type BuildsPage = {
+  all: number;
+  olderHidden: number;
+  hiddenByFilters: number;
+  total: number;
+  offset: number;
+  limit: number | null;
+  returned: number;
+  hasMore: boolean;
+  latestRelease: { version: string; builtAt: number | null } | null;
+};
+
 export type BuildsList = {
   app: { id: string; name: string; platform: Platform; identifier: string };
   repository: { id: string; owner: string; repo: string } | null;
@@ -117,7 +133,74 @@ export type BuildsList = {
   canDownload: boolean;
   readAt: number | null;
   cached: boolean;
+  page?: BuildsPage | undefined;
 };
+
+/** The query of `GET builds/artifacts` (every part optional: none is the whole list). */
+export type BuildsQuery = {
+  /** Comma separated: `ci`, `store`, `testflight`. */
+  sources?: string | undefined;
+  window?: 'release' | 'all' | undefined;
+  hideExpired?: boolean | undefined;
+  hideOther?: boolean | undefined;
+  limit?: number | undefined;
+  offset?: number | undefined;
+};
+
+/** Rows of one page of the Test builds list. */
+export const BUILDS_PAGE_SIZE = 25;
+/** The most rows the server returns in one answer. */
+export const BUILDS_PAGE_MAX = 500;
+/** What the Overview reads: the store builds newer than the latest release, newest first (no GitHub and no App Store Connect read). */
+export const SUMMARY_QUERY: BuildsQuery = { sources: 'store', window: 'release', limit: 25 };
+
+/** The query string of a query (`?a=1&b=2`, or '' for none), keys in a fixed order so a cache key is stable. */
+export function buildsQueryString(q: BuildsQuery = {}): string {
+  const parts: string[] = [];
+  if (q.sources !== undefined) parts.push(`sources=${encodeURIComponent(q.sources)}`);
+  if (q.window !== undefined) parts.push(`window=${q.window}`);
+  if (q.hideExpired !== undefined) parts.push(`hideExpired=${q.hideExpired ? '1' : '0'}`);
+  if (q.hideOther !== undefined) parts.push(`hideOther=${q.hideOther ? '1' : '0'}`);
+  if (q.limit !== undefined) parts.push(`limit=${q.limit}`);
+  if (q.offset !== undefined && q.offset > 0) parts.push(`offset=${q.offset}`);
+  return parts.length === 0 ? '' : `?${parts.join('&')}`;
+}
+
+/**
+ * What the Test builds page asks the server for: the sources its source filter names, the window (`showOlder`: everything), the filters
+ * that run on the server, and one page. A build named in the address (`focus`) is always shown: it reads the whole list.
+ */
+export function pageQueryOf(
+  f: Pick<BuildFilters, 'source' | 'hideExpired' | 'hideOther'>,
+  options: { showOlder: boolean; offset: number; focus?: boolean | undefined },
+): BuildsQuery {
+  if (options.focus === true) return { window: 'all', limit: BUILDS_PAGE_MAX };
+  const sources = f.source === 'ci' ? 'ci' : f.source === 'store' ? 'store,testflight' : undefined;
+  return {
+    ...(sources === undefined ? {} : { sources }),
+    window: options.showOlder ? 'all' : 'release',
+    hideExpired: f.hideExpired,
+    hideOther: f.hideOther,
+    // Expo builds come from their own read: asked for alone, the server only counts.
+    limit: f.source === 'eas' ? 0 : BUILDS_PAGE_SIZE,
+    ...(options.offset > 0 ? { offset: options.offset } : {}),
+  };
+}
+
+/** One page after another: the rows already held, then the rows of the next page (a row that came twice, because the list moved, is kept once). */
+export function appendPage(held: BuildsList, next: BuildsList): BuildsList {
+  const ids = new Set(held.artifacts.map((a) => a.id));
+  const numbers = new Set(held.store.map((b) => b.buildNumber));
+  return {
+    ...next,
+    artifacts: [...held.artifacts, ...next.artifacts.filter((a) => !ids.has(a.id))],
+    store: [...held.store, ...next.store.filter((b) => !numbers.has(b.buildNumber))],
+  };
+}
+
+/** How many rows of the server's list are held (CI files and store builds): where the next page starts. */
+export const heldRows = (list: Pick<BuildsList, 'artifacts' | 'store'>): number =>
+  list.artifacts.length + list.store.length;
 
 export type DownloadLink = { path: string; expiresAt: number; filename: string };
 
@@ -523,6 +606,66 @@ export function applyFilters(rows: readonly BuildRow[], f: BuildFilters): BuildR
 /** What the filters hide, so a person is told why a list is short. */
 export function hiddenBy(rows: readonly BuildRow[], f: BuildFilters): number {
   return rows.length - applyFilters(rows, f).length;
+}
+
+export type BuildsView = {
+  /** Every row held: the server's pages so far and the Expo builds of the window. */
+  rows: BuildRow[];
+  /** The rows to draw: `rows` through the filters. */
+  shown: BuildRow[];
+  /** Rows of the window before the hide filters (the headline's number). */
+  windowTotal: number;
+  /** Rows of the window that pass the filters, held or not (the section's number). */
+  total: number;
+  /** Rows the hide filters left out, on the server and here ("N hidden by the filters" stays true). */
+  hidden: number;
+  /** Rows left out because they are older than the latest release ("N older builds hidden"). */
+  older: number;
+  /** Rows of the server's list that pass the window and the filters and are not held yet ("Show more"). */
+  more: number;
+};
+
+/**
+ * What the Test builds page draws and says about the rest. The server's pages carry the CI files and the store builds with their counts
+ * (`page`); the Expo builds come from their own read and are windowed and filtered here by the same rules: older than the latest release
+ * means made no later than the build of the live release (`page.latestRelease.builtAt`), never by a version string. A server that sends
+ * no `page` left nothing out. `focus`: a build named in the address is always shown, whatever the window and the filters say.
+ */
+export function buildsView(
+  list: BuildsList,
+  eas: readonly EasBuildView[],
+  f: BuildFilters,
+  options: { showOlder: boolean; focus: boolean; now: number },
+): BuildsView {
+  const page = list.page;
+  const cutoff = page?.latestRelease?.builtAt ?? null;
+  const open = options.focus || options.showOlder;
+  const inWindow = (b: EasBuildView): boolean =>
+    open || cutoff === null || b.createdAt === null || b.createdAt > cutoff;
+  const withEas = f.source === 'all' || f.source === 'eas' || options.focus;
+  const easAll = withEas ? eas.map((b) => easRow(b, options.now)) : [];
+  const easWindow = easAll.filter((r) => (r.eas ? inWindow(r.eas) : true));
+  const rows = rowsOf(list, [], options.now)
+    .concat(easWindow)
+    .sort((a, b) => (b.at ?? 0) - (a.at ?? 0) || a.key.localeCompare(b.key));
+  const filters: BuildFilters = options.focus
+    ? { ...f, hideExpired: false, hideOther: false, platform: 'all', source: 'all' }
+    : f;
+  const shown = applyFilters(rows, filters);
+  const easShown = applyFilters(easWindow, filters).length;
+  const held = heldRows(list);
+  const total = (page?.total ?? held) + easShown;
+  const easHidden = easWindow.length - easShown;
+  const hidden = (page?.hiddenByFilters ?? 0) + easHidden;
+  return {
+    rows,
+    shown,
+    windowTotal: total + hidden,
+    total,
+    hidden,
+    older: open ? 0 : (page?.olderHidden ?? 0) + (easAll.length - easWindow.length),
+    more: Math.max(0, (page?.total ?? held) - held),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
