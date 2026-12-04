@@ -1,6 +1,6 @@
 # ADR 0026: Keywords your listing uses, a listing editor and plain AI wording
 
-Status: web implemented (pure logic tested; **screens type-checked with svelte-check but not run in a browser**). No server change, no migration.
+Status: web implemented (pure logic tested; **screens type-checked with svelte-check but not run in a browser**). No server change, no migration. (Amended by [ADR 0082](0082-keywords-in-characters.md): the keyword field is counted in characters, not bytes.)
 Builds on [ADR 0011](0011-aso-keywords-competitors.md), [ADR 0009](0009-staged-store-drafts.md) and [ADR 0024](0024-ai-features.md). User guide: [AI features](../ai-features.md); screens: [UX and IA](../ux-ia.md).
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR 0059: Listing fixes staged through the cart
 
-Status: core, server and web implemented, tested against fakes; **not viewed in a browser**. No migration.
+Status: core, server and web implemented, tested against fakes; **not viewed in a browser**. No migration. (Amended by [ADR 0082](0082-keywords-in-characters.md): the keyword field is counted in characters, not bytes.)
 API: [api/listing](../api/listing.md#one-click-fixes-of-the-listing-checks). Builds on [ADR 0051](0051-insights.md) (the listing checks) and [ADR 0054](0054-pending-cart.md) (the cart).
 
 ## Context

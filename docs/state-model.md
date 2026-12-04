@@ -380,9 +380,12 @@ Decisions to review:
 
 Decisions to review:
 
-- **Counting unit and trim policy**: Unicode code points (UTF-8 bytes for the App Store keywords), white space trimmed at both ends. An
-  emoji counts as one, a trailing newline as nothing. This is the store's own rule as far as the official pages state it; where they do not,
-  the spec is marked `unverified` and the limit is a warning, not an error.
+- **Counting unit and trim policy**: Unicode code points for EVERY limited text, the App Store keywords included (100 characters, commas and
+  spaces counted; bytes over-counted every accented or non-Latin string and flagged a published field: docs/adr/0082-keywords-in-characters.md),
+  white space trimmed at both ends. An emoji counts as one, a trailing newline as nothing. This is the store's own rule as far as the official
+  pages state it; where they do not, the spec is marked `unverified` and the limit is a warning, not an error. **A text identical to the one
+  the store holds is never too long** (`isOverLimit(max, value, held)`, the one verdict: the validators, readiness, the staged view, the editors'
+  counters and the ASO budget all ask it); a repository file no store holds has no `held` and has to fit.
 - **Severity, once**: a limit or `required` that an official page states is an error (blocking); one no page states is a warning. So a Play
   note over 500 is an error in the staged view, a blocker in readiness and a problem in PlayCheck (before: a warning in the staged view), and
   an empty iOS keywords field blocks everywhere (the Insights `empty` check called it a warning).
@@ -460,7 +463,7 @@ Decisions made in Wave 2:
 
 The previous exports stay, as delegates, so nothing breaks before Wave 2: `compareDottedVersions`, `isDottedVersion`, `nextVersion`,
 `newestDottedVersion`, `sameLocale`, `normalizeLocale`, `isPlanLocale`, `slotLimitProblem`, `checkStoreImages`,
-`assetFactsOf`, `validateAssets`, `summarizeAssets`, `validateListing`, `countCharacters`, `countBytes`, `compareText`, `compareSet`,
+`assetFactsOf`, `validateAssets`, `summarizeAssets`, `validateListing`, `countCharacters`, `compareText`, `compareSet`,
 `primaryStoreSet`, `releaseNotesLimit`, `releaseNotesLength`, and `insights/engine.ts` `compareVersions` (the same binding re-exported). Those
 with a `@deprecated` tag point at the owner; `facts-owners.test.ts` lists them under KEPT and checks that they answer as the owner does.
 

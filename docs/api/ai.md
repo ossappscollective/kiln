@@ -224,7 +224,7 @@ written by a model: show them as plain text, never as markup.
   "items": [{ "term": "hydration tracker", "reason": "...", "field": "keywords", "acceptable": true, "flags": [] }] }
 
 { "kind": "listing_text", "locale": "en-US",
-  "fields": [{ "field": "keywords", "text": "water,hydrate", "reason": "...", "length": 13, "limit": 100, "unit": "bytes",
+  "fields": [{ "field": "keywords", "text": "water,hydrate", "reason": "...", "length": 13, "limit": 100, "unit": "characters",
                "acceptable": true, "flags": ["trimmed"] }] }
 
 { "kind": "reply_draft", "reviewId": "...", "store": "appstoreconnect", "text": "...", "length": 120, "limit": 5000,
