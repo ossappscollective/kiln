@@ -118,17 +118,13 @@ export const LEGEND_ORDER: readonly CellStatus[] = [
 ];
 
 const hasLimitError = (field: DriftField): boolean =>
-  [...field.problems.repo, ...field.problems.live].some(
-    (p) => p.code === 'too_long' && p.severity === 'error',
-  );
+  field.problems.repo.some((p) => p.code === 'too_long' && p.severity === 'error');
 
-/** True when either side's value is over the field's limit (counted as the store counts it). */
+/** True when the repository's value is over the field's limit (counted as the store counts it) and is not the text the store holds. */
 export function isOverLimit(field: DriftField): boolean {
   if (hasLimitError(field)) return true;
-  return (
-    usage(field.repo.value, field.limit, field.unit).over ||
-    usage(field.live.value, field.limit, field.unit).over
-  );
+  // The store holds its own text, so only the repository's can be over, and only when it differs from the store's.
+  return usage(field.repo.value, field.limit, field.unit, field.live.value).over;
 }
 
 /** The one status a field shows in the grid. Over the limit wins, because it blocks a push. */

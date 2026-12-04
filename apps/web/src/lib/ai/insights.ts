@@ -193,7 +193,7 @@ export function tagLine(
 /** "Subtitle: 16 of 30 characters (53%)" for the numbers the server counted in an audit. */
 export function auditFieldText(f: AiAuditField): string {
   // The unit noun follows the last number the sentence says (the limit, or the length when there is no limit).
-  const unitKey = f.unit === 'bytes' ? k('ai:insight.unit.bytes') : k('ai:insight.unit.characters');
+  const unitKey = k('ai:insight.unit.characters');
   if (f.empty) {
     return f.limit === null
       ? t('ai:insight.audit.empty')

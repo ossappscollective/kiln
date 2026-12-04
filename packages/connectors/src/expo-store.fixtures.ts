@@ -91,7 +91,7 @@ export const INVALID_JSON = `{
 }
 `;
 
-/** Over every limit: title 31, subtitle 31, promo 171, keywords 101 bytes, release notes 4001. */
+/** Over every limit: title 31, subtitle 31, promo 171, keywords 101 characters, release notes 4001. */
 export const overLimit = (): string =>
   JSON.stringify(
     {

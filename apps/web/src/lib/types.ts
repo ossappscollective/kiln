@@ -670,7 +670,7 @@ export type SideProblem = {
   message: string;
   limit?: number;
   actual?: number;
-  unit?: 'characters' | 'bytes';
+  unit?: 'characters';
 };
 
 export type DriftField = {
@@ -678,7 +678,7 @@ export type DriftField = {
   field: string;
   label: string;
   limit: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   status: DriftStatus;
   missingIn?: 'repo' | 'store';
   repo: DriftSide;
@@ -1220,7 +1220,6 @@ export type PullSkipReason =
   | 'repo_ahead'
   | 'missing_in_store'
   | 'identical'
-  | 'over_limit'
   | 'locale_not_in_repo'
   | 'locale_ambiguous'
   | 'locale_invalid'

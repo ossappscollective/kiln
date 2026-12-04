@@ -1,13 +1,14 @@
 <!--
   AsoBudget: how much of each searched listing field one locale uses, as thin bars with a number: the App Store name
-  and subtitle (30 characters) and keyword field (100 bytes), or the Google Play title (30), short description (80)
+  and subtitle (30 characters) and keyword field (100 characters), or the Google Play title (30), short description (80)
   and full description (4000). Quiet by design: the bars and one muted line show here, and a popover holds the
   details: which tracked keywords are in which field, what is wasted (spaces after commas, repeated or plural
   entries, words the name or subtitle already hold), words in several fields, words no tracked keyword uses,
   tracked keywords that are in no field, and the storefronts that are reported to read other locales
   (UNVERIFIED: Apple does not state it). The sums are worked out in `@kiln/core` (`listingBudget`); nothing here
   reads a store or changes a listing, and no number is a search volume.
-  Props: platform, locale, fields (the text of the locale: the store copy with staged text on top), staged? (the
+  Props: platform, locale, fields (the text of the locale: the store copy with staged text on top), held? (the store copy alone:
+  a text identical to it is never over its limit), staged? (the
   fields whose text is staged), keywords (the keywords tracked in this locale), listingLocales? (every locale of
   the listing, for the storefront hint), countries? (storefronts tracked in this locale), addHref? (where to add
   keywords), title? (the heading, default "Keyword budget").
@@ -25,6 +26,7 @@
     platform,
     locale,
     fields,
+    held,
     staged = [],
     keywords,
     listingLocales = [],
@@ -34,6 +36,7 @@
     platform: AsoPlatform;
     locale: string;
     fields: FitFields;
+    held?: FitFields;
     staged?: FitField[];
     keywords: FitKeyword[];
     listingLocales?: string[];
@@ -42,12 +45,12 @@
     title?: string;
   } = $props();
 
-  const budget = $derived(listingBudget({ platform, locale, fields, keywords }));
+  const budget = $derived(listingBudget({ platform, locale, fields, ...(held ? { held } : {}), keywords }));
   const headline = $derived(budgetHeadline(budget));
   const apple = $derived(supports(platform, 'keywordField'));
   const heading = $derived(title ?? t('aso:budget.title'));
   const labelOf = (field: FitField): string => budgetFieldLabel(platform, field);
-  const bytesText = (n: number): string => t('aso:budget.bytes', { count: n });
+  const charactersText = (n: number): string => t('aso:budget.characters', { count: n });
   const termList = (terms: string[]): string => formatList(terms, { type: 'unit' });
   const laterText = (r: { word: string; fields: FitField[]; wastedCharacters: number }): string => {
     const fields = termList(r.fields.map(labelOf));
@@ -93,14 +96,14 @@
         {#if budget.keywordField && budget.keywordField.items.length > 0}
           {@const kf = budget.keywordField}
           <section aria-label={t('aso:budget.wasteAria')}>
-            <h4>{t('aso:budget.wasteTitle', { count: kf.totalBytes })}</h4>
+            <h4>{t('aso:budget.wasteTitle', { count: kf.totalCharacters })}</h4>
             <ul class="plain">
               {#each kf.items as item, i (i)}
-                <li>{t('aso:budget.wasteItem', { text: item.text === '' ? t('aso:budget.empty') : item.text, reason: t(wasteReasonText[item.reason]), bytes: bytesText(item.bytes) })}</li>
+                <li>{t('aso:budget.wasteItem', { text: item.text === '' ? t('aso:budget.empty') : item.text, reason: t(wasteReasonText[item.reason]), size: charactersText(item.characters) })}</li>
               {/each}
             </ul>
             <p class="row compact-row">
-              <span class="muted">{t('aso:budget.without', { count: kf.compactedBytes })}</span>
+              <span class="muted">{t('aso:budget.without', { count: kf.compactedCharacters })}</span>
               <code class="truncate">{kf.compacted === '' ? t('aso:budget.empty') : kf.compacted}</code>
               {#if kf.compacted !== ''}<CopyButton value={kf.compacted} iconOnly label={t('aso:budget.copyCompact')} />{/if}
             </p>
@@ -166,7 +169,6 @@
         suffix={staged.indexOf(f.field) >= 0 ? t('aso:budget.staged') : ''}
         used={f.used}
         limit={f.limit}
-        unit={f.unit}
         remaining={f.remaining}
         over={f.over}
         percent={f.percent}

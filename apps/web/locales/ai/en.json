@@ -264,8 +264,6 @@
   "insight.trendDown": "falling",
   "insight.trendFlat": "steady",
   "insight.trendUp": "rising",
-  "insight.unit.bytes_one": "byte",
-  "insight.unit.bytes_other": "bytes",
   "insight.unit.characters_one": "character",
   "insight.unit.characters_other": "characters",
   "insight.versionStat": "{{version}}: {{complaints}} of {{reviews}}, {{rating}} stars on average",

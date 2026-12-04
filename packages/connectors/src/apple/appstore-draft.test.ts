@@ -701,6 +701,39 @@ test('a refusal before anything was applied is the plain store error', async () 
   );
 });
 
+test("a keywords value Apple refuses reaches the person with Apple's own words (Kiln counts characters; Apple has the last word)", async () => {
+  const apple =
+    'The provided entity includes an attribute with a value that has too many characters: keywords';
+  const { connector } = setup((a) => {
+    a.hook = (s) =>
+      s.method === 'PATCH'
+        ? reply(409, {
+            errors: [
+              {
+                status: '409',
+                code: 'ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_LONG',
+                title: 'An attribute value is too long.',
+                detail: apple,
+                source: { pointer: '/data/attributes/keywords' },
+              },
+            ],
+          })
+        : undefined;
+  });
+  await assert.rejects(
+    connector.applyDraft(
+      input({ text: [{ locale: 'en-US', field: 'keywords', value: 'é'.repeat(100) }] }),
+    ),
+    (e: unknown) => {
+      assert.ok(e instanceof StoreError);
+      assert.ok(e.message.includes(apple), e.message);
+      assert.ok(e.message.includes('ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_LONG'), e.message);
+      assertNoSecrets(e);
+      return true;
+    },
+  );
+});
+
 test('a refusal after a step was applied is a DraftPartialError that lists what was written', async () => {
   const { api, connector } = setup((a) => {
     a.hook = (s) =>

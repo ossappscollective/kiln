@@ -71,7 +71,7 @@
   "check.keywordsDuplicate.title": "Palabras clave repetidas",
   "check.keywordsInTitle.explain": "Estas palabras ya se encuentran por el nombre o el subtítulo: {{words}}. Repetirlas en el campo de palabras clave desperdicia espacio.",
   "check.keywordsInTitle.title": "Palabras clave que ya están en el nombre o el subtítulo",
-  "check.keywordsSpaces.explain": "Los espacios junto a las comas ocupan {{saved}} bytes del campo de palabras clave. Sin ellos cabrían más palabras clave. Abajo se propone un campo reescrito.",
+  "check.keywordsSpaces.explain": "Los espacios junto a las comas ocupan {{saved}} caracteres del campo de palabras clave. Sin ellos cabrían más palabras clave. Abajo se propone un campo reescrito.",
   "check.keywordsSpaces.title": "Las palabras clave desperdician espacio",
   "check.keywordsUnderused.explain": "Solo se usan {{used}} de {{limit}} {{unit}}. Más palabras clave pueden traer más búsquedas.",
   "check.keywordsUnderused.title": "Espacio libre en el campo de palabras clave",
@@ -215,6 +215,5 @@
   "theme.performance": "lentitud",
   "theme.price": "precio",
   "theme.update": "última actualización",
-  "unit.bytes": "bytes",
   "unit.characters": "caracteres"
 }

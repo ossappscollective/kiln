@@ -156,7 +156,7 @@ test('the accept button names the field it stages into, and keyword ideas say Tr
         reason: '',
         length: 3,
         limit: 100,
-        unit: 'bytes',
+        unit: 'characters',
         acceptable: true,
         flags: [],
       },
@@ -276,11 +276,11 @@ test('audit and health lines come from counted numbers', () => {
       label: 'Keywords',
       length: 0,
       limit: 100,
-      unit: 'bytes',
+      unit: 'characters',
       percent: 0,
       empty: true,
     }),
-    'Empty (0 of 100 bytes)',
+    'Empty (0 of 100 characters)',
   );
   assert.equal(
     healthBasis({ keywords: 1, ranked: 0, coachSteps: 2, competitors: 0, analyticsSeries: 3 }),

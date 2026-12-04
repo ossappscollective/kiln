@@ -24,7 +24,7 @@ const fix = (over: Partial<Fix>): Fix => ({
   risk: 'safe',
   resolves: ['keywords_spaces'],
   limit: 100,
-  unit: 'bytes',
+  unit: 'characters',
   stageable: true,
   ...over,
 });

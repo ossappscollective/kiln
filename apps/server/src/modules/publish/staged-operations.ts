@@ -12,6 +12,7 @@ const stagedProblemSchema = z.object({
   message: z.string(),
   limit: z.number().optional(),
   actual: z.number().optional(),
+  /** `bytes` only for a file size (`file_too_large`); a text limit is always `characters`. */
   unit: z.enum(['characters', 'bytes']).optional(),
 });
 
@@ -39,7 +40,7 @@ const stagedTextSchema = z.object({
     .describe('The staged text (listing copy: shown in the product, never logged or audited).'),
   valueHash: z.string(),
   limit: z.number().nullable(),
-  unit: z.enum(['characters', 'bytes']),
+  unit: z.literal('characters'),
   before: z
     .string()
     .nullable()
@@ -190,7 +191,7 @@ const listingFixSchema = z.object({
     .array(z.string())
     .describe('Listing check codes the fix settles (checked again after applying).'),
   limit: z.number().nullable(),
-  unit: z.enum(['characters', 'bytes']),
+  unit: z.literal('characters'),
   stageable: z
     .boolean()
     .describe('False for the App Store name and subtitle (a draft push cannot write them).'),
@@ -828,7 +829,7 @@ export const stagedChangesOperations: Draft[] = [
     tags: ['listing'],
     summary: 'The one-click fixes for the listing checks, computed from the stored values',
     description:
-      'Per locale: the fixes (keyword hygiene, dropping whole terms to fit the byte limit, white space that makes a text over its limit, hand-offs to AI and the editor), what cannot be fixed automatically, and the staged texts the fixes were computed from. `afterPending` re-runs the checks on the staged values. Reads the database only. Needs `listing.read`.',
+      'Per locale: the fixes (keyword hygiene, dropping whole terms to fit the limit, white space that makes a text over its limit, hand-offs to AI and the editor), what cannot be fixed automatically, and the staged texts the fixes were computed from. `afterPending` re-runs the checks on the staged values. Reads the database only. Needs `listing.read`.',
     risk: 'read',
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },

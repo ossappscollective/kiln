@@ -48,7 +48,6 @@ test('a listing text shows the store text against the staged one, with the limit
     before: 'old',
     after: 'new',
     limit: 4000,
-    unit: 'characters',
     beforeNote: null,
     truncated: false,
     field: 'description',

@@ -575,7 +575,6 @@ export function fieldName(field: string): string {
 
 const UNIT_NAME: Record<string, string> = {
   characters: k('insights:unit.characters'),
-  bytes: k('insights:unit.bytes'),
 };
 
 /** Words of a finding: its numbers written for the language, the unit and the fields by name. */

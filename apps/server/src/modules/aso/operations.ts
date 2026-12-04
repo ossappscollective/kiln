@@ -893,7 +893,7 @@ export const asoOperations: Draft[] = [
     summary: 'How well the live listing covers the tracked keywords',
     description:
       asoNote +
-      'Per locale of the tracked keywords, against the stored live listing (sync the app first). `status` is strong, covered, partial, description_only (iOS: only in the description, which the store may not search) or missing. `indexedFields` and `assumptions` say which fields count: these are UNVERIFIED against the stores’ own documentation. For iOS the hidden keyword field is measured against its 100 byte budget (`keywordField`).',
+      'Per locale of the tracked keywords, against the stored live listing (sync the app first). `status` is strong, covered, partial, description_only (iOS: only in the description, which the store may not search) or missing. `indexedFields` and `assumptions` say which fields count: these are UNVERIFIED against the stores’ own documentation. For iOS the hidden keyword field is measured against its 100 character budget (`keywordField`).',
     risk: 'read',
     mcp: {
       tool: 'get_aso_fit',
@@ -1063,7 +1063,7 @@ export const asoOperations: Draft[] = [
       description:
         'The stored listing text of every locale, to read which keywords it sets: App Store name, subtitle and keyword field, or Google Play title, short and full description.',
       units:
-        'From the last sync of the store (the live copy when there is one), not the staged text. Lengths are in characters; the App Store keyword field counts bytes in the store. The App Store description is left out.',
+        'From the last sync of the store (the live copy when there is one), not the staged text. Lengths are in characters, the keyword field too. The App Store description is left out.',
       untrusted: [
         'title',
         'subtitle',

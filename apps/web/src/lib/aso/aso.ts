@@ -929,24 +929,6 @@ export const fitColumns: Record<AsoPlatform, string[]> = {
   android: ['title', 'shortDescription', 'description'],
 };
 
-/** How full the iOS keyword field is, for the meter. */
-export function keywordMeter(
-  bytes: number,
-  max: number,
-): { percent: number; tone: 'ok' | 'warn' | 'bad'; text: string } {
-  const percent = max <= 0 ? 0 : Math.min(100, Math.round((bytes / max) * 100));
-  const tone = bytes > max ? 'bad' : bytes >= max * 0.9 ? 'warn' : 'ok';
-  const left = max - bytes;
-  return {
-    percent,
-    tone,
-    text:
-      left < 0
-        ? t('aso:meter.over', { bytes, count: max, over: -left })
-        : t('aso:meter.left', { bytes, count: max, left }),
-  };
-}
-
 // ---------------------------------------------------------------------------------------------
 // Ideas and gaps
 

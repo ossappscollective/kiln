@@ -28,7 +28,6 @@ import {
   isBigDrop,
   isMoreKeywordView,
   keywordMainViews,
-  keywordMeter,
   keywordMoreViews,
   lastChangeText,
   localesOf,
@@ -431,19 +430,6 @@ test('configuration states are one pill, and nothing when all is on', () => {
     null,
   );
   assert.equal(configStates(null, true), null);
-});
-
-test('the keyword field meter warns near the budget and says so when over', () => {
-  assert.deepEqual(keywordMeter(40, 100), {
-    percent: 40,
-    tone: 'ok',
-    text: '40 of 100 bytes, 60 left',
-  });
-  assert.equal(keywordMeter(95, 100).tone, 'warn');
-  const over = keywordMeter(104, 100);
-  assert.equal(over.tone, 'bad');
-  assert.equal(over.percent, 100);
-  assert.equal(over.text, '104 of 100 bytes, 4 over');
 });
 
 test('fit cells tell a phrase from some words', () => {

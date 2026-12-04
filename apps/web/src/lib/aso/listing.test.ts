@@ -90,12 +90,12 @@ test('words for fields, marks for waste and repeats, the rank as a small number'
   assert.equal(rankMark({ tracked: true, state: 'not_ranked', rank: null }, 50)?.text, '50+');
   assert.equal(rankMark({ tracked: true, state: null, rank: null })?.text, '–');
   assert.equal(
-    keywordFieldText({ bytes: 26, limit: 100, remaining: 74, over: false }),
-    '26 of 100 bytes, 74 left',
+    keywordFieldText({ characters: 26, limit: 100, over: false }),
+    '26 of 100 characters, 74 left',
   );
   assert.equal(
-    keywordFieldText({ bytes: 112, limit: 100, remaining: -12, over: true }),
-    '12 bytes over the limit of 100',
+    keywordFieldText({ characters: 112, limit: 100, over: true }),
+    '12 over the limit of 100 characters',
   );
 });
 

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { validateLocaleText } from '@kiln/core';
 import { createDatabase, migrate } from '@kiln/db';
 import { createApp } from '../app.ts';
 import { createDemoRuntime, type DemoRuntime, wipe } from './boot.ts';
@@ -13,6 +14,7 @@ import {
   demoRequested,
   loadDemoConfig,
 } from './config.ts';
+import { APPLE_LOCALES, appleTexts, DEMO_APPS, langOf } from './content.ts';
 import { runDemo } from './main.ts';
 
 // Demo mode runs entirely against its own simulated stores: nothing here contacts a store, GitHub or any other service.
@@ -166,6 +168,23 @@ test('the normal app has no demo routes: /demo/login signs nobody in', async () 
 });
 
 // ----- seed ---------------------------------------------------------------------------------------------------------------
+
+test('no demo App Store text is over a limit, and the French keyword field of 100 characters (106 bytes) is a regression case', () => {
+  for (const app of DEMO_APPS) {
+    if (!app.platforms.includes('ios') && !app.platforms.includes('macos')) continue;
+    for (const locale of APPLE_LOCALES) {
+      const text = appleTexts(app, langOf(locale));
+      const tooLong = validateLocaleText('app_store', locale, text).filter(
+        (p) => p.code === 'too_long',
+      );
+      assert.deepEqual(tooLong, [], `${app.key} ${locale}`);
+    }
+  }
+  const notes = DEMO_APPS.find((a) => a.key === 'notes');
+  const french = notes?.copy.fr.keywords ?? '';
+  assert.equal(Array.from(french).length, 100);
+  assert.ok(new TextEncoder().encode(french).length > 100, 'accents make it more than 100 bytes');
+});
 
 test('the seed is complete: no warnings, every kind of data present', async () => {
   const rt = await seeded();
@@ -898,13 +917,10 @@ test('The bar: Demo Focus on iOS lists an old 115.1 version (replaced, April) an
   const { call } = await session(rt);
   const id = await appOf(call, 'Demo Focus', 'ios');
   const releases = ((await call('GET', `/apps/${id}`)).body.releases ?? []) as Json[];
-  assert.deepEqual(
-    releases.map((r) => [r.version, r.status]).sort(),
-    [
-      ['1.6.2', 'live'],
-      ['115.1', null],
-    ],
-  );
+  assert.deepEqual(releases.map((r) => [r.version, r.status]).sort(), [
+    ['1.6.2', 'live'],
+    ['115.1', null],
+  ]);
   // The stored times are what the web and the server judge from: 115.1 was made months before the live 1.6.2
   const at = (v: string) => Number(releases.find((r) => r.version === v)?.storeUpdatedAt);
   assert.ok(at('115.1') < at('1.6.2'));

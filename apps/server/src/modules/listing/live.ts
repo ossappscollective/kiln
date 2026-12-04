@@ -1030,8 +1030,9 @@ export async function getDrift(
     if (repo.value !== null) repoValues.set(key, repo.value);
     if (live.value !== null) liveValues.set(key, live.value);
   }
-  const repoProblems = sideProblems(platform, repoValues);
-  const liveProblems = sideProblems(platform, liveValues);
+  // The store's text is never too long for the store (it holds it); the repository's is judged against what the store holds.
+  const repoProblems = sideProblems(platform, repoValues, liveValues);
+  const liveProblems = sideProblems(platform, liveValues, liveValues);
 
   const byLocale = new Map<string, DriftField[]>();
   for (const { p, repo, db, live } of sides) {

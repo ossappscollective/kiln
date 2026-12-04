@@ -62,6 +62,45 @@ dbTest(
 );
 
 dbTest(
+  'a keywords text equal to what the store holds is never too long; a different over-limit one is an error, counted in characters',
+  async (db) => {
+    const t = await bootStaged(db);
+    const app = await t.addApp('ios');
+    // 130 characters in a French keyword field the store already holds (the user's "101 bytes, over the limit" case, made larger)
+    const held = 'é'.repeat(130);
+    t.readStores.ios.listing = {
+      platform: 'ios',
+      appStoreId: '1234567890',
+      warnings: [],
+      channels: [
+        {
+          channel: 'editable',
+          versionString: '1.1',
+          listing: { appStore: { locales: { 'fr-FR': { name: 'Acme', keywords: held } } } },
+        },
+      ],
+    };
+    assert.equal((await t.call(t.owner, 'POST', `/apps/${app}/sync`)).status, 200);
+    const stage = async (value: string) =>
+      (await t.stageText(app, { locale: 'fr-FR', field: 'keywords', from: 'local', value })).body
+        .staged.text[0];
+    const same = await stage(held);
+    assert.equal(same.status, 'unchanged');
+    assert.deepEqual(same.problems, []);
+    const other = await stage('é'.repeat(131));
+    assert.equal(other.status, 'invalid');
+    assert.deepEqual(
+      other.problems.map((p: { message: string }) => p.message),
+      ['Keywords is 131 characters, over the limit of 100.'],
+    );
+    // 100 accented characters (200 bytes) are fine on their own
+    const fits = await stage('é'.repeat(100));
+    assert.deepEqual(fits.problems, []);
+    assert.equal(fits.status, 'changed');
+  },
+);
+
+dbTest(
   'a typed text is staged, normalized, shown with its limit, and nothing is sent to a store',
   async (db) => {
     const t = await bootStaged(db);

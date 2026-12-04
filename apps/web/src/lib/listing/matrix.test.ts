@@ -64,11 +64,14 @@ test('cellStatus maps the drift status to the five dots and diverged', () => {
 });
 
 test('a value over the limit wins over the drift status, by count or by problem', () => {
-  assert.equal(cellStatus(field('identical', { limit: 3 })), 'over');
+  assert.equal(cellStatus(field('repo-ahead', { limit: 3, live: side('Ac') })), 'over');
   assert.equal(isOverLimit(field('identical', { limit: null })), false);
+  // the same text as the store holds is never over, whatever it measures
+  assert.equal(cellStatus(field('identical', { limit: 3 })), 'sync');
+  assert.equal(isOverLimit(field('identical', { limit: 3 })), false);
   const withProblem = field('identical', {
     limit: 100,
-    problems: { repo: [], live: [{ code: 'too_long', severity: 'error', message: 'too long' }] },
+    problems: { repo: [{ code: 'too_long', severity: 'error', message: 'too long' }], live: [] },
   });
   assert.equal(cellStatus(withProblem), 'over');
   const warning = field('identical', {

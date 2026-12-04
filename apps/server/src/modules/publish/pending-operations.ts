@@ -736,7 +736,7 @@ export const pendingOperations: Draft[] = [
                 before: z.string().nullable(),
                 after: z.string(),
                 limit: z.number().int().nullable(),
-                unit: z.enum(['characters', 'bytes']),
+                unit: z.literal('characters'),
                 truncated: z.boolean(),
               })
               .optional(),

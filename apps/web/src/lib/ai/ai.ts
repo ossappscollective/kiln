@@ -548,12 +548,12 @@ export type RowMeter = {
   limit: number;
   remaining: number;
   over: boolean;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   percent: number;
 };
 
 /** The numbers of a char-limit meter for a text of `used` against `limit` (the shape the keyword budget meter draws). */
-export function meterFor(used: number, limit: number, unit: 'characters' | 'bytes'): RowMeter {
+export function meterFor(used: number, limit: number, unit: 'characters'): RowMeter {
   const remaining = limit - used;
   return {
     used,

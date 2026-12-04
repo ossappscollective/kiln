@@ -49,7 +49,7 @@
 {#if item}
   <Modal bind:open title={item.title} description={item.subtitle} size="lg">
     {#key item.key}
-      <TextDiff before={item.before} after={item.after} {beforeLabel} {afterLabel} limit={item.limit} unit={item.unit} />
+      <TextDiff before={item.before} after={item.after} {beforeLabel} {afterLabel} limit={item.limit} />
     {/key}
     {#snippet footer()}
       {#if items.length > 1}

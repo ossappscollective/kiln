@@ -1,7 +1,7 @@
 <!--
   FieldEditor: edit one main text field of one locale of an app's listing (title or name, subtitle, short description, keyword field,
   promotional text, description) in a dialog, and STAGE the change. It shows the text the store has now, a box to edit, a live counter
-  against the store's limit (characters, or bytes for the App Store keyword field), and the text before and after with the changes
+  against the store's limit (characters, the App Store keyword field too), and the text before and after with the changes
   marked. "Suggest with AI" (when AI is on and the role may use it) asks for a proposal in the same words: it is shown with what the
   field says now and staged only when the person says so.
   Reading order (docs/design/readability.md, "Second pass: forms and dialogs"): the label, the box, the counter and ONE line of hint (why Stage
@@ -129,7 +129,7 @@
     });
   });
 
-  const meter = $derived(info ? measureField(info, draft) : null);
+  const meter = $derived(info ? measureField(info, draft, storeText) : null);
   const before = $derived(storeText ?? '');
   const unchanged = $derived(sameText(draft, before));
   const empty = $derived(normalizeText(draft) === '');
@@ -229,7 +229,6 @@
             label={info.label}
             used={meter.used}
             limit={meter.limit}
-            unit={meter.unit}
             remaining={meter.remaining}
             over={meter.over}
             percent={meter.percent}

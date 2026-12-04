@@ -223,7 +223,6 @@
   "fixup.dropped.identical": "Le dépôt contient déjà le texte du store.",
   "fixup.dropped.missingInStore": "Le store n’a plus de valeur pour ce champ.",
   "fixup.dropped.other": "Il ne peut pas être récupéré pour le moment.",
-  "fixup.dropped.overLimit": "Le texte du store dépasse sa limite ; il n’a donc pas été récupéré.",
   "fixup.dropped.repoAhead": "Le dépôt a changé après avoir été identique au store ; la récupération annulerait cette modification.",
   "fixup.field.added": "Nouveau dans la récupération",
   "fixup.field.dropped": "Écarté",

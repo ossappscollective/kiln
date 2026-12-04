@@ -424,7 +424,7 @@
                   <div>
                     <p class="label">{t('listing:trayApp.staged')}</p>
                     <p class="text">{txt.value}</p>
-                    <p class="meta" class:over={errors.length > 0}>{usageText(usage(txt.value, txt.limit, txt.unit))}</p>
+                    <p class="meta" class:over={errors.length > 0}>{usageText(usage(txt.value, txt.limit, txt.unit, txt.before))}</p>
                   </div>
                 </div>
                 {#each errors as p (p.code + p.message)}<p class="problem bad">{p.message}</p>{/each}

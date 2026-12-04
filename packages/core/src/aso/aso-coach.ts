@@ -12,7 +12,8 @@
 
 import {
   APP_STORE_FIELD_SPECS,
-  countBytes,
+  countCharacters,
+  isOverLimit,
   measureField,
   PLAY_FIELD_SPECS,
 } from '../listing/listing.ts';
@@ -67,7 +68,7 @@ export function matchListingLocale<T extends { locale: string }>(
 // ---------------------------------------------------------------------------------------------
 // Budgets per field
 
-export type BudgetUnit = 'characters' | 'bytes';
+export type BudgetUnit = 'characters';
 export type BudgetSpec = { field: FitField; label: string; limit: number; unit: BudgetUnit };
 
 const appleSpecs = APP_STORE_FIELD_SPECS;
@@ -93,7 +94,7 @@ const APPLE_BUDGETS: readonly BudgetSpec[] = [
 /**
  * The fields that have a budget, in the order a person fills them. Limits come from the listing specs
  * (core `listing.ts`, each with its source page): App Store name and subtitle 30 characters, keyword
- * field 100 bytes; Google Play title 30, short description 80, full description 4000 characters.
+ * field 100 characters; Google Play title 30, short description 80, full description 4000 characters.
  */
 export const BUDGET_SPECS: Record<AsoPlatform, readonly BudgetSpec[]> = {
   ios: APPLE_BUDGETS,
@@ -117,7 +118,7 @@ export const BUDGET_SPECS: Record<AsoPlatform, readonly BudgetSpec[]> = {
 
 export const BUDGET_ASSUMPTIONS: Record<'apple' | 'google', readonly string[]> = {
   apple: [
-    'Apple states the name and subtitle at 30 characters and the keyword field at 100 bytes. Whether the commas count toward the 100 is not stated, so the whole field is measured.',
+    'Apple states the name and subtitle at 30 characters. The keyword field is measured at 100 characters (Apple has counted characters, not bytes, in every language since 2013), commas and spaces included: Apple documents no unit for it, so a field Apple refuses is shown with its own message at push.',
     'UNVERIFIED: that the App Store reads name, subtitle and keyword field words together, so a word repeated across them adds nothing. Repeats are shown as likely waste, not as fact.',
     'UNVERIFIED: that singular and plural count as one word. Here English plurals (a trailing "s") are folded; other languages are matched by exact word.',
   ],
@@ -155,17 +156,17 @@ export type WasteItem = {
   reason: WasteReason;
   /** The entry as it stands in the field (trimmed). */
   text: string;
-  /** Bytes the entry costs that could be given back, with its separating comma where it has one. */
-  bytes: number;
+  /** Characters the entry costs that could be given back, with its separating comma where it has one. */
+  characters: number;
 };
 
 export type KeywordFieldWaste = {
-  /** Exact: the bytes of the field minus the bytes of `compacted`. */
-  totalBytes: number;
+  /** Exact: the characters of the field minus the characters of `compacted`. */
+  totalCharacters: number;
   items: WasteItem[];
   /** The field without spaces around commas, empty entries, repeats, plural variants and entries already in the name or subtitle. */
   compacted: string;
-  compactedBytes: number;
+  compactedCharacters: number;
 };
 
 export type RepeatedWord = {
@@ -198,7 +199,7 @@ export type ListingBudget = {
   missing: MissingKeyword[];
   /** Tracked keywords of which only some words are in the searched fields. */
   partial: MissingKeyword[];
-  /** Characters (bytes for the keyword field) that could be given back: the keyword field waste plus repeated words. App Store only. */
+  /** Characters that could be given back: the keyword field waste plus repeated words. App Store only. */
   wastedTotal: number;
   assumptions: readonly string[];
 };
@@ -234,7 +235,7 @@ export function keywordFieldWaste(
     const text = part.trim();
     const comma = parts.length > 1 ? 1 : 0;
     const drop = (reason: WasteReason): void => {
-      items.push({ reason, text, bytes: countBytes(part) + comma });
+      items.push({ reason, text, characters: countCharacters(part) + comma });
     };
     if (text === '') {
       if (parts.length > 1) drop('empty_entry');
@@ -260,17 +261,17 @@ export function keywordFieldWaste(
       drop('in_title_or_subtitle');
       continue;
     }
-    const spaces = countBytes(part) - countBytes(text);
-    if (spaces > 0) items.push({ reason: 'space', text, bytes: spaces });
+    const spaces = countCharacters(part) - countCharacters(text);
+    if (spaces > 0) items.push({ reason: 'space', text, characters: spaces });
     keep.push(text);
   }
   const compacted = keep.join(',');
-  const compactedBytes = countBytes(compacted);
+  const compactedCharacters = countCharacters(compacted);
   return {
-    totalBytes: Math.max(0, countBytes(value) - compactedBytes),
+    totalCharacters: Math.max(0, countCharacters(value) - compactedCharacters),
     items,
     compacted,
-    compactedBytes,
+    compactedCharacters,
   };
 }
 
@@ -285,6 +286,8 @@ export function listingBudget(input: {
   platform: AsoPlatform;
   locale: string;
   fields: FitFields;
+  /** The fields as the store holds them: a text identical to its own is never over its limit (`isOverLimit`). */
+  held?: FitFields;
   keywords: readonly FitKeyword[];
 }): ListingBudget {
   const { platform, locale, fields } = input;
@@ -308,7 +311,7 @@ export function listingBudget(input: {
 
   const budgets: FieldBudget[] = specs.map((spec) => {
     const text = fieldValue(fields, spec.field);
-    const used = measureField(spec, text);
+    const used = measureField(text);
     const set = new Set(matchWords(text, language));
     return {
       field: spec.field,
@@ -317,7 +320,7 @@ export function listingBudget(input: {
       limit: spec.limit,
       used,
       remaining: spec.limit - used,
-      over: used > spec.limit,
+      over: isOverLimit(spec.limit, text, input.held?.[spec.field]),
       percent: spec.limit <= 0 ? 0 : Math.min(100, Math.round((used / spec.limit) * 100)),
       empty: text.trim() === '',
       keywords: tracked
@@ -412,7 +415,7 @@ export function listingBudget(input: {
   partial.sort(byImportance);
 
   const wastedTotal = isApple
-    ? (waste?.totalBytes ?? 0) + repeated.reduce((n, r) => n + r.wastedCharacters, 0)
+    ? (waste?.totalCharacters ?? 0) + repeated.reduce((n, r) => n + r.wastedCharacters, 0)
     : 0;
   return {
     platform,
@@ -898,6 +901,7 @@ export function buildCoach(input: CoachInput): CoachAction[] {
       platform,
       locale: entry.locale,
       fields: listing.fields,
+      held: listing.fields,
       keywords: asFit(entry.list),
     });
     for (const m of budget.missing)
@@ -1022,6 +1026,7 @@ export function buildCoach(input: CoachInput): CoachAction[] {
       platform,
       locale: l.locale,
       fields: l.fields,
+      held: l.fields,
       keywords: asFit(byLocale.get(tagOf(l.locale))?.list ?? []),
     }),
   }));
@@ -1029,25 +1034,25 @@ export function buildCoach(input: CoachInput): CoachAction[] {
   // 6. Keyword field waste (App Store).
   if (isApple) {
     const wasteful = budgets.filter(
-      (b) => b.budget.keywordField !== null && b.budget.keywordField.totalBytes > 0,
+      (b) => b.budget.keywordField !== null && b.budget.keywordField.totalCharacters > 0,
     );
     if (wasteful.length > 0) {
-      const bytesOf = (b: (typeof wasteful)[number]): number =>
-        b.budget.keywordField?.totalBytes ?? 0;
-      const total = wasteful.reduce((n, b) => n + bytesOf(b), 0);
-      wasteful.sort((a, b) => bytesOf(b) - bytesOf(a) || a.l.locale.localeCompare(b.l.locale));
+      const wastedOf = (b: (typeof wasteful)[number]): number =>
+        b.budget.keywordField?.totalCharacters ?? 0;
+      const total = wasteful.reduce((n, b) => n + wastedOf(b), 0);
+      wasteful.sort((a, b) => wastedOf(b) - wastedOf(a) || a.l.locale.localeCompare(b.l.locale));
       const first = (wasteful[0] as (typeof wasteful)[number]).l.locale;
       drafts.push({
         id: 'keyword_field_waste',
         kind: 'keyword_field_waste',
-        title: `The keyword field wastes ${count(total, 'byte', 'bytes')}`,
+        title: `The keyword field wastes ${count(total, 'character', 'characters')}`,
         detail:
           'Spaces after commas, empty or repeated entries, and entries the name or subtitle already hold take room from words that could be added. UNVERIFIED that the store ignores repeats across fields.',
         titleText: coreText('coach.keywordFieldWaste.title', { count: total }),
         detailText: coreText('coach.keywordFieldWaste.detail'),
-        all: wasteful.map((b) => `${b.l.locale}: ${count(bytesOf(b), 'byte', 'bytes')}`),
+        all: wasteful.map((b) => `${b.l.locale}: ${count(wastedOf(b), 'character', 'characters')}`),
         allText: wasteful.map((b) =>
-          coreText('coach.keywordFieldWaste.item', { locale: b.l.locale, count: bytesOf(b) }),
+          coreText('coach.keywordFieldWaste.item', { locale: b.l.locale, count: wastedOf(b) }),
         ),
         link: { to: 'listing', locale: first, label: `Open ${first} in the listing` },
       });
@@ -1077,12 +1082,12 @@ export function buildCoach(input: CoachInput): CoachAction[] {
       if (f.remaining >= Math.max(ROOM_MIN, Math.ceil(f.limit * ROOM_SHARE))) {
         room.push({
           line: `${l.locale} ${f.label.toLowerCase()}: ${f.used} of ${f.limit} ${f.unit} used`,
-          text: coreText(
-            f.unit === 'bytes'
-              ? 'coach.unusedCharacters.itemBytes'
-              : 'coach.unusedCharacters.itemCharacters',
-            { locale: l.locale, field: f.field, used: f.used, limit: f.limit },
-          ),
+          text: coreText('coach.unusedCharacters.itemCharacters', {
+            locale: l.locale,
+            field: f.field,
+            used: f.used,
+            limit: f.limit,
+          }),
           locale: l.locale,
           remaining: f.remaining,
         });

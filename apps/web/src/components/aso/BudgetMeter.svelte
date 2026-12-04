@@ -2,7 +2,7 @@
   BudgetMeter: one thin bar with a number, for a text against its limit: "Keyword field  ====----  62/100". It is the line AsoBudget draws for
   each field of a listing, and the same bar shows a proposed text against the limit of its field (an AI suggestion), so a person sees at a
   glance whether it fits. Over the limit is red, within a tenth of it is amber, and the number says the same in words (color is never alone).
-  Props: id (the id of the label, for aria-labelledby), label, used, limit, unit ('characters' | 'bytes'), remaining, over, percent (0 to 100),
+  Props: id (the id of the label, for aria-labelledby), label, used, limit, remaining, over, percent (0 to 100),
   suffix? (small text after the label, for example "(staged)").
 -->
 <script lang="ts">
@@ -14,7 +14,6 @@
     label,
     used,
     limit,
-    unit,
     remaining,
     over,
     percent,
@@ -24,14 +23,13 @@
     label: string;
     used: number;
     limit: number;
-    unit: 'characters' | 'bytes';
     remaining: number;
     over: boolean;
     percent: number;
     suffix?: string | undefined;
   } = $props();
 
-  const f = $derived({ used, limit, unit, remaining, over });
+  const f = $derived({ used, limit, remaining, over });
   const tone = $derived(meterTone(f));
 </script>
 

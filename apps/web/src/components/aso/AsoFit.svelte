@@ -214,6 +214,7 @@
                   platform={app.platform}
                   locale={pick.locale}
                   fields={text.fields}
+                  held={text.held}
                   staged={text.staged}
                   keywords={keywordsForLocale(mine, pick.locale)}
                   countries={countriesForLocale(mine, pick.locale)}

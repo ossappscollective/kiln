@@ -52,7 +52,7 @@ test('orderFields: over the limit first, then diverged, missing, store ahead, re
     named('store-ahead', 'C'),
     named('missing-in-one', 'D', { repo: side(null), missingIn: 'repo' }),
     named('diverged', 'E'),
-    named('identical', 'F', { repo: side(long), live: side(long) }),
+    named('repo-ahead', 'F', { repo: side(long) }),
     named('repo-ahead', 'G'),
   ];
   assert.deepEqual(
@@ -65,7 +65,7 @@ test('splitFields: an identical field over its limit needs attention', () => {
   const long = 'x'.repeat(40);
   const r = splitFields([
     named('identical', 'A'),
-    named('identical', 'B', { repo: side(long), live: side(long) }),
+    named('identical', 'B', { repo: side(long), live: side('short') }),
   ]);
   assert.deepEqual(
     r.attention.map((f) => f.label),
@@ -87,14 +87,20 @@ test('fieldLimitNote: quiet counter; one sentence when a side is over', () => {
   );
   assert.equal(over?.over, true);
   assert.equal(over?.message, 'The repository is 4 characters over the limit of 30.');
-  const both = fieldLimitNote(
-    field('identical', { repo: side('x'.repeat(31)), live: side('x'.repeat(31)) }),
+  const keywords = fieldLimitNote(
+    field('identical', { limit: 100, repo: side('x'.repeat(101)), live: side('x') }),
   );
-  assert.equal(both?.message, 'The repository and the store are over the limit of 30 characters.');
-  const bytes = fieldLimitNote(
-    field('identical', { unit: 'bytes', limit: 100, repo: side('x'.repeat(101)), live: side('x') }),
+  assert.equal(keywords?.message, 'The repository is 1 character over the limit of 100.');
+  // The store's own text is never over the limit: it holds it. Only the repository is flagged, and only when it differs.
+  const held = fieldLimitNote(
+    field('identical', {
+      limit: 100,
+      repo: side('x'.repeat(130)),
+      live: side('x'.repeat(130)),
+    }),
   );
-  assert.equal(bytes?.message, 'The repository is 1 byte over the limit of 100.');
+  assert.equal(held?.over, false);
+  assert.equal(held?.message, null);
 });
 
 test('blockingLines: server messages with their side; the generated sentence only when none says too long', () => {
@@ -130,10 +136,7 @@ test('localeLead: in sync, differing, over the limit, empty', () => {
   const long = 'x'.repeat(40);
   const over = localeLead([
     {
-      fields: [
-        named('identical', 'A', { repo: side(long), live: side(long) }),
-        named('repo-ahead', 'B'),
-      ],
+      fields: [named('repo-ahead', 'A', { repo: side(long) }), named('repo-ahead', 'B')],
     },
   ]);
   assert.equal(over.headline, "1 field is over the store's limit");

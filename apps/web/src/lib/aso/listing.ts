@@ -9,6 +9,7 @@ import {
 } from '@kiln/core';
 import { formatList } from '../i18n/format.ts';
 import { k, t } from '../i18n/t.ts';
+import { meterText } from '../listing/edit.ts';
 import { agoText } from './ago.ts';
 import type { AsoKeywordInput } from './aso.ts';
 
@@ -109,16 +110,9 @@ export function rankMark(
   return { text: '–', title: t('aso:lst.rank.notChecked') };
 }
 
-/** "42 of 100 bytes, 58 left" or "12 over the limit of 100 bytes". */
-export function keywordFieldText(f: {
-  bytes: number;
-  limit: number;
-  remaining: number;
-  over: boolean;
-}): string {
-  return f.over
-    ? t('aso:lst.bytesOver', { count: -f.remaining, limit: f.limit })
-    : t('aso:meter.left', { bytes: f.bytes, count: f.limit, left: f.remaining });
+/** "42 of 100 characters, 58 left" or "12 over the limit of 100 characters": the sentence of the listing editor (`meterText`). */
+export function keywordFieldText(f: { characters: number; limit: number; over: boolean }): string {
+  return meterText(f.limit, f.characters, f.over);
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -217,7 +217,6 @@
   "fixup.dropped.identical": "The repository has the store text already.",
   "fixup.dropped.missingInStore": "The store has no value for it any more.",
   "fixup.dropped.other": "It cannot be pulled right now.",
-  "fixup.dropped.overLimit": "The store text is over its limit, so it was not pulled.",
   "fixup.dropped.repoAhead": "The repository changed after it matched the store, so pulling would undo that.",
   "fixup.field.added": "New in the pull",
   "fixup.field.dropped": "Left out",

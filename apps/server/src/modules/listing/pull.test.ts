@@ -285,7 +285,7 @@ dbTest('a field the store does not have never blanks the repository value', asyn
 });
 
 dbTest(
-  'a value over the store limit is reported and not pulled, and never truncated',
+  'a value the store holds is pulled as it is and never truncated, even when it measures over a limit',
   async (db) => {
     const { t, id } = await agreed(db);
     const long = 'N'.repeat(40);
@@ -297,22 +297,13 @@ dbTest(
     assert.equal(res.status, 201, res.text);
     assert.deepEqual(
       res.body.changeSet.files.map((f: { path: string }) => f.path),
-      [SUBTITLE],
+      [NAME, SUBTITLE],
     );
-    assert.deepEqual(
-      res.body.skipped.map((s: { field: string; reason: string }) => [s.field, s.reason]),
-      [['name', 'over_limit']],
+    assert.deepEqual(res.body.skipped, []);
+    assert.equal(
+      res.body.problems.some((p: { code: string }) => p.code === 'too_long'),
+      false,
     );
-    const problem = res.body.problems.find((p: { field: string }) => p.field === 'name');
-    assert.deepEqual(
-      [problem.code, problem.limit, problem.actual, problem.locale],
-      ['too_long', 30, 40, 'en-US'],
-    );
-    // Only over-limit: nothing to draft.
-    const only = await t.pull(id, { fields: ['name'] });
-    assert.equal(only.status, 200);
-    assert.equal(only.body.changeSet, null);
-    assert.equal(only.body.skipped[0].reason, 'over_limit');
   },
 );
 

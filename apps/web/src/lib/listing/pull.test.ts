@@ -253,16 +253,16 @@ test('the detected target: the Expo store config for the App Store, else fastlan
 
 test('skipped fields are grouped by reason and named by what was skipped', () => {
   const groups = groupSkipped([
-    { locale: 'de-DE', field: 'name', reason: 'over_limit', message: 'Too long.' },
+    { locale: 'de-DE', field: 'name', reason: 'identical', message: 'The same.' },
     { locale: 'fr-FR', reason: 'locale_not_in_repo', message: 'No folder.' },
     { locale: 'en-US', field: 'subtitle', reason: 'repo_ahead', message: 'Repo is ahead.' },
-    { locale: 'es-ES', field: 'name', reason: 'over_limit', message: 'Too long.' },
+    { locale: 'es-ES', field: 'name', reason: 'identical', message: 'The same.' },
   ]);
   assert.deepEqual(
     groups.map((g) => [g.reason, g.items.length]),
     [
       ['repo_ahead', 1],
-      ['over_limit', 2],
+      ['identical', 2],
       ['locale_not_in_repo', 1],
     ],
   );
@@ -329,7 +329,7 @@ test('a created draft is summarized with its counts, and is calm when nothing wa
 test('left-out fields and warnings turn the summary into a warning and are counted', () => {
   const summary = summarizePull(
     result({
-      skipped: [{ locale: 'de-DE', field: 'name', reason: 'over_limit', message: 'Too long.' }],
+      skipped: [{ locale: 'de-DE', field: 'name', reason: 'identical', message: 'The same.' }],
       warnings: ['A locale folder was created.'],
     }),
   );

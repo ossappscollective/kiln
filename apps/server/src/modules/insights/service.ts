@@ -188,6 +188,8 @@ export async function collectInputs(
         return {
           locale,
           fields,
+          // The page the store shows: what it holds is never "too long" for it.
+          held: fields,
           hasScreenshots: sets
             ? sets.reduce((n, s) => n + s.count, 0) > 0
             : media && !media.truncated

@@ -180,7 +180,7 @@
     field: string;
     label: string;
     limit: number | null;
-    unit: 'characters' | 'bytes';
+    unit: 'characters';
   } | null>(null);
 
   // The repository comparison is a per-app setting (default off). The page compares when any app in scope has it on; the field and drawer

@@ -37,7 +37,7 @@ test('a field over the limit of the spec is a problem, in characters and in byte
   assert.equal(name?.params.over, 1);
   assert.equal(
     issues.find((i) => i.code === 'too_long' && i.field === 'keywords')?.params.unit,
-    'bytes',
+    'characters',
   );
 });
 

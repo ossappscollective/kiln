@@ -52,8 +52,7 @@ export function releaseNotesLimit(platform: PlanPlatform): number {
 }
 
 /** Length as the listing rules count it: the one counting unit (`measureField`: code points, trimmed). */
-export const releaseNotesLength = (value: string): number =>
-  measureField({ unit: 'characters' }, value);
+export const releaseNotesLength = (value: string): number => measureField(value);
 
 // ---------------------------------------------------------------------------------------------
 // Values

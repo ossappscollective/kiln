@@ -402,7 +402,7 @@ export function planTexts(input: {
       if (splitKey(key).locale === locale) fields[splitKey(key).field] = value;
     for (const [key, value] of proposed)
       if (splitKey(key).locale === locale) fields[splitKey(key).field] = value;
-    return { locale, fields };
+    return { locale, fields, held: { ...(input.store[locale] ?? {}) } };
   });
   const ids = new Map<string, string>();
   for (const item of plan.items) ids.set(fieldKey(item.locale, item.field), item.id);
@@ -436,7 +436,11 @@ export function planTexts(input: {
     }
   }
   const sides = new Map<string, string>(proposed);
-  for (const [key, problems] of sideProblems(platform, sides)) {
+  const heldByStore = new Map<string, string>();
+  for (const [locale, texts] of Object.entries(input.store))
+    for (const [field, value] of Object.entries(texts))
+      heldByStore.set(fieldKey(locale, field), value);
+  for (const [key, problems] of sideProblems(platform, sides, heldByStore)) {
     const { locale, field } = splitKey(key);
     const itemId = ids.get(key);
     if (!itemId) continue;

@@ -521,10 +521,8 @@ dbTest(
     await t.sync(id);
     await t.refresh(id);
     const f = fieldsOf((await t.drift(id)).body);
-    assert.deepEqual(
-      f['en-US/name']?.problems.live.map((p) => [p.code, p.limit]),
-      [['too_long', 30]],
-    );
+    // The store holds the 31 characters it was read with: never too long for the store, whatever the limit says.
+    assert.deepEqual(f['en-US/name']?.problems.live, []);
     assert.deepEqual(f['en-US/name']?.problems.repo, []);
     assert.deepEqual(
       f['en-US/subtitle']?.problems.repo.map((p) => p.code),
@@ -841,10 +839,10 @@ dbTest(
         (f) => f.status === 'identical' && f.repo.value === null && f.problems.repo.length === 0,
       ),
     );
-    assert.equal(
-      offFields['en-US/keywords']?.problems.live[0]?.code,
-      'too_long',
-      'the store side is still checked on its own',
+    assert.deepEqual(
+      offFields['en-US/keywords']?.problems.live,
+      [],
+      'the store holds this text: it is never too long for the store',
     );
     assert.ok(
       off.body.sections.every(

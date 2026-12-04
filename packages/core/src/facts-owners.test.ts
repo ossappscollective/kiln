@@ -142,7 +142,6 @@ const KEPT = [
   'summarizeAssets',
   'validateListing',
   'countCharacters',
-  'countBytes',
   'compareText',
   'compareSet',
   'primaryStoreSet',

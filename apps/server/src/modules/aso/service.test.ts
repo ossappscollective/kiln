@@ -924,7 +924,7 @@ dbTest(
       'bedtime notes': 'missing',
     });
     assert.equal(en.fit.gaps[0].term, 'bedtime notes');
-    assert.ok(en.fit.keywordField.bytes > 0);
+    assert.ok(en.fit.keywordField.characters > 0);
     assert.deepEqual(fit.body.indexedFields.slice().sort(), ['keywords', 'subtitle', 'title']);
     assert.ok(fit.body.assumptions.length > 0);
     const de = fit.body.locales.find((l: { locale: string }) => l.locale.startsWith('de'));

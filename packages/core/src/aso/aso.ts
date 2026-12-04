@@ -14,7 +14,7 @@
  * UNVERIFIED in comments and in the ADR; the fit result carries them as `assumptions`.
  */
 
-import { APP_STORE_FIELD_SPECS } from '../listing/listing.ts';
+import { APP_STORE_FIELD_SPECS, isOverLimit, measureField } from '../listing/listing.ts';
 import { normalizeLocaleCode } from '../listing-facts/locale.ts';
 import { type Platform, supports } from '../platform.ts';
 import { type CoreText, coreText } from '../text.ts';
@@ -364,10 +364,11 @@ export type KeywordFit = {
 export type KeywordFieldReport = {
   /** The field as given. */
   value: string;
-  bytes: number;
+  /** Its length, as every listing text is counted (`measureField`: characters, commas and spaces included, trimmed). */
   characters: number;
   max: number;
   remaining: number;
+  /** Over `max` and not identical to the text the store holds (`isOverLimit`). */
   overBudget: boolean;
   /** The comma separated entries, trimmed, in order. */
   terms: string[];
@@ -375,20 +376,17 @@ export type KeywordFieldReport = {
   duplicates: string[];
   /** Entries whose words are all in the name or subtitle already: the store searches those anyway (UNVERIFIED), so they cost space for nothing. */
   inTitleOrSubtitle: string[];
-  /** Bytes that are white space around the commas. */
-  separatorBytes: number;
+  /** Characters that are white space around the commas. */
+  separatorCharacters: number;
   /** The field without those spaces, duplicates and entries already in name or subtitle. */
   compacted: string;
-  compactedBytes: number;
-  /** Bytes given back by `compacted`. */
-  savedBytes: number;
+  compactedCharacters: number;
+  /** Characters given back by `compacted`. */
+  savedCharacters: number;
 };
 
-/** The App Store keywords limit in bytes: the spec's, never retyped (`textLimitOf('app_store', 'keywords')`). */
-export const APP_STORE_KEYWORD_BYTES: number = APP_STORE_FIELD_SPECS.keywords.maxLength as number;
-
-const encoder = new TextEncoder();
-const byteLength = (s: string) => encoder.encode(s).length;
+/** The App Store keywords limit in characters: the spec's, never retyped (`textLimitOf('app_store', 'keywords')`). */
+export const APP_STORE_KEYWORD_LIMIT: number = APP_STORE_FIELD_SPECS.keywords.maxLength as number;
 
 /** English plural folding only for English: `trackers` matches `tracker`. */
 export function stem(word: string, language: string): string {
@@ -484,9 +482,16 @@ export type ListingFit = {
 /** Splits the iOS keyword field and measures it against its budget. */
 export function analyzeKeywordField(
   value: string,
-  options: { title?: string; subtitle?: string; maxBytes?: number; language?: string } = {},
+  options: {
+    title?: string;
+    subtitle?: string;
+    max?: number;
+    language?: string;
+    /** The field as the store holds it: a value identical to it is never over the budget. */
+    held?: string;
+  } = {},
 ): KeywordFieldReport {
-  const max = options.maxBytes ?? APP_STORE_KEYWORD_BYTES;
+  const max = options.max ?? APP_STORE_KEYWORD_LIMIT;
   const language = options.language ?? 'en';
   const terms = value
     .split(',')
@@ -515,23 +520,25 @@ export function analyzeKeywordField(
     keep.push(term);
   }
   const compacted = keep.join(',');
-  const bytes = byteLength(value);
-  const separatorBytes = (value.match(/\s*,\s*/g) || []).reduce((n, m) => n + byteLength(m) - 1, 0);
-  const compactedBytes = byteLength(compacted);
+  const characters = measureField(value);
+  const separatorCharacters = (value.match(/\s*,\s*/g) || []).reduce(
+    (n, m) => n + Array.from(m).length - 1,
+    0,
+  );
+  const compactedCharacters = measureField(compacted);
   return {
     value,
-    bytes,
-    characters: Array.from(value).length,
+    characters,
     max,
-    remaining: max - bytes,
-    overBudget: bytes > max,
+    remaining: max - characters,
+    overBudget: isOverLimit(max, value, options.held),
     terms,
     duplicates,
     inTitleOrSubtitle,
-    separatorBytes,
+    separatorCharacters,
     compacted,
-    compactedBytes,
-    savedBytes: Math.max(0, bytes - compactedBytes),
+    compactedCharacters,
+    savedCharacters: Math.max(0, characters - compactedCharacters),
   };
 }
 
@@ -540,6 +547,8 @@ export function listingFit(input: {
   platform: AsoPlatform;
   locale: string;
   fields: FitFields;
+  /** The fields as the store holds them: a keyword field identical to it is never over the budget. */
+  held?: FitFields;
   keywords: readonly FitKeyword[];
 }): ListingFit {
   const { platform, locale, fields } = input;
@@ -579,6 +588,7 @@ export function listingFit(input: {
             ...(fields.title !== undefined ? { title: fields.title } : {}),
             ...(fields.subtitle !== undefined ? { subtitle: fields.subtitle } : {}),
             language: languageOf(locale),
+            ...(input.held?.keywords !== undefined ? { held: input.held.keywords } : {}),
           }),
         }
       : {}),
