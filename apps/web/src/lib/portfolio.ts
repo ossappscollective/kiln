@@ -206,7 +206,8 @@ export function latestRelease(
       );
       live.set(r.platform, facts);
     }
-    return isObsolete(r, facts);
+    // A serving release that is not THE live one is history (a stale 115.1 beside the live 2.0.1): never "the latest release".
+    return isObsolete(r, facts) || facts.serving.indexOf(r) > 0;
   };
   return sortReleases(pool.filter((r) => !behind(r)))[0] ?? null;
 }
