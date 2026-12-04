@@ -132,6 +132,11 @@ export const STEP_UP_GRANT_TTL_MS = 5 * 60_000;
 /** The runs of a repository read for the builds of an app (one page). */
 export const BUILD_RUNS_READ_LIMIT = 100;
 
+/** The most rows one answer of the builds list returns (CI files and store builds together; the list never held more) (docs/api/builds.md). */
+export const BUILDS_PAGE_MAX = 500;
+/** Rows of one page of the Test builds list, and of the small read the Overview makes (docs/adr/0080-stale-builds.md). */
+export const BUILDS_PAGE_SIZE = 25;
+
 /** `Retry-After` of the 429 a build download answers while other downloads are still running. */
 export const BUILD_BUSY_RETRY_AFTER_SECONDS = 10;
 

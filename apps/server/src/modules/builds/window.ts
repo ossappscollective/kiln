@@ -1,4 +1,4 @@
-import { isOlderThanRelease, type LiveFacts } from '@kiln/core';
+import { BUILDS_PAGE_MAX, isOlderThanRelease, type LiveFacts } from '@kiln/core';
 import type { ArtifactItem, StoreBuildItem } from './service.ts';
 
 /**
@@ -11,9 +11,6 @@ import type { ArtifactItem, StoreBuildItem } from './service.ts';
  * One order, stable between pages: the time of the row, newest first, then its key. A row with no time goes last.
  * Pure: the service reads, this decides.
  */
-
-/** The most rows one page returns; also what an unpaged answer is capped at (the store keeps at most 200 builds, a repository a few hundred files). */
-export const BUILDS_PAGE_MAX = 500;
 
 export type BuildsSource = 'ci' | 'store' | 'testflight';
 const SOURCES: readonly BuildsSource[] = ['ci', 'store', 'testflight'];

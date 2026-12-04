@@ -1,5 +1,5 @@
 import type { Platform } from '@kiln/core';
-import { platformSupports, supports } from '@kiln/core';
+import { BUILDS_PAGE_MAX, BUILDS_PAGE_SIZE, platformSupports, supports } from '@kiln/core';
 import { appAddress } from './app-scope.ts';
 import type { OriginFields } from './build-origin.ts';
 import {
@@ -147,12 +147,8 @@ export type BuildsQuery = {
   offset?: number | undefined;
 };
 
-/** Rows of one page of the Test builds list. */
-export const BUILDS_PAGE_SIZE = 25;
-/** The most rows the server returns in one answer. */
-export const BUILDS_PAGE_MAX = 500;
 /** What the Overview reads: the store builds newer than the latest release, newest first (no GitHub and no App Store Connect read). */
-export const SUMMARY_QUERY: BuildsQuery = { sources: 'store', window: 'release', limit: 25 };
+export const SUMMARY_QUERY: BuildsQuery = { sources: 'store', window: 'release', limit: BUILDS_PAGE_SIZE };
 
 /** The query string of a query (`?a=1&b=2`, or '' for none), keys in a fixed order so a cache key is stable. */
 export function buildsQueryString(q: BuildsQuery = {}): string {
