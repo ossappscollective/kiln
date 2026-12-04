@@ -1,0 +1,80 @@
+[
+  {
+    "name": "scanner",
+    "slug": "scanner",
+    "id": "3",
+    "avatar": {
+      "avatarType": "",
+      "avatarUuid": null
+    },
+    "color": "",
+    "features": [],
+    "hasAccess": true,
+    "isBookmarked": false,
+    "isInternal": false,
+    "isMember": true,
+    "isPublic": false,
+    "scrubIPAddresses": true,
+    "dateCreated": "2025-10-04T13:50:45.710Z",
+    "platform": "react-native",
+    "firstEvent": "2026-03-15T09:16:46.786Z",
+    "eventThrottleRate": 0,
+    "organization": {
+      "name": "acme",
+      "id": "1",
+      "dateCreated": "2025-09-02T09:02:45.485Z",
+      "status": {
+        "id": "active",
+        "name": "active"
+      },
+      "avatar": {
+        "avatarType": "",
+        "avatarUuid": null
+      },
+      "isEarlyAdopter": false,
+      "require2fa": false,
+      "slug": "acme",
+      "isAcceptingEvents": true,
+      "eventThrottleRate": 0
+    }
+  },
+  {
+    "name": "ossweather",
+    "slug": "ossweather",
+    "id": "2",
+    "avatar": {
+      "avatarType": "",
+      "avatarUuid": null
+    },
+    "color": "",
+    "features": [],
+    "hasAccess": true,
+    "isBookmarked": false,
+    "isInternal": false,
+    "isMember": true,
+    "isPublic": false,
+    "scrubIPAddresses": true,
+    "dateCreated": "2025-09-03T16:52:31.026Z",
+    "platform": "react-native",
+    "firstEvent": "2026-03-15T18:25:47.971Z",
+    "eventThrottleRate": 0,
+    "organization": {
+      "name": "acme",
+      "id": "1",
+      "dateCreated": "2025-09-02T09:02:45.485Z",
+      "status": {
+        "id": "active",
+        "name": "active"
+      },
+      "avatar": {
+        "avatarType": "",
+        "avatarUuid": null
+      },
+      "isEarlyAdopter": false,
+      "require2fa": false,
+      "slug": "acme",
+      "isAcceptingEvents": true,
+      "eventThrottleRate": 0
+    }
+  }
+]

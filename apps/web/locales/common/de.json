@@ -12,8 +12,6 @@
   "boot.unreachableHint": "Prüfen Sie, ob der Server läuft, und versuchen Sie es dann erneut.",
   "boot.unreachableTitle": "Server nicht erreichbar",
   "copy.failed": "Kopieren fehlgeschlagen",
-  "diff.bytes": "{{before}} → {{after}} Bytes",
-  "diff.bytesLimit": "{{before}} → {{after}} von {{limit}} Bytes",
   "diff.capped": "Große Änderung: Teile werden als ganze Blöcke gezeigt.",
   "diff.changes": "Änderungen",
   "diff.chars": "{{before}} → {{after}} Zeichen",

@@ -68,7 +68,7 @@
   "check.keywordsDuplicate.title": "Wiederholte Keywords",
   "check.keywordsInTitle.explain": "Diese Wörter sind über Namen oder Untertitel schon auffindbar: {{words}}. Sie im Keyword-Feld zu wiederholen verschwendet Platz.",
   "check.keywordsInTitle.title": "Keywords, die schon im Namen oder Untertitel stehen",
-  "check.keywordsSpaces.explain": "Leerzeichen um die Kommas belegen {{saved}} Bytes des Keyword-Felds. Ohne sie ist Platz für weitere Keywords. Unten wird ein umgeschriebenes Feld vorgeschlagen.",
+  "check.keywordsSpaces.explain": "Leerzeichen um die Kommas belegen {{saved}} Zeichen des Keyword-Felds. Ohne sie ist Platz für weitere Keywords. Unten wird ein umgeschriebenes Feld vorgeschlagen.",
   "check.keywordsSpaces.title": "Die Keywords verschwenden Platz",
   "check.keywordsUnderused.explain": "Nur {{used}} von {{limit}} {{unit}} sind belegt. Mehr Keywords können mehr Suchen bringen.",
   "check.keywordsUnderused.title": "Freier Platz im Keyword-Feld",
@@ -206,6 +206,5 @@
   "theme.performance": "Langsamkeit",
   "theme.price": "Preis",
   "theme.update": "neuestes Update",
-  "unit.bytes": "Bytes",
   "unit.characters": "Zeichen"
 }

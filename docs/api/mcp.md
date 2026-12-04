@@ -1,7 +1,8 @@
 # MCP endpoint
 
 `POST /mcp` speaks the [Model Context Protocol](https://modelcontextprotocol.io) (JSON-RPC 2.0, Streamable HTTP, stateless). Guide: [mcp](../mcp.md).
-Design: [ADR 0023](../adr/0023-mcp-server.md). It is not part of `/api` and not in the OpenAPI document; its tools are views of operations that are.
+Design: [ADR 0023](../adr/0023-mcp-server.md), [ADR 0071](../adr/0071-mcp-full-read-coverage.md). It is not part of `/api` and not in the OpenAPI document; its tools
+are views of operations that are, and an operation that is also a tool says so with `x-kiln-mcp-tool` in the OpenAPI document.
 
 ## Switch
 
@@ -41,9 +42,14 @@ Only the tools this token may use: its role ceiling, its `actions` list, its app
 
 - Unknown tool, or one this token may not use: JSON-RPC error `-32602`.
 - A tool that ran returns `result.content[0].text`, the JSON of the envelope below, and `isError`. For protocol `2025-06-18` the same envelope is in
-  `structuredContent`.
-- Envelope: `{ "data": …, "truncated"?: [{ "path", "omitted", "kind" }], "notice"?: "…", "nextCursor"?: … }`. Third party text is inside
+  `structuredContent`. A picture tool adds one `{ "type": "image", "data": <base64>, "mimeType" }` item after the text (never in `structuredContent`).
+- Envelope: `{ "data": …, "truncated"?: [{ "path", "omitted", "kind" }], "truncatedNote"?, "omittedFields"?: [name], "omittedNote"?, "notice"?: "…",
+  "imageNotice"?: "…" }`. A page's `nextCursor` (or the route's own `before` / `offset`) is inside `data`. Third party text is inside
   `<untrusted-data id="…">…</untrusted-data>`.
+- A tool derived from the registry (`mcp` on the operation) takes the path parameters (`appId`, ...) and the query of the operation, strictly, and `expand`
+  (boolean): without it the answer is compact (25 items per list, 500 characters per text, 16,000 characters), with it the caps of the server (50, 2,000,
+  24,000). `omittedFields` names the fields that only `expand: true` returns. A picture tool has no `expand`: its `data` holds `source` (`store`, `repository`,
+  `competitor` or `staged`), `mimeType`, `bytes` and the arguments that name the picture; above its cap the call fails with `too_large`.
 - Error (`isError: true`): `{ "error": <code>, "message": <fixed text>, "issues"?: [{ "path", "code" }], "upstream"?: <route error code>,
   "retryAfterSeconds"?: n }` with `error` one of `invalid_input`, `not_found`, `forbidden`, `confirmation_required`, `feature_disabled`, `conflict`,
   `rate_limited`, `too_large`, `unavailable`, `unauthorized`.
@@ -51,12 +57,13 @@ Only the tools this token may use: its role ceiling, its `actions` list, its app
 
 ### Resources
 
-`kiln://apps/{appId}/overview`, `kiln://apps/{appId}/release-state`, `kiln://apps/{appId}/listing/{locale}`; `application/json`. They are composed from tools and gated
-like them.
+`kiln://apps/{appId}/overview`, `release-state`, `listing/{locale}`, `aso`, `reviews`, `timeline` and `graphics`; `application/json`. They are composed from tools and gated
+like them. `kiln://guide/conventions` (`text/markdown`) is static, holds no app data and is readable by any token.
 
 ### Prompts
 
-`release_readiness_check(appId)`, `summarise_new_reviews(appId?, days?)`, `aso_review(appId, locale?)`. Arguments are validated before they enter the text.
+`release_readiness_check(appId)`, `summarise_new_reviews(appId?, days?)`, `aso_review(appId, locale?)`, `screenshot_review(appId, locale?)`,
+`review_fix_list(appId, days?)`, `measure_change_impact(appId, window?)` (`window` 7, 14 or 28), `localisation_coverage(appId)`. Arguments are validated before they enter the text.
 
 ## `GET /api/workspaces/:wid/mcp/status`
 

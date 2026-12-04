@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { jobProgress } from './job-progress.ts';
 import {
   createHostGate,
   credentialLane,
@@ -163,14 +164,26 @@ test('credentialLane lets perCredential reads of one key run at once and other k
   resetSyncPipeline();
 });
 
-test('syncActivity lists the feeds being read in one workspace until they end', () => {
-  const end = syncActivity.begin('ws-act', 'app-1', 'reviews', 5);
-  const other = syncActivity.begin('ws-other', 'app-2', 'analytics', 5);
+test('syncActivity lists the feeds being read in one workspace until they end', async () => {
+  let release = () => {};
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const mine = jobProgress.track(
+    { workspaceId: 'ws-act', kind: 'review_sync', appId: 'app-1' },
+    () => hold,
+  );
+  const other = jobProgress.track(
+    { workspaceId: 'ws-other', kind: 'analytics_sync', appId: 'app-2' },
+    () => hold,
+  );
+  const poll = jobProgress.track({ workspaceId: 'ws-act', kind: 'ci_poll' }, () => hold);
   assert.deepEqual(
     syncActivity.list('ws-act').map((e) => [e.appId, e.feed]),
     [['app-1', 'reviews']],
   );
-  end();
-  other();
+  release();
+  await Promise.all([mine, other, poll]);
   assert.deepEqual(syncActivity.list('ws-act'), []);
+  jobProgress.reset();
 });

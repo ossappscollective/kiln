@@ -64,8 +64,8 @@ export type ListingFieldSpec = {
   required: boolean;
   maxLength?: number;
   minLength?: number;
-  /** Unit of `maxLength`. Characters are counted as Unicode code points. */
-  unit: 'characters' | 'bytes';
+  /** Unit of `maxLength`: Unicode code points (`measureField`). Every text field of both stores is counted this way. */
+  unit: 'characters';
   /** Aspects of this spec that no official page confirmed. */
   unverified: Unverified[];
   source: string;
@@ -129,10 +129,10 @@ export const APP_STORE_FIELD_SPECS: Record<AppStoreField, ListingFieldSpec> = {
     scope: 'locale',
     required: true,
     maxLength: 100,
-    unit: 'bytes',
+    unit: 'characters',
     unverified: [],
     source: ASC_VERSION,
-    note: 'Apple says "up to 100 bytes". Whether commas count toward it is not stated, so the whole string is measured.',
+    note: "Counted in characters, commas and spaces included (docs/adr/0082-keywords-in-characters.md). Apple has counted 100 characters in every language since 2013, and a published 101-byte French string proves bytes are not the rule. Apple documents no unit for emoji or other non-BMP characters. Over 100 characters is over under either rule, so it stays an error; a string at 100 characters or fewer that Apple still refuses is shown with Apple's own message at push.",
   },
   promotional_text: {
     store: 'app_store',
@@ -317,7 +317,7 @@ export type ListingProblem = {
   message: string;
   limit?: number;
   actual?: number;
-  unit?: 'characters' | 'bytes';
+  unit?: 'characters';
 };
 
 /** Length in Unicode code points. Whether the stores count code points is not documented. */
@@ -325,13 +325,10 @@ export function countCharacters(value: string): number {
   return Array.from(value).length;
 }
 
-export function countBytes(value: string): number {
-  return new TextEncoder().encode(value).length;
-}
-
 /**
- * THE counting unit of a listing text (docs/state-model.md, "Single owners (core)"): the length of `value` in the unit of its spec,
- * Unicode CODE POINTS (an emoji is one, not two UTF-16 units) or UTF-8 BYTES (keywords), after TRIMMING white space at both ends.
+ * THE counting unit of a listing text (docs/state-model.md, "Single owners (core)"): the length of `value` in Unicode CODE POINTS (an
+ * emoji is one, not two UTF-16 units), after TRIMMING white space at both ends. Every limited text of both stores is counted this way,
+ * the App Store keywords included (docs/adr/0082-keywords-in-characters.md: UTF-8 bytes over-counted every accented or non-Latin keyword).
  *
  * Why trimmed: the text that is pushed is normalised first (line breaks as `\n`, no trailing white space, `normalizeListingValue` of the
  * server), so a trailing newline is not sent and must not count; readiness already trimmed, `countCharacters` did not. The decision for
@@ -339,12 +336,36 @@ export function countBytes(value: string): number {
  * 480-code-point Play note with 30 emoji at 510 "over") and never `countCharacters` on a raw value. Leading white space is trimmed too
  * although the push keeps it: at most a few units of under-count, never a false "over".
  */
-export function measureField(spec: Pick<ListingFieldSpec, 'unit'>, value: string): number {
-  const text = value.trim();
-  return spec.unit === 'bytes' ? countBytes(text) : countCharacters(text);
+export function measureField(value: string): number {
+  return countCharacters(value.trim());
 }
 
-const measure = measureField;
+/**
+ * What two values are compared as: line breaks as `\n` and no white space at the end. The stores trim and the repository model drops one
+ * trailing line break, so these differences are not changes. THE normaliser (the server's `normalizeListingValue`); the web `normalizeText`,
+ * which also stripped trailing blanks of every line, gave `upToDate: true` for text the server hashed differently.
+ */
+export const normalizeStoreText = (value: string): string =>
+  value.replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+
+/** Whether two values are the same text once normalised. */
+export const sameListingText = (a: string, b: string): boolean =>
+  normalizeStoreText(a) === normalizeStoreText(b);
+
+/**
+ * THE "too long" verdict of a text (every surface asks it: the validators, readiness, the staged view, the editors' counters, the ASO
+ * budget). A value is over when it measures more than `max` UNLESS it is identical to `held`, the text the store holds (live, or its own
+ * draft, which the store validated when it was saved): a value the store accepted is proof of its own length, whatever our reading of
+ * the store's rule says. `max` null or absent: never over.
+ */
+export function isOverLimit(
+  max: number | null | undefined,
+  value: string,
+  held?: string | null,
+): boolean {
+  if (max === null || max === undefined || measureField(value) <= max) return false;
+  return held === null || held === undefined || !sameListingText(value, held);
+}
 
 const isBlank = (value: string | undefined) => value === undefined || value.trim() === '';
 
@@ -361,10 +382,11 @@ function checkLength(
   spec: ListingFieldSpec,
   where: Where,
   value: string,
+  held?: string,
 ) {
-  const actual = measure(spec, value);
+  const actual = measureField(value);
   const base = { store: spec.store, ...where, unit: spec.unit, actual } as const;
-  if (spec.maxLength !== undefined && actual > spec.maxLength) {
+  if (spec.maxLength !== undefined && isOverLimit(spec.maxLength, value, held)) {
     problems.push({
       ...base,
       code: 'too_long',
@@ -406,7 +428,7 @@ function checkUrl(problems: ListingProblem[], spec: ListingFieldSpec, where: Whe
 }
 
 /**
- * Keyword advice. Apple documents only the 100 byte limit and that each keyword should be longer
+ * Keyword advice. Apple documents only the 100 character limit and that each keyword should be longer
  * than two characters; the rest is advice, so only a warning.
  */
 function checkKeywords(
@@ -453,6 +475,7 @@ function checkField(
   where: Where,
   value: string | undefined,
   fallback?: string,
+  held?: string,
 ) {
   if (spec.required && isBlank(value ?? fallback)) {
     problems.push({
@@ -465,12 +488,15 @@ function checkField(
     return;
   }
   if (value === undefined) return;
-  checkLength(problems, spec, where, value);
+  checkLength(problems, spec, where, value, held);
   if (spec.kind === 'url') checkUrl(problems, spec, where, value);
   if (spec.kind === 'keywords') checkKeywords(problems, spec, where, value);
 }
 
-/** One field of one locale against its spec (required, length, URL, keyword advice). The one check every surface calls. */
+/**
+ * One field of one locale against its spec (required, length, URL, keyword advice). The one check every surface calls. `held` is the text
+ * the store holds for it: a value identical to it is never "too long" (`isOverLimit`).
+ */
 export { checkField as checkListingField };
 
 /**
@@ -482,6 +508,7 @@ export function validateLocaleText(
   locale: string,
   text: Readonly<Record<string, string | undefined>>,
   fallback?: Readonly<Record<string, string | undefined>>,
+  held?: Readonly<Record<string, string | undefined>>,
 ): ListingProblem[] {
   const problems: ListingProblem[] = [];
   const fields: readonly string[] = store === 'app_store' ? APP_STORE_FIELDS : PLAY_FIELDS;
@@ -491,47 +518,84 @@ export function validateLocaleText(
     const spec = specs[field] as ListingFieldSpec;
     if (locale === DEFAULT_LOCALE) {
       // The fallback folder only fills gaps; it is never "missing" a field.
-      checkField(problems, { ...spec, required: false }, { locale, field }, text[field]);
+      checkField(
+        problems,
+        { ...spec, required: false },
+        { locale, field },
+        text[field],
+        undefined,
+        held?.[field],
+      );
     } else {
-      checkField(problems, spec, { locale, field }, text[field], fallback?.[field]);
+      checkField(problems, spec, { locale, field }, text[field], fallback?.[field], held?.[field]);
     }
   }
   return problems;
 }
 
-function validateAppStore(listing: AppStoreListing): ListingProblem[] {
+function validateAppStore(listing: AppStoreListing, held?: AppStoreListing): ListingProblem[] {
   const problems: ListingProblem[] = [];
   const fallback = listing.locales[DEFAULT_LOCALE];
   for (const locale of Object.keys(listing.locales).sort()) {
     problems.push(
-      ...validateLocaleText('app_store', locale, listing.locales[locale] ?? {}, fallback),
+      ...validateLocaleText(
+        'app_store',
+        locale,
+        listing.locales[locale] ?? {},
+        fallback,
+        held?.locales[locale],
+      ),
     );
   }
-  checkField(problems, APP_STORE_COPYRIGHT_SPEC, { field: 'copyright' }, listing.copyright);
+  checkField(
+    problems,
+    APP_STORE_COPYRIGHT_SPEC,
+    { field: 'copyright' },
+    listing.copyright,
+    undefined,
+    held?.copyright,
+  );
   return problems;
 }
 
-function validatePlay(listing: PlayListing): ListingProblem[] {
+function validatePlay(listing: PlayListing, held?: PlayListing): ListingProblem[] {
   const problems: ListingProblem[] = [];
   for (const locale of Object.keys(listing.locales).sort()) {
-    problems.push(...validateLocaleText('google_play', locale, listing.locales[locale] ?? {}));
+    problems.push(
+      ...validateLocaleText(
+        'google_play',
+        locale,
+        listing.locales[locale] ?? {},
+        undefined,
+        held?.locales[locale],
+      ),
+    );
   }
   for (const locale of Object.keys(listing.changelogs).sort()) {
     const notes = listing.changelogs[locale] ?? {};
     for (const code of Object.keys(notes).sort()) {
       const value = notes[code];
       if (value === undefined) continue;
-      checkLength(problems, PLAY_CHANGELOG_SPEC, { locale, field: `changelog/${code}` }, value);
+      checkLength(
+        problems,
+        PLAY_CHANGELOG_SPEC,
+        { locale, field: `changelog/${code}` },
+        value,
+        held?.changelogs[locale]?.[code],
+      );
     }
   }
   return problems;
 }
 
-/** Per-field problems, ordered by store, locale and field. An empty array means nothing to fix. */
-export function validateListing(listing: Listing): ListingProblem[] {
+/**
+ * Per-field problems, ordered by store, locale and field. An empty array means nothing to fix. `held` is the listing the store holds
+ * (live): a text identical to the store's own is never too long (`isOverLimit`).
+ */
+export function validateListing(listing: Listing, held?: Listing): ListingProblem[] {
   return [
-    ...(listing.appStore ? validateAppStore(listing.appStore) : []),
-    ...(listing.googlePlay ? validatePlay(listing.googlePlay) : []),
+    ...(listing.appStore ? validateAppStore(listing.appStore, held?.appStore) : []),
+    ...(listing.googlePlay ? validatePlay(listing.googlePlay, held?.googlePlay) : []),
   ];
 }
 

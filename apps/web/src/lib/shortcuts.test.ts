@@ -150,6 +150,7 @@ test('isTypingTarget knows fields and editable text', () => {
 
 test('chordHint and the registry come from the same tables', () => {
   assert.equal(chordHint('app', 'dashboard'), 'g d');
+  assert.equal(chordHint('app', 'lifecycle'), 'g e');
   assert.equal(chordHint('workspace', 'portfolio'), 'g a');
   assert.equal(chordHint('app', 'nothing'), null);
   const reg = shortcutRegistry('app', 'Cmd');

@@ -23,7 +23,7 @@ test('counts and plurals follow the active language', () => {
     fieldUsage({ maxLength: 30, unit: 'characters' }, 'Hello').text,
     '5 / 30 caractères',
   );
-  assert.equal(fieldUsage({ unit: 'bytes' }, 'abc').text, '3 octets');
+  assert.equal(fieldUsage({ unit: 'characters' }, 'abc').text, '3 caractères');
   useLocale('de');
   assert.equal(filesChangedLabel(2), '2 Dateien');
   assert.equal(

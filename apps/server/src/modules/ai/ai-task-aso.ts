@@ -59,7 +59,7 @@ const IMPACT_RANK = { high: 3, medium: 2, low: 1 } as const;
 
 type FieldSpecs = Record<
   string,
-  { label: string; maxLength?: number; unit: 'characters' | 'bytes' } | undefined
+  { label: string; maxLength?: number; unit: 'characters' } | undefined
 >;
 const specsFor = (apple: boolean): FieldSpecs =>
   (apple ? APP_STORE_FIELD_SPECS : PLAY_FIELD_SPECS) as unknown as FieldSpecs;
@@ -194,7 +194,7 @@ export const listingAuditTask: ReadyTask = {
       const value = texts.values.get(field) ?? '';
       const unit = specs[field]?.unit ?? 'characters';
       const limit = specs[field]?.maxLength ?? null;
-      const length = measureField({ unit }, value);
+      const length = measureField(value);
       return {
         field,
         label: specs[field]?.label ?? field,

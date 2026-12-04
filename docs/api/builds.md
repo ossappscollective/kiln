@@ -6,7 +6,7 @@ run against live GitHub. See [../research/test-builds.md](../research/test-build
 
 | Route                                                 | Right                            | Notes                                                                                                                                                                                                                                             |
 | ----------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /apps/:id/builds/artifacts`                      | `builds.read` (member and above) | CI artifacts of the runs that count for the app, the store builds of the last sync, and (iOS and macOS) the TestFlight public links (a read-only App Store Connect call). Kept 30 s, ETag read, shared between callers; 60 a minute per workspace |
+| `GET /apps/:id/builds/artifacts`                      | `builds.read` (member and above) | CI artifacts of the runs that count for the app, the store builds of the last sync, and (iOS and macOS) the TestFlight public links (a read-only App Store Connect call). Optional `sources`, `window`, `hideExpired`, `hideOther`, `limit`, `offset` (below). Kept 30 s, ETag read, shared between callers; 60 a minute per workspace |
 | `GET /apps/:id/builds/artifacts/:artifactId/download` | `builds.download`                | Streams the zip through the server. `409 builds_download_disabled` unless `KILN_BUILDS_DOWNLOAD_ENABLED=true`                                                                                                                                     |
 | `POST /apps/:id/builds/artifacts/:artifactId/inspect` | `builds.download`                | Reads the real build number out of the artifact (once; kept). `{ artifact }`. Same switch and limits as a download                                                                                                                                |
 | `POST /apps/:id/builds/artifacts/:artifactId/link`    | `builds.download`                | `{ path, expiresAt, filename }`: `/api/builds/dl/<token>`                                                                                                                                                                                         |
@@ -16,6 +16,31 @@ run against live GitHub. See [../research/test-builds.md](../research/test-build
 for API tokens: a token with no list of actions never holds it. A token limited to some apps may call all four for those apps only.
 
 ## The list
+
+### The window and the page (all optional; without them the answer is what it always was)
+
+`GET /apps/:id/builds/artifacts` takes these query parameters (a value it does not understand is `400 invalid_request` naming the
+parameter; docs/adr/0080-stale-builds.md):
+
+| Parameter                | Values                  | Effect                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sources`                | `ci`, `store`, `testflight`, comma separated | What is read. Default: all three. `sources=store` answers from the last sync and reads neither GitHub nor App Store Connect (`artifacts: []`, `testflight: null`, `problem: null`); the Overview asks this way. |
+| `window`                 | `release`, `all`        | `release` leaves out the builds and files **older than the latest release** and counts them in `page.olderHidden`. Default `all`.                                                                                                                                                       |
+| `hideExpired`, `hideOther` | `1`, `0`              | The Test builds page's filters, on the server: expired builds and files; test reports, logs and other artifacts that do not look like a build. They count in `page.hiddenByFilters`.                                                                                                        |
+| `limit`, `offset`        | integers, `limit` 0 to 500 | A page of the rows (CI files and store builds together). One stable order: the row's time, newest first (a CI file: when GitHub made it; a store build: its upload time), then its key; a row with no time goes last. `limit=0` returns the counts only. Default: every row, at most 500 (the list never held more). |
+
+**Older than the latest release** (`isOlderThanRelease` of `@kiln/core`, one rule for the Overview, the Test builds page and the release
+pipeline). The latest release is what is live (`liveOf`, the same answer as "On the store" on the Overview). Apple: a build or file made
+no later than the build of the live release, by the store's time; with no time on either side, the version then the build number (a
+version that cannot be read is never judged). Google Play: a version code not above the production track's. **Never by the version
+string alone**: `115.1` is a higher number than `2.0.2`, and an older build. A build that a release on its way holds (a draft, in review,
+approved, a testing track) is never older. When nothing is live, nothing is older. Google Play gives no upload time, and a CI file whose
+build number was not read yet has no code: such a file is never hidden as old.
+
+`page {all, olderHidden, hiddenByFilters, total, offset, limit, returned, hasMore, latestRelease}`, always present: `all` is the rows of
+the sources asked for, before the window and the filters; `total` is what passes both (what the pages run over); `hasMore` says a
+next page starts at `offset + returned`; `latestRelease {version, builtAt}` is what the window is relative to (null when nothing is
+live). "132 hidden by the filters" stays true because the filters run here, not on the rows a page happens to hold.
 
 `artifacts[]`: `id, name, kind (ipa|apk|aab|app|dmg|pkg|zip|other), guessed, platform, sizeBytes, expired, createdAt, expiresAt,
 downloadable, tooLarge, run{id, number, workflow, title, branch, shortSha, status, conclusion, url}`. **`kind` and `platform` are

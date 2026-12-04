@@ -165,7 +165,7 @@
     </div>
     <div class="columns" id="{uid}-compare" hidden={!showCompare}>
       {#each columns as col (col.key)}
-        {@const u = usage(col.side.value, field.limit, field.unit)}
+        {@const u = usage(col.side.value, field.limit, field.unit, field.live.value)}
         <section class="col" aria-label={t('listing:compare.colAria', { field: field.label, column: col.title })}>
           <h4 title={col.hint}>{col.title}</h4>
           {#if col.side.value === null}

@@ -11,6 +11,7 @@
   import { appSwitchHash, jumpTarget, switcherItems, type SwitcherItem } from '../lib/app-switcher.ts';
   import { breadcrumbItems, charsFor, fitCrumbs } from '../lib/breadcrumb.ts';
   import { DEMO_BANNER_KEY } from '../lib/demo.ts';
+  import { activityStore } from '../lib/app-state/activity-facade.ts';
   import { alertStore } from '../lib/app-state/alerts-facade.ts';
   import { platformStatusLines } from '../lib/app-status.ts';
   import { t } from '../lib/i18n/t.ts';
@@ -30,6 +31,7 @@
   import type { Me } from '../lib/types.ts';
   import { views } from '../lib/views.ts';
   import AppNav from './app/AppNav.svelte';
+  import ActivityButton from './activity/ActivityButton.svelte';
   import AlertBell from './alerts/AlertBell.svelte';
   import PendingCartButton from './app/PendingCartButton.svelte';
   import AppSwitcher from './app/AppSwitcher.svelte';
@@ -191,6 +193,12 @@
     const space = workspaceId;
     if (space === '' || !workspace || !can(workspace.role, 'alerts.read')) return;
     return untrack(() => alertStore.start(api, space));
+  });
+  // The background activity button's count and list, read while a workspace is open (lib/activity/store.svelte.ts).
+  $effect(() => {
+    const space = workspaceId;
+    if (space === '' || !workspace || !can(workspace.role, 'apps.read')) return;
+    return untrack(() => activityStore.start(api, space));
   });
   const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform ?? '');
   const modKey = isMac ? 'Cmd' : 'Ctrl';
@@ -565,6 +573,10 @@
           <span class="go-text">{t('shell:goToApp.text')}</span>
           <kbd aria-hidden="true">{isMac ? '⌘' : 'Ctrl'} K</kbd>
         </button>
+      {/if}
+
+      {#if canApps}
+        <ActivityButton {api} {workspaceId} apps={navSignals.appsOf(workspaceId) ?? []} canRetry={workspace ? can(workspace.role, 'apps.sync') : false} />
       {/if}
 
       {#if workspace && can(workspace.role, 'alerts.read')}

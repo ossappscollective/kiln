@@ -1,0 +1,10 @@
+{
+  "start": "2026-11-27T00:00:00Z",
+  "end": "2026-11-29T00:00:00Z",
+  "interval_seconds": 3600,
+  "buckets": [
+    { "timestamp": "2026-11-27T10:00:00Z", "count": 4 },
+    { "timestamp": "2026-11-27T11:00:00Z", "count": 6 },
+    { "timestamp": "2026-11-28T09:00:00Z", "count": 20 }
+  ]
+}

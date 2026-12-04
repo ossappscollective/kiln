@@ -405,3 +405,30 @@ test('a version the model says is left behind is flagged, never current, and sta
   assert.equal(split.older[0]?.rows[0]?.obsolete?.liveVersion, '1.19.0');
   assert.equal(split.current[0]?.rows[0]?.obsolete, null);
 });
+
+test('buildReleaseTable passes the date and where it came from to the row; a release that is not out has none', () => {
+  const groups = buildReleaseTable({
+    releases: {
+      'ios-1': [
+        release({
+          id: 'i1',
+          version: '2.1.0',
+          date: { day: '2026-10-09', source: 'first_seen', approximate: true },
+        }),
+        release({
+          id: 'i2',
+          version: '2.0.0',
+          date: { day: '2026-09-01', source: 'store', approximate: false },
+        }),
+        release({ id: 'i3', version: '2.2.0', status: 'in_review' }),
+      ],
+    },
+    plans: null,
+    builds: {},
+    appIds: ['ios-1'],
+  });
+  const dateOf = (v: string) => groups.find((g) => g.version === v)?.rows[0]?.date;
+  assert.deepEqual(dateOf('2.1.0'), { day: '2026-10-09', source: 'first_seen', approximate: true });
+  assert.equal(dateOf('2.0.0')?.source, 'store');
+  assert.equal(dateOf('2.2.0'), null);
+});

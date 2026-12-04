@@ -132,7 +132,29 @@ test('sideProblems uses the shared validator: limits per field, nothing for an u
     name?.map((p) => [p.code, p.limit, p.actual, p.unit]),
     [['too_long', 30, 31, 'characters']],
   );
-  assert.equal(problems.get(fieldKey('en-US', 'keywords'))?.[0]?.unit, 'bytes');
+  assert.equal(problems.get(fieldKey('en-US', 'keywords'))?.[0]?.unit, 'characters');
+  // 100 accented characters are fine (200 bytes); what the store holds is never too long, a different over-limit value is
+  const french = 'é'.repeat(100);
+  assert.equal(
+    sideProblems('ios', new Map([[fieldKey('fr-FR', 'keywords'), french]])).get(
+      fieldKey('fr-FR', 'keywords'),
+    ),
+    undefined,
+  );
+  const published = new Map([[fieldKey('fr-FR', 'keywords'), 'é'.repeat(130)]]);
+  assert.equal(
+    sideProblems('ios', published).get(fieldKey('fr-FR', 'keywords'))?.[0]?.code,
+    'too_long',
+  );
+  assert.equal(
+    sideProblems('ios', published, published).get(fieldKey('fr-FR', 'keywords')),
+    undefined,
+  );
+  const edited = new Map([[fieldKey('fr-FR', 'keywords'), 'é'.repeat(131)]]);
+  assert.equal(
+    sideProblems('ios', edited, published).get(fieldKey('fr-FR', 'keywords'))?.[0]?.code,
+    'too_long',
+  );
   assert.equal(problems.get(fieldKey('en-US', 'subtitle')), undefined);
   // The app wide copyright is never read, so it is never reported.
   assert.ok([...problems.keys()].every((k) => !k.includes('copyright')));

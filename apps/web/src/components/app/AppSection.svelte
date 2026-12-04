@@ -2,6 +2,7 @@
   AppSection: the screen of the open page, for the platforms in scope. The existing screens (listing, assets, reviews, builds, workflows,
   test builds, ASO, analytics, release) are mounted as they are, once per platform record where they are per platform; with several
   platforms in scope they sit under an iOS | macOS | Android tab list, one visible at a time.
+  Lifecycle (`lifecycle`, docs/adr/0072-lifecycle.md) is a page of its own: the store vitals with the events of the app, one record per platform.
   Four pages hold several old pages as views, chosen with a small segmented control (ViewSwitch) and kept in the address as `?view=`:
   Store listing (text, graphics), Insights (analytics, ASO and keywords), Builds (builds, workflows, test builds) and Reviews (store reviews,
   TestFlight feedback and crashes). The old addresses
@@ -55,6 +56,7 @@
   import InsightsCards from '../insights/InsightsCards.svelte';
   import ListingChecks from '../insights/ListingChecks.svelte';
   import RatingsHealth from '../ratings/RatingsHealth.svelte';
+  import LifecycleView from '../lifecycle/LifecycleView.svelte';
   import TimelineTab from '../timeline/TimelineTab.svelte';
   import AppDashboard from './AppDashboard.svelte';
   import AppReleases from './AppReleases.svelte';
@@ -159,6 +161,9 @@
 {/snippet}
 {#snippet testflight(app: AppSummary)}
   <TestflightTab {api} {workspaceId} {role} {app} refreshKey={syncRuns} />
+{/snippet}
+{#snippet lifecycle(app: AppSummary)}
+  <LifecycleView {api} {workspaceId} {role} {app} {now} refreshKey={syncRuns} />
 {/snippet}
 {#snippet experiments(app: AppSummary)}
   <ExperimentsTab {api} {workspaceId} {role} {app} refreshKey={syncRuns} />
@@ -308,6 +313,8 @@
   {:else}
     <AnalyticsSection {api} {workspaceId} {role} {members} {now} />
   {/if}
+{:else if section === 'lifecycle'}
+  {@render perPlatform(lifecycle)}
 {:else if section === 'settings'}
   <AppSettings {api} {workspaceId} {role} {members} {all} {now} />
 {:else}

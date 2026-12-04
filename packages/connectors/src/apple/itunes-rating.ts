@@ -15,7 +15,9 @@ import { isRecord, num, parseRetryAfter, records } from '../store-http.ts';
  * is widely observed to send): the `country` parameter on a lookup, and the software result fields
  * `averageUserRating`, `userRatingCount`, `averageUserRatingForCurrentVersion`,
  * `userRatingCountForCurrentVersion` and `trackViewUrl`. The parser accepts their absence, so a
- * change on Apple's side gives "no summary" and not an error.
+ * change on Apple's side gives "no summary" and not an error. The same reply also carries `version` and `currentVersionReleaseDate`
+ * (the date the current version was released), read by `fetchCurrentVersionRelease`: UNVERIFIED, not on Apple's pages; Apple developer
+ * forum thread 710663 reports a date that was months older than the App Store page showed, so it is a claim to check, not a fact.
  *
  * Safety: the host and the path are constants, the id is digits only and the country two letters,
  * so no value from outside can change where the request goes. Redirects are refused (`redirect:
@@ -121,13 +123,8 @@ async function readCapped(response: Response, maxBytes: number): Promise<string>
   return Buffer.concat(chunks).toString('utf8');
 }
 
-/**
- * Reads the store-wide rating of an app in one storefront. Returns undefined when Apple has no
- * result or sent no rating (a new app has none yet). Throws a `StoreError` when the call fails.
- */
-export async function fetchRatingSummary(
-  options: FetchRatingSummaryOptions,
-): Promise<RatingSummary | undefined> {
+/** One lookup of an app in one storefront: the JSON of the reply. Throws a `StoreError` when the call fails. */
+async function lookupJson(options: FetchRatingSummaryOptions): Promise<unknown> {
   if (!/^[0-9]{1,20}$/.test(options.appStoreId)) {
     throw new StoreError(
       'appstoreconnect',
@@ -191,5 +188,61 @@ export async function fetchRatingSummary(
       'The iTunes lookup answered with a response that could not be read.',
     );
   }
+  return json;
+}
+
+/**
+ * Reads the store-wide rating of an app in one storefront. Returns undefined when Apple has no
+ * result or sent no rating (a new app has none yet). Throws a `StoreError` when the call fails.
+ */
+export async function fetchRatingSummary(
+  options: FetchRatingSummaryOptions,
+): Promise<RatingSummary | undefined> {
+  const json = await lookupJson(options);
   return parseRatingSummary(json, options.appStoreId, options.country, options.platform ?? 'ios');
+}
+
+/** What the lookup says about the version that is on sale now. */
+export type CurrentVersionRelease = {
+  /** The version string of the listing (`version`), as the store writes it. */
+  version: string;
+  /** `currentVersionReleaseDate`, epoch milliseconds. */
+  releasedAt: number;
+};
+
+/**
+ * The version on sale now and the date the store gives for it (`currentVersionReleaseDate`) from a lookup reply, or undefined when the reply
+ * has no such entry, no version string or no parsable date. The entry choice is the one of the rating (this app's id; for macOS the Mac listing).
+ * The date is the store's own claim about the CURRENT version only: a developer forum report says it can be stale, so the caller checks it
+ * against what it knows (a version cannot go live before it was created).
+ */
+export function parseCurrentVersionRelease(
+  json: unknown,
+  appStoreId: string,
+  platform: 'ios' | 'macos' = 'ios',
+): CurrentVersionRelease | undefined {
+  const results = isRecord(json) ? records(json.results) : [];
+  const mine = results.filter((r) => String(r.trackId ?? '') === appStoreId);
+  const entry =
+    (platform === 'macos' ? (mine.find((r) => r.kind === 'mac-software') ?? mine[0]) : mine[0]) ??
+    (platform === 'macos' ? undefined : results[0]);
+  if (!entry) return undefined;
+  const version = typeof entry.version === 'string' ? entry.version.trim() : '';
+  const date =
+    typeof entry.currentVersionReleaseDate === 'string'
+      ? Date.parse(entry.currentVersionReleaseDate)
+      : Number.NaN;
+  if (version === '' || version.length > 40 || Number.isNaN(date)) return undefined;
+  return { version, releasedAt: date };
+}
+
+/**
+ * Reads the version on sale now and its release date in one storefront (the same public lookup as the rating, no credential). Undefined when
+ * Apple has no result. Throws a `StoreError` when the call fails.
+ */
+export async function fetchCurrentVersionRelease(
+  options: FetchRatingSummaryOptions,
+): Promise<CurrentVersionRelease | undefined> {
+  const json = await lookupJson(options);
+  return parseCurrentVersionRelease(json, options.appStoreId, options.platform ?? 'ios');
 }

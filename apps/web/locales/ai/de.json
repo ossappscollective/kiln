@@ -264,8 +264,6 @@
   "insight.trendDown": "fallend",
   "insight.trendFlat": "stabil",
   "insight.trendUp": "steigend",
-  "insight.unit.bytes_one": "Byte",
-  "insight.unit.bytes_other": "Bytes",
   "insight.unit.characters_one": "Zeichen",
   "insight.unit.characters_other": "Zeichen",
   "insight.versionStat": "{{version}}: {{complaints}} von {{reviews}}, durchschnittlich {{rating}} Sterne",

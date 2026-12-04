@@ -265,3 +265,71 @@ test('CSV: raw numbers, ISO days, formulas defused, quotes escaped, BOM and CRLF
     2,
   );
 });
+
+test('the Markdown and CSV hold the watched changes of the period: what changed, the reading and what moved, never a cause', () => {
+  const watches: ReportApi['watches'] = [
+    {
+      watchId: 'w1',
+      liveDay: '2026-11-02',
+      subjects: [
+        {
+          kind: 'release',
+          key: 'k:release:r1',
+          day: '2026-11-02',
+          title: null,
+          label: { code: 'release', params: { version: '3.4.0' } },
+          version: '3.4.0',
+        },
+      ],
+      checkpoint: {
+        days: 14,
+        windowDays: 14,
+        early: false,
+        overall: 'lower',
+        mixed: false,
+        overlapped: true,
+        overlapCount: 1,
+        overlaps: [
+          { kind: 'feature', key: 'm:2', day: '2026-11-05', title: 'Dark mode', label: null },
+        ],
+        metrics: [
+          {
+            metric: 'installs',
+            kind: 'count',
+            verdict: 'lower',
+            tone: 'bad',
+            before: 100,
+            after: 76,
+            change: -0.24,
+            confidence: 0.99,
+            beforeDays: 14,
+            afterDays: 14,
+            source: 'apple_analytics',
+            delayDays: 3,
+            caveats: [],
+          },
+        ],
+        readDay: '2026-11-18',
+        lagDays: 3,
+      },
+    },
+  ];
+  const md = reportMarkdown([base({ watches })], () => 'iOS');
+  assert.match(
+    md,
+    /### Watched changes\n\n- Version 3\.4\.0 released \(Live .*\): 14 days after, Worse \(Installs: Lower .*\) Overlapped by Dark mode/,
+  );
+  assert.doesNotMatch(md, /caused|because/i);
+  // A report with no watch (or from a server that has none) is what it was.
+  assert.doesNotMatch(
+    reportMarkdown([base()], () => 'iOS'),
+    /Watched changes/,
+  );
+  assert.doesNotMatch(
+    reportMarkdown([base({ watches: [] })], () => 'iOS'),
+    /Watched changes/,
+  );
+  const csv = reportCsv([base({ watches })]);
+  assert.match(csv, /,watches,lower,,2026-11-09,2026-11-15,14,,,k:release:r1\r\n/);
+  assert.equal(reportCsv([base()]).includes(',watches,'), false);
+});

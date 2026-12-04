@@ -11,10 +11,12 @@ import { ciArtifactOriginMigrations } from './migrations-ci-artifact-origin.ts';
 import { ciProviderMigrations } from './migrations-ci-provider.ts';
 import { competitorChangesMigrations } from './migrations-competitor-changes.ts';
 import { competitorReviewsMigrations } from './migrations-competitor-reviews.ts';
+import { customSourceMigrations } from './migrations-custom-sources.ts';
 import { easMigrations } from './migrations-eas.ts';
 import { easArtifactMigrations } from './migrations-eas-artifact.ts';
 import { easStatusMigrations } from './migrations-eas-status.ts';
 import { easUpdatesMigrations } from './migrations-eas-updates.ts';
+import { errorTrackerMigrations } from './migrations-error-tracker.ts';
 import { insightsMigrations } from './migrations-insights.ts';
 import { keywordSignalsMigrations } from './migrations-keyword-signals.ts';
 import { monetizationMigrations } from './migrations-monetization.ts';
@@ -23,6 +25,8 @@ import { publishLivenessMigrations } from './migrations-publish-liveness.ts';
 import { publishProgressMigrations } from './migrations-publish-progress.ts';
 import { publishRunsMigrations } from './migrations-publish-runs.ts';
 import { ratingsMigrations } from './migrations-ratings.ts';
+import { releaseDatesMigrations } from './migrations-release-dates.ts';
+import { releaseLinksMigrations } from './migrations-release-links.ts';
 import { revenueCatMigrations } from './migrations-revenuecat.ts';
 import { revenueCatMetricsMigrations } from './migrations-revenuecat-metrics.ts';
 import { reviewControlMigrations } from './migrations-review-controls.ts';
@@ -30,7 +34,9 @@ import { storeExperimentsMigrations } from './migrations-store-experiments.ts';
 import { syncErrorCodeMigrations } from './migrations-sync-error-code.ts';
 import { testflightFeedbackMigrations } from './migrations-testflight-feedback.ts';
 import { timelineMigrations } from './migrations-timeline.ts';
+import { trackerDailyCountsMigrations } from './migrations-tracker-daily-counts.ts';
 import { userLocaleMigrations } from './migrations-user-locale.ts';
+import { watchMigrations } from './migrations-watches.ts';
 
 /**
  * Forward-only SQL migrations, applied in order at boot (see migrate() in index.ts).
@@ -1874,4 +1880,10 @@ export const migrations: Migration[] = [
   ...publishRunsMigrations,
   ...ciArtifactOriginMigrations,
   ...publishLivenessMigrations,
+  ...releaseLinksMigrations,
+  ...releaseDatesMigrations,
+  ...errorTrackerMigrations,
+  ...watchMigrations,
+  ...customSourceMigrations,
+  ...trackerDailyCountsMigrations,
 ];

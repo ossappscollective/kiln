@@ -187,10 +187,12 @@ test('usage is counted in the unit the store uses', () => {
   assert.equal(fieldUsage(name, 'x'.repeat(30)).over, false);
   // Counted as code points, not UTF-16 units: one emoji is one character.
   assert.equal(fieldUsage(name, '\u{1F600}\u{1F600}').count, 2);
-  // Keywords are measured in bytes: "é" is two.
-  const keywords = { maxLength: 100, unit: 'bytes' as const };
-  assert.equal(fieldUsage(keywords, 'café').count, 5);
-  assert.equal(fieldUsage(keywords, 'café').text, '5 / 100 bytes');
+  // Keywords are measured in characters too: "é" is one, and 100 accented characters fit.
+  const keywords = { maxLength: 100, unit: 'characters' as const };
+  assert.equal(fieldUsage(keywords, 'café').count, 4);
+  assert.equal(fieldUsage(keywords, 'café').text, '4 / 100 characters');
+  assert.equal(fieldUsage(keywords, 'é'.repeat(100)).over, false);
+  assert.equal(fieldUsage(keywords, 'é'.repeat(101)).over, true);
   assert.equal(fieldUsage({ unit: 'characters' }, 'abc').text, '3 characters');
   assert.equal(fieldUsage({ minLength: 10, unit: 'characters' }, 'short').under, true);
   assert.equal(fieldUsage({ minLength: 10, unit: 'characters' }, '').under, false);

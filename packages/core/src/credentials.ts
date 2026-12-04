@@ -4,6 +4,8 @@
  *
  * A stored secret is always one string. Kinds with several parts store a JSON object.
  */
+import { isTrackerBackend, normalizeTrackerBaseUrl } from './error-tracker.ts';
+
 export const credentialKinds = [
   'app_store_connect',
   'google_play',
@@ -19,6 +21,7 @@ export const credentialKinds = [
   'expo',
   'revenuecat',
   'apple_ads',
+  'error_tracker',
 ] as const;
 export type CredentialKind = (typeof credentialKinds)[number];
 
@@ -186,6 +189,29 @@ export const credentialKindInfo: Record<CredentialKind, CredentialKindInfo> = {
       },
     ],
   },
+  error_tracker: {
+    label: 'Error tracker (Sentry, GlitchTip or Bugsink)',
+    description:
+      'The address of an error tracker and a read only API token, used to read the crash numbers and the biggest issues of your apps next to the store numbers (docs/adr/0075-error-tracker.md). It works like an MCP configuration: one address and one token for the workspace, then each app picks its organisation and project. The token only reads; Kiln never changes, resolves or deletes anything in the tracker.',
+    fields: [
+      {
+        name: 'baseUrl',
+        label: 'Address',
+        hint: 'The address of the tracker, for example https://sentry.io, https://glitchtip.example.com or https://bugsink.example.com. https only; a private address needs the server switch KILN_TRACKER_ALLOW_PRIVATE_URLS.',
+      },
+      {
+        name: 'token',
+        label: 'API token',
+        secret: true,
+        hint: 'A token that can read organisations, projects, releases and issues. Never one that can write.',
+      },
+      {
+        name: 'backend',
+        label: 'Backend (optional)',
+        hint: 'sentry, glitchtip or bugsink. Leave empty and Kiln detects it when you test the connection.',
+      },
+    ],
+  },
   revenuecat: {
     label: 'RevenueCat secret API key (V2)',
     description:
@@ -233,6 +259,14 @@ export function buildSecret(kind: CredentialKind, values: Record<string, string>
     case 'revenuecat':
       // One plain string, like a token: the key is the whole secret.
       return clean(values.apiKey);
+    case 'error_tracker': {
+      const backend = clean(values.backend).toLowerCase();
+      return JSON.stringify({
+        baseUrl: clean(values.baseUrl),
+        token: clean(values.token),
+        ...(backend ? { backend } : {}),
+      });
+    }
     case 'translate_google':
     case 'translate_deepl':
     case 'translate_libretranslate':
@@ -267,6 +301,21 @@ export function checkSecret(kind: CredentialKind, secret: string): string | unde
   if (kind === 'github_token' || kind === 'expo') {
     if (!secret.trim()) return 'Enter the token.';
     if (/\s/.test(secret.trim())) return 'A token has no spaces or line breaks.';
+    return undefined;
+  }
+  if (kind === 'error_tracker') {
+    const parts = parseObject(secret);
+    if (!parts) return 'The secret could not be read.';
+    const baseUrl = typeof parts.baseUrl === 'string' ? parts.baseUrl.trim() : '';
+    const token = typeof parts.token === 'string' ? parts.token.trim() : '';
+    if (!baseUrl) return 'Enter the address of the tracker.';
+    if (!normalizeTrackerBaseUrl(baseUrl).ok)
+      return 'The address must start with https:// (http:// only for localhost) and have no user name, query string or fragment.';
+    if (!token) return 'Enter the API token.';
+    if (/\s/.test(token)) return 'A token has no spaces or line breaks.';
+    const backend = typeof parts.backend === 'string' ? parts.backend.trim() : '';
+    if (backend && !isTrackerBackend(backend))
+      return 'The backend is sentry, glitchtip or bugsink.';
     return undefined;
   }
   if (kind === 'revenuecat') {

@@ -12,8 +12,6 @@
   "boot.unreachableHint": "Check that the server is running, then try again.",
   "boot.unreachableTitle": "Cannot reach the server",
   "copy.failed": "Copy failed",
-  "diff.bytes": "{{before}} → {{after}} bytes",
-  "diff.bytesLimit": "{{before}} → {{after}} of {{limit}} bytes",
   "diff.capped": "A large change: parts are shown as whole blocks.",
   "diff.changes": "Changes",
   "diff.chars": "{{before}} → {{after}} characters",

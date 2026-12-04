@@ -14,7 +14,12 @@ import {
 } from './modules/aso/schedule.ts';
 import { ACTIVE_STATUSES, purgeOrphans } from './modules/ci/runs.ts';
 import { DEFAULT_POLL_MAX_MS, enqueueCiPoll } from './modules/ci/service.ts';
+import {
+  type CustomQueueSummary,
+  queueCustomSourceSyncs,
+} from './modules/custom-sources/schedule.ts';
 import { type EasStatusQueueSummary, queueEasStatusSyncs } from './modules/eas/status-sync.ts';
+import { queueTrackerSyncs, type TrackerQueueSummary } from './modules/error-tracker/sync.ts';
 import { type ListingQueueSummary, queueListingReads } from './modules/listing/schedule.ts';
 import { type ReminderSummary, sendPlanReminders } from './modules/planning/plan-reminders.ts';
 import { type ReleaseWatchSummary, sendReleaseWatch } from './modules/planning/release-watch.ts';
@@ -24,6 +29,7 @@ import {
   type ReviewUpkeepSummary,
   reviewUpkeep,
 } from './modules/reviews/schedule.ts';
+import { queueWatchPasses, type WatchQueueSummary } from './modules/watches/schedule.ts';
 import { APP_SYNC_QUEUE } from './services/apps.ts';
 import {
   loadSyncPrefs,
@@ -151,6 +157,12 @@ export type SchedulerOptions = {
    * `limiter`; a record with a build still running is read again after `activeIntervalMs` (default three minutes).
    */
   easStatusIntervalMs?: number;
+  /** Milliseconds between the scheduled syncs of an error tracker connected to an app; 0 or absent is off (KILN_TRACKER_INTERVAL_MINUTES, default once a day). They queue `error_tracker.sync` jobs (modules/error-tracker/sync.ts). */
+  trackerIntervalMs?: number;
+  /** Milliseconds between the scheduled passes of watches over one app (KILN_WATCH_INTERVAL_MINUTES, default 360); 0 or absent is off. They queue `watches.evaluate` jobs (modules/watches/schedule.ts); a workspace may switch watches off (`watches.enabled`). Stored data only. */
+  watchIntervalMs?: number;
+  /** Milliseconds between the scheduled reads of a custom source, a git folder or a feed (KILN_CUSTOM_SOURCES_INTERVAL_MINUTES, default 360); 0 or absent is off. They queue `custom_sources.sync` jobs (modules/custom-sources/schedule.ts), one per source. */
+  customSourcesIntervalMs?: number;
   easStatus?: {
     perTick?: number;
     perWorkspace?: number;
@@ -206,6 +218,9 @@ export type TickSummary = {
   analytics?: AnalyticsQueueSummary;
   /** What the scheduled EAS status reads queued; absent when they are off. */
   easStatus?: EasStatusQueueSummary;
+  errorTracker?: TrackerQueueSummary;
+  watches?: WatchQueueSummary;
+  customSources?: CustomQueueSummary;
   /** What the analytics upkeep deleted; set only in a tick where it ran. */
   analyticsUpkeep?: AnalyticsUpkeepSummary;
   /** What a clone sweep returned; set only in a tick where one ran. */
@@ -291,6 +306,9 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   let lastAnalyticsUpkeepAt: number | undefined;
   const analyticsInterval = options.analyticsIntervalMs ?? 0;
   const easStatusInterval = options.easStatusIntervalMs ?? 0;
+  const trackerInterval = options.trackerIntervalMs ?? 0;
+  const watchInterval = options.watchIntervalMs ?? 0;
+  const customInterval = options.customSourcesIntervalMs ?? 0;
   /** When the reminders last ran in this process. Other instances have their own; the unique key keeps them apart. */
   let lastReminderAt: number | undefined;
 
@@ -554,6 +572,36 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
         });
       } catch (error) {
         report('scheduled EAS status reads failed', error);
+      }
+    }
+    if (trackerInterval > 0) {
+      // Tracker syncs are optional work: a failure here must not stop syncs or polls.
+      try {
+        summary.errorTracker = await queueTrackerSyncs(db, {
+          now: at,
+          intervalMs: trackerInterval,
+        });
+      } catch (error) {
+        report('scheduled error tracker syncs failed', error);
+      }
+    }
+    if (watchInterval > 0) {
+      // Watch passes read stored data only and are optional work: a failure here must not stop syncs or polls.
+      try {
+        summary.watches = await queueWatchPasses(db, { now: at, intervalMs: watchInterval });
+      } catch (error) {
+        report('scheduled watch passes failed', error);
+      }
+    }
+    if (customInterval > 0) {
+      // Reading a website's history or a feed is optional work toward the outside: a failure here must not stop syncs or polls.
+      try {
+        summary.customSources = await queueCustomSourceSyncs(db, {
+          now: at,
+          intervalMs: customInterval,
+        });
+      } catch (error) {
+        report('scheduled custom source reads failed', error);
       }
     }
     const sweep = options.cloneSweep;

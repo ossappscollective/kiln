@@ -223,41 +223,41 @@ test('plan: a field the repository has no value for is pulled only when it is na
   );
 });
 
-test('plan: a value over the limit is reported and not pulled, never shortened', () => {
+test('plan: a value the store holds is pulled as it is, never shortened, even when it measures over a limit', () => {
   const long = 'x'.repeat(31);
   const p = plan({ store: { 'en-US': { name: long, subtitle: 'Fine' } } });
   assert.deepEqual(
-    p.changes.map((c) => c.field),
-    ['subtitle'],
+    p.changes.map((c) => [c.field, c.after]),
+    [
+      ['name', long],
+      ['subtitle', 'Fine'],
+    ],
   );
-  assert.deepEqual(
-    p.skipped.map((s) => [s.field, s.reason]),
-    [['name', 'over_limit']],
+  assert.deepEqual(p.skipped, []);
+  assert.equal(
+    p.problems.some((x) => x.code === 'too_long'),
+    false,
+    'the store accepted it: never too long for the store',
   );
-  assert.match(p.skipped[0]?.message ?? '', /not shortened/);
-  const problem = p.problems.find((x) => x.field === 'name');
-  assert.deepEqual(
-    [problem?.code, problem?.limit, problem?.actual, problem?.locale],
-    ['too_long', 30, 31, 'en-US'],
-  );
-  assert.equal(p.desired.appStore?.locales['en-US']?.name, 'Acme');
-  // Apple's keyword limit is in bytes.
+  assert.equal(p.desired.appStore?.locales['en-US']?.name, long);
+  // Apple's keyword limit is in characters: 51 accented letters are 51, not 102.
   const keywords = plan({
     store: { 'en-US': { keywords: 'é'.repeat(51) } },
     selection: { addLocales: false, fields: ['keywords'] },
   });
   assert.deepEqual(
-    keywords.skipped.map((s) => [s.field, s.reason]),
-    [['keywords', 'over_limit']],
+    keywords.changes.map((c) => [c.field, c.after]),
+    [['keywords', 'é'.repeat(51)]],
   );
-  // A limit that no official page confirms is only a warning: the value is pulled and flagged.
+  assert.deepEqual(keywords.skipped, []);
+  // Neither is a limit that no official page confirms: the value is the store's own, so it is pulled and nothing is said about its length.
   const url = `https://example.com/${'a'.repeat(260)}`;
   const flagged = plan({
     store: { 'en-US': { marketing_url: url } },
     selection: { addLocales: false, fields: ['marketing_url'] },
   });
   assert.equal(flagged.changes.length, 1);
-  assert.equal(flagged.problems[0]?.severity, 'warning');
+  assert.deepEqual(flagged.problems, []);
 });
 
 test('plan: locales that are not in the repository are skipped, or created on request', () => {

@@ -632,6 +632,8 @@ export function draftContentOf(
       locale: l.locale,
       origin: 'store' as const,
       text: l.text,
+      // What the store holds is held: a text it accepted is never "too long" for it (`isOverLimit`).
+      held: l.text,
       assets: l.assets.map((set) => ({
         kind: set.kind,
         device: set.device,

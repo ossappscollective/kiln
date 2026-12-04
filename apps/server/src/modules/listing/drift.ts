@@ -198,7 +198,7 @@ export type DriftField = {
   label: string;
   /** The limit of the field (characters or bytes), when the store has one. */
   limit: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   status: DriftStatus;
   missingIn?: 'repo' | 'store';
   repo: DriftSide;
@@ -239,15 +239,20 @@ export function toListing(platform: Platform, values: ReadonlyMap<string, string
 /**
  * Problems per field of one side, from the shared validator. A side with no values at all is not
  * validated (it has not been read, so "everything is missing" would be noise), and problems that
- * are not about a locale field (the app wide copyright) are left out because they are not read.
+ * are not about a locale field (the app wide copyright) are left out because they are not read. `held` is what the store holds for the
+ * same keys: a value identical to it is never too long (`isOverLimit`, the one rule), so the store's own side is judged against itself.
  */
 export function sideProblems(
   platform: Platform,
   values: ReadonlyMap<string, string>,
+  held?: ReadonlyMap<string, string>,
 ): Map<string, SideProblem[]> {
   const found = new Map<string, SideProblem[]>();
   if (values.size === 0) return found;
-  for (const p of validateListing(toListing(platform, values))) {
+  for (const p of validateListing(
+    toListing(platform, values),
+    held === undefined ? undefined : toListing(platform, held),
+  )) {
     if (p.locale === undefined || !isListingField(platform, p.field)) continue;
     const key = fieldKey(p.locale, p.field);
     const list = found.get(key) ?? [];

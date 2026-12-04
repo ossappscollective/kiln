@@ -310,6 +310,7 @@ export type StagedProblem = {
   message: string;
   limit?: number;
   actual?: number;
+  /** `characters` for a text limit; `bytes` only for a FILE size (`file_too_large`), never for a text. */
   unit?: 'characters' | 'bytes';
 };
 
@@ -324,7 +325,7 @@ export type StagedTextView = {
   value: string;
   valueHash: string;
   limit: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   /** The last value the tool knew in the store's editable (App Store) or live (Google Play) listing. Null: none stored. */
   before: string | null;
   /** `changed`, `unchanged` (the stored store value is the same), `invalid` (an error problem). */

@@ -227,7 +227,7 @@ export type AiListingField = {
   /** In the unit of the field. */
   length: number;
   limit: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   acceptable: boolean;
   flags: AiFlag[];
 };

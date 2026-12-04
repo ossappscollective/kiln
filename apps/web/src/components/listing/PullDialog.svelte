@@ -180,7 +180,7 @@
       <h3>{t('listing:pullDialog.whatChanges', { selection: selectionText(fields) })}</h3>
       <ul class="changes">
         {#each fields as field (field.locale + field.field)}
-          {@const u = usage(field.live.value, field.limit, field.unit)}
+          {@const u = usage(field.live.value, field.limit, field.unit, field.live.value)}
           <li>
             <h4>{t('listing:pullResult.changeLine', { locale: field.locale, label: field.label })}</h4>
             <div class="pair">

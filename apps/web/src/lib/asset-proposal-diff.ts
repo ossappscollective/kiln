@@ -22,13 +22,10 @@ import { t } from './i18n/t.ts';
 const storeOf = (platform: Platform): ListingStore =>
   platform === 'ios' ? 'app_store' : 'google_play';
 
-/** The store limit of a listing field (characters or bytes), when the specs know one. */
-export function fieldLimit(
-  platform: Platform,
-  field: string,
-): { limit: number; unit: 'characters' | 'bytes' } | null {
+/** The store limit of a listing field (in characters), when the specs know one. */
+export function fieldLimit(platform: Platform, field: string): { limit: number } | null {
   const spec = LISTING_FIELD_SPECS.find((s) => s.store === storeOf(platform) && s.id === field);
-  return spec?.maxLength === undefined ? null : { limit: spec.maxLength, unit: spec.unit };
+  return spec?.maxLength === undefined ? null : { limit: spec.maxLength };
 }
 
 /** The text items of the proposal, in the order of the list, as the diff dialog takes them. Store text is `before`, repository text `after`. */
@@ -44,7 +41,6 @@ export function textDiffItems(changes: readonly ProposalItem[], platform: Platfo
       before: item.before,
       after: item.after,
       limit: lim?.limit ?? null,
-      unit: lim?.unit,
     });
   }
   return out;

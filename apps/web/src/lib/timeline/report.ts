@@ -19,6 +19,7 @@ import { parseViewPath } from '../app-scope.ts';
 import { formatNumber, formatPercent } from '../i18n/format.ts';
 import { k, t } from '../i18n/t.ts';
 import { LOW_SAMPLE } from '../ratings/ratings.ts';
+import { overallText, type ReportedWatchApi, reportRow } from '../watches/watches.ts';
 import { eventText, kindLabelKeys } from './timeline.ts';
 
 export type ReportApi = {
@@ -32,6 +33,8 @@ export type ReportApi = {
   sources: { source: string; seen: number | null; pageViews: number | null; downloads: number }[];
   reviews: { current: ReviewsIn; previous: ReviewsIn };
   events: TimelineEvent[];
+  /** The checkpoints of watches read in the period (docs/adr/0077-watches.md); absent on a server that has none. */
+  watches?: ReportedWatchApi[] | undefined;
   missingDays: number;
   downloadMetric: string | null;
 };
@@ -302,6 +305,28 @@ export function reportMarkdown(
         );
       out.push('');
     }
+    const watched = (v.watches ?? []).map(reportRow);
+    if (watched.length > 0) {
+      out.push(`### ${t('watches:report.title')}`, '');
+      for (const w of watched) {
+        const line = w.live
+          ? t('watches:report.line', {
+              title: w.title,
+              live: w.live,
+              days: w.days,
+              overall: overallText(w.overall),
+            })
+          : t('watches:report.lineNoLive', {
+              title: w.title,
+              days: w.days,
+              overall: overallText(w.overall),
+            });
+        out.push(
+          `- ${mdLine(line)}${w.moved.length > 0 ? ` (${mdLine(w.moved.join('; '))})` : ''}${w.overlap ? ` ${mdLine(w.overlap)}` : ''}`,
+        );
+      }
+      out.push('');
+    }
     const notes = dataNotes(v);
     if (notes.length > 0) {
       out.push(`### ${t('timeline:report.notes.title')}`, '');
@@ -400,6 +425,19 @@ export function reportCsv(views: readonly ReportApi[]): string {
       ]);
     for (const row of v.sources)
       push([...head, 'sources', row.source, null, ...period, row.downloads, null, null, null]);
+    // The checkpoints of watches read in the period: the overall reading as the item, the days after as the value, the first subject's key as the note.
+    for (const w of v.watches ?? [])
+      push([
+        ...head,
+        'watches',
+        w.checkpoint.overall,
+        null,
+        ...period,
+        w.checkpoint.days,
+        null,
+        null,
+        w.subjects[0]?.key ?? null,
+      ]);
   }
   return `﻿${lines.join('\r\n')}\r\n`;
 }

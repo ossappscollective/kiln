@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  countBytes,
+  APP_STORE_FIELD_SPECS,
   countCharacters,
+  isOverLimit,
   type Listing,
   listingIsValid,
+  measureField,
   validateListing,
+  validateLocaleText,
 } from './listing.ts';
 
 const goodApple = {
@@ -35,10 +38,15 @@ test('a complete listing has no problems', () => {
   assert.deepEqual(validateListing(listing), []);
 });
 
-test('counts code points for characters and UTF-8 for bytes', () => {
+test('counts code points, never UTF-16 units or UTF-8 bytes', () => {
   assert.equal(countCharacters('a😀b'), 3);
-  assert.equal(countBytes('a😀b'), 6);
-  assert.equal(countBytes('é'), 2);
+  assert.equal(measureField('a😀b'), 3);
+  assert.equal(measureField('é'), 1);
+  assert.equal(
+    measureField('  é, e\n'),
+    4,
+    'trimmed at both ends, inner commas and spaces counted',
+  );
 });
 
 test('App Store limits: name 30, subtitle 30, promo 170, description 4000, release notes 4000', () => {
@@ -79,17 +87,77 @@ test('limits are inclusive', () => {
   assert.deepEqual(validateListing(listing), []);
 });
 
-test('keywords are limited in bytes, not characters', () => {
-  // 15 words of three two-byte characters: 59 characters, but 104 bytes with commas.
-  const keywords = Array.from({ length: 15 }, () => 'ééé').join(',');
-  const listing: Listing = {
-    appStore: { copyright: 'c', locales: { 'en-US': { ...goodApple, keywords } } },
-  };
-  const p = find(validateListing(listing), 'keywords', 'too_long');
+const keywordsListing = (keywords: string, held?: string): ReturnType<typeof validateListing> =>
+  validateListing(
+    { appStore: { copyright: 'c', locales: { 'fr-FR': { ...goodApple, keywords } } } },
+    held === undefined
+      ? undefined
+      : { appStore: { copyright: 'c', locales: { 'fr-FR': { ...goodApple, keywords: held } } } },
+  );
+
+// A French string of exactly 100 characters whose accents make it 101 or more UTF-8 bytes: the case of a keyword field the store had
+// already published, which Kiln called "101 bytes, over the limit of 100".
+const FRENCH_100 = `${'éè,çàê,'.repeat(14)}éè`;
+
+test('keywords are limited in characters, not bytes: 100 accented characters are fine', () => {
+  assert.equal(countCharacters(FRENCH_100), 100);
+  assert.ok(new TextEncoder().encode(FRENCH_100).length > 100);
+  assert.equal(find(keywordsListing(FRENCH_100), 'keywords', 'too_long'), undefined);
+  assert.deepEqual(APP_STORE_FIELD_SPECS.keywords.unverified, []);
+  assert.equal(APP_STORE_FIELD_SPECS.keywords.unit, 'characters');
+});
+
+test('keywords: 101 characters are an error, with the count and the limit in characters', () => {
+  const p = find(keywordsListing(`${FRENCH_100}é`), 'keywords', 'too_long');
   assert.ok(p);
-  assert.equal(p.unit, 'bytes');
-  assert.equal(p.actual, 15 * 6 + 14);
+  assert.equal(p.severity, 'error');
+  assert.equal(p.unit, 'characters');
+  assert.equal(p.actual, 101);
   assert.equal(p.limit, 100);
+  assert.equal(p.message, 'Keywords is 101 characters, over the limit of 100.');
+});
+
+test('keywords: an emoji is one character, a trailing comma or space is trimmed as before', () => {
+  assert.equal(find(keywordsListing(`${'a'.repeat(99)}😀`), 'keywords', 'too_long'), undefined);
+  assert.ok(find(keywordsListing(`${'a'.repeat(100)}😀`), 'keywords', 'too_long'));
+  assert.equal(find(keywordsListing(`${'a'.repeat(100)}  \n`), 'keywords', 'too_long'), undefined);
+  // a trailing comma is not trimmed: it is part of the string the store receives
+  assert.ok(find(keywordsListing(`${'a'.repeat(100)},`), 'keywords', 'too_long'));
+});
+
+test('keywords: a Japanese, Thai or Chinese string of 100 characters is fine (it was 300 bytes)', () => {
+  for (const unit of ['キーワード', 'คำค้นหา', '关键字词']) {
+    const value = unit.repeat(25).slice(0, 100);
+    assert.equal(countCharacters(value), 100);
+    assert.ok(new TextEncoder().encode(value).length >= 200);
+    assert.equal(find(keywordsListing(value), 'keywords', 'too_long'), undefined, unit);
+    assert.ok(find(keywordsListing(`${value}x`), 'keywords', 'too_long'), unit);
+  }
+});
+
+test('a value identical to what the store holds is never too long; a different over-limit value is', () => {
+  const over = 'x'.repeat(130);
+  assert.ok(find(keywordsListing(over), 'keywords', 'too_long'));
+  assert.equal(find(keywordsListing(over, over), 'keywords', 'too_long'), undefined);
+  // identical once normalised (line ends, trailing white space), as the stores compare
+  assert.equal(find(keywordsListing(over, `${over}\n`), 'keywords', 'too_long'), undefined);
+  // another over-limit value than the held one is still flagged
+  assert.ok(find(keywordsListing(`${over}y`, over), 'keywords', 'too_long'));
+  // the rule is the owner's, for every limited text and every entry point
+  assert.equal(isOverLimit(100, over, over), false);
+  assert.equal(isOverLimit(100, over, null), true);
+  assert.equal(isOverLimit(100, over, 'other'), true);
+  assert.equal(isOverLimit(null, over), false);
+  const locale = validateLocaleText(
+    'app_store',
+    'fr-FR',
+    { ...goodApple, name: 'n'.repeat(40) },
+    undefined,
+    {
+      name: 'n'.repeat(40),
+    },
+  );
+  assert.equal(find(locale, 'name', 'too_long'), undefined);
 });
 
 test('keyword advice is only a warning', () => {

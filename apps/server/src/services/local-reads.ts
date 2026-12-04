@@ -251,6 +251,25 @@ export async function openLocalConnector(input: LocalOpenInput): Promise<LocalOp
       throw new GitCloneError('unexpected', 'This reader cannot read binary files.', 'not_managed');
     return inner;
   };
+  const history = () => {
+    const { listDatedTags, readCommitRange, readRangeFiles, readPathHistory, readCommitSubjects } =
+      inner;
+    if (
+      !listDatedTags ||
+      !readCommitRange ||
+      !readRangeFiles ||
+      !readPathHistory ||
+      !readCommitSubjects
+    )
+      throw new GitCloneError('unexpected', 'This reader cannot read tags.', 'not_managed');
+    return {
+      listDatedTags: listDatedTags.bind(inner),
+      readCommitRange: readCommitRange.bind(inner),
+      readRangeFiles: readRangeFiles.bind(inner),
+      readPathHistory: readPathHistory.bind(inner),
+      readCommitSubjects: readCommitSubjects.bind(inner),
+    };
+  };
   const reader: CloneReader = {
     listFiles: (ref, options) => guard(() => inner.listFiles(map(ref), options)),
     readFile: (path, ref, options) => guard(() => inner.readFile(path, map(ref), options)),
@@ -269,6 +288,18 @@ export async function openLocalConnector(input: LocalOpenInput): Promise<LocalOp
       }),
     warm: (paths, ref, options) => guard(() => inner.warm(paths, map(ref), options)),
     remove: () => inner.remove(),
+    listDatedTags: (options) => guard(() => history().listDatedTags(options)),
+    readCommitRange: (from, to, options) =>
+      guard(() => history().readCommitRange(from, to, options)),
+    readRangeFiles: (from, to, options) => guard(() => history().readRangeFiles(from, to, options)),
+    readPathHistory: (options) =>
+      guard(() =>
+        history().readPathHistory({
+          ...options,
+          branch: options.branch === undefined ? branch : map(options.branch),
+        }),
+      ),
+    readCommitSubjects: (shas, options) => guard(() => history().readCommitSubjects(shas, options)),
     listBlobEntries: (ref, options) => guard(() => blobs().listBlobEntries(map(ref), options)),
     readBlobHeads: (paths, options) =>
       guard(() =>

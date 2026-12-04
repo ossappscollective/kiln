@@ -156,6 +156,14 @@ export const assetProposalOperations: Draft[] = [
     description:
       'Needs `listing.read`. Reads the linked repository at two commits (the source of the previous release, and of this release: the build commit, else the default branch; `noPreviousRelease` when there is none) and the stored store state, and changes nothing. Only items that changed in that window and still differ from the store and from the cart are listed in `changes`; the listing checks and the graphics rules are run on the repository side first and returned in `issues` (errors first). `alreadyStaged` lists what the cart holds (`same`, or `edited` by a person and never overwritten). `locked` is the Apple metadata lock (nothing can be staged until a new version exists; Google Play never locks). Needs no `compareRepo` / `compareMedia` setting; an app without a repository answers `unavailable: no_repository` and the repository is not read. `state` is what was decided for this release.',
     risk: 'read',
+    mcp: {
+      tool: 'get_release_asset_proposal',
+      description:
+        "The store assets (texts and graphics) that changed in the repository since the previous release, with their checks, what the cart already holds and whether Apple's metadata lock applies: what the next release would put into the cart.",
+      units:
+        'Reads the repository at two commits and the stored store state; changes nothing. `locked` is the Apple metadata lock (Google Play never locks).',
+      untrusted: ['value', 'text', 'message', 'before', 'after', 'path', 'name'],
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'id' },
     query: releaseQuery,

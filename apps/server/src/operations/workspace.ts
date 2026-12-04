@@ -1,5 +1,6 @@
 import {
   credentialKinds,
+  DATE_SOURCES,
   invitableRoles,
   PLATFORMS,
   roles,
@@ -173,7 +174,28 @@ const releaseSchema = z.object({
   storeUpdatedAt: timestamp.nullable(),
   statusSince: timestamp
     .nullable()
-    .describe('When this server first saw the release in its current state.'),
+    .describe(
+      'When this server first saw the release in its current state: when a sync noticed it, NOT when it went out. Use `releasedAt` for that.',
+    ),
+  releasedAt: timestamp
+    .nullable()
+    .describe(
+      'A real release date the store API gave (an App Store phased release start; the public lookup date of the current App Store version). Null when the store gave none: Google Play never does.',
+    ),
+  date: z
+    .object({
+      day: z.string().describe('YYYY-MM-DD (UTC).'),
+      source: z
+        .enum(DATE_SOURCES)
+        .describe(
+          '`store`: a real release date the store API gave. `tag`: the date of the linked git tag. `first_seen`: the day Kiln first saw the version live, a lower bound and NOT a release date.',
+        ),
+      approximate: z.boolean().describe('True for `first_seen`: the release may be older.'),
+    })
+    .nullable()
+    .describe(
+      'The day the release went out and where the day came from (store date, else git tag, else first seen). Null for a release that is not live or rolling out.',
+    ),
   sentForReviewAt: timestamp
     .nullable()
     .optional()

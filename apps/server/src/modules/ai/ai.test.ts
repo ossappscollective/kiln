@@ -660,10 +660,10 @@ dbTest(
     }[];
     const keywords = fields.find((f) => f.field === 'keywords');
     assert.ok(keywords);
-    assert.equal(keywords.unit, 'bytes');
+    assert.equal(keywords.unit, 'characters');
     assert.equal(keywords.limit, 100);
     assert.ok(keywords.length <= 100, `trimmed to fit: ${keywords.length}`);
-    assert.equal(Buffer.byteLength(keywords.text, 'utf8'), keywords.length);
+    assert.equal(Array.from(keywords.text).length, keywords.length);
     assert.ok(keywords.flags.includes('trimmed'), 'never silent');
     assert.equal(keywords.acceptable, true);
     assert.ok(keywords.text.startsWith('water,keyword0'), 'repeats are dropped, entries are whole');

@@ -2,6 +2,7 @@ import {
   APP_STORE_FIELD_SPECS,
   type AppStoreField,
   byFamily,
+  isOverLimit,
   isStageableTextField,
   type ListingFieldSpec,
   languageOf,
@@ -18,7 +19,7 @@ import { k, t } from '../i18n/t.ts';
 
 /**
  * Editing a listing text from the web, pure parts: which main text fields a store has, their limits, whether a draft push can
- * write them (and so whether "Stage" exists), the live character or byte counter, and the starting text when a keyword is added to a
+ * write them (and so whether "Stage" exists), the live character counter, and the starting text when a keyword is added to a
  * field. Nothing here reads or writes anything: the editor stages through `PUT .../staged/text`, which only touches our own
  * database, and the push to a store stays the gated step of the tray. Written for the ES2017 web build.
  */
@@ -31,7 +32,7 @@ export type FieldInfo = {
   /** The label in the middle of a sentence ("keyword field"), written for the active language. */
   lower: string;
   limit: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   multiline: boolean;
   /** A draft push can write it, so the text can be staged. */
   stageable: boolean;
@@ -129,18 +130,40 @@ export type FieldMeter = {
   limit: number | null;
   remaining: number | null;
   over: boolean;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   percent: number;
   /** "18 of 30 characters, 12 left" or "3 over the limit of 30 characters" (in the active language). */
   text: string;
 };
 
-/** The length of a text in the unit of its field: the one `measureField` of core (code points or UTF-8 bytes, white space trimmed). */
-export const lengthOf = (text: string, unit: 'characters' | 'bytes'): number =>
-  measureText({ unit }, text);
+/** The length of a text: the one `measureField` of core (code points, white space trimmed). */
+export const lengthOf = (text: string): number => measureText(text);
 
-export function measureField(info: Pick<FieldInfo, 'limit' | 'unit'>, text: string): FieldMeter {
-  const used = lengthOf(text, info.unit);
+/**
+ * The one sentence of a counter, for every surface that shows a text against its limit (the editor, the ASO budget, the keyword field):
+ * "18 of 30 characters, 12 left", "3 over the limit of 30 characters", or "18 characters" without a limit.
+ */
+export function meterText(limit: number | null, used: number, over: boolean): string {
+  if (limit === null) return t('listing:edit.meter.characters', { count: used });
+  return over
+    ? t('listing:edit.meter.overCharacters', { count: limit, over: formatNumber(used - limit) })
+    : t('listing:edit.meter.leftCharacters', {
+        count: limit,
+        used: formatNumber(used),
+        left: formatNumber(limit - used),
+      });
+}
+
+/**
+ * The counter of a text against its field's limit. `held` is the text the store holds for it: a text identical to it is never "over"
+ * (`isOverLimit` of core, the rule of every validator), whatever it measures.
+ */
+export function measureField(
+  info: Pick<FieldInfo, 'limit' | 'unit'>,
+  text: string,
+  held?: string | null,
+): FieldMeter {
+  const used = lengthOf(text);
   if (info.limit === null) {
     return {
       used,
@@ -149,15 +172,11 @@ export function measureField(info: Pick<FieldInfo, 'limit' | 'unit'>, text: stri
       over: false,
       unit: info.unit,
       percent: 0,
-      text:
-        info.unit === 'bytes'
-          ? t('listing:edit.meter.bytes', { count: used })
-          : t('listing:edit.meter.characters', { count: used }),
+      text: meterText(null, used, false),
     };
   }
-  const bytes = info.unit === 'bytes';
   const remaining = info.limit - used;
-  const over = remaining < 0;
+  const over = isOverLimit(info.limit, text, held);
   return {
     used,
     limit: info.limit,
@@ -165,24 +184,7 @@ export function measureField(info: Pick<FieldInfo, 'limit' | 'unit'>, text: stri
     over,
     unit: info.unit,
     percent: info.limit === 0 ? 100 : Math.min(100, Math.round((used / info.limit) * 100)),
-    text: over
-      ? bytes
-        ? t('listing:edit.meter.overBytes', { count: info.limit, over: formatNumber(-remaining) })
-        : t('listing:edit.meter.overCharacters', {
-            count: info.limit,
-            over: formatNumber(-remaining),
-          })
-      : bytes
-        ? t('listing:edit.meter.leftBytes', {
-            count: info.limit,
-            used: formatNumber(used),
-            left: formatNumber(remaining),
-          })
-        : t('listing:edit.meter.leftCharacters', {
-            count: info.limit,
-            used: formatNumber(used),
-            left: formatNumber(remaining),
-          }),
+    text: meterText(info.limit, used, over),
   };
 }
 

@@ -179,7 +179,7 @@ export function checkPlayProposal(
   // The release notes
   const written = proposal.notes.filter((n) => n.text.trim() !== '');
   for (const note of written) {
-    const length = measureField(PLAY_CHANGELOG_SPEC, note.text);
+    const length = measureField(note.text);
     if (length > PLAY_NOTES_LIMIT) {
       add(
         {

@@ -17,6 +17,9 @@ import { columnIndex, normalizeHeader, parseDay, parseNumber, type Table } from 
  * - The report names and the columns below are the ones Apple's documentation lists. The delimiter (tab or comma), the date
  *   format, the exact wording of the cell values (`First-time Download`, `Page view`, the Device strings) and the time zone of
  *   the Date column are UNVERIFIED: the parser accepts the likely variants and counts a value it does not know as filtered.
+ * - `App Store Installations and Deletions` (APP_USAGE) is read for its Delete rows only: the metric `deletions`, opted-in users only. Its
+ *   columns (Event, Download Type, App Version, Counts, Unique Devices) are the ones the research file lists; the value of the Event
+ *   column (`Delete`) and the report as a whole are UNVERIFIED against a live account (docs/adr/0072-lifecycle.md).
  * - Standard and Detailed variants exist. They map to the same metrics. Detailed drops rows under 5 users and adds noise; the
  *   variant is returned so the preview can say so.
  * - Only Counts (additive) are stored. Unique Counts are not additive across rows, so they are never summed.
@@ -28,6 +31,7 @@ export const appleReportKinds = [
   'downloads',
   'sessions',
   'crashes',
+  'installations_deletions',
 ] as const;
 export type AppleReportKind = (typeof appleReportKinds)[number];
 
@@ -39,12 +43,13 @@ export const appleReportLabels: Record<AppleReportKind, string> = {
   downloads: 'App Store Downloads',
   sessions: 'App Sessions',
   crashes: 'App Crashes',
+  installations_deletions: 'App Store Installations and Deletions',
 };
 
 /** The source every Apple analytics report belongs to. */
 export const APPLE_ANALYTICS_SOURCE: AnalyticsSource = 'apple_analytics';
 
-/** What a report name says it is, or undefined when it is not one of the four this server reads. */
+/** What a report name says it is, or undefined when it is not one of the five this server reads. */
 export function appleReportKindFromName(name: string): AppleReportKind | undefined {
   const n = normalizeHeader(name);
   if (n.includes('discovery and engagement')) return 'discovery_engagement';
@@ -53,6 +58,8 @@ export function appleReportKindFromName(name: string): AppleReportKind | undefin
   if (n.includes('app sessions') && !n.includes('context')) return 'sessions';
   // `App Crashes Expanded` (PERFORMANCE category) has other columns and is iOS and iPadOS only.
   if (n.includes('app crashes') && !n.includes('expanded')) return 'crashes';
+  if (n.includes('installations and deletions') || n.includes('installs and deletes'))
+    return 'installations_deletions';
   return undefined;
 }
 
@@ -66,6 +73,14 @@ export function appleReportVariant(name: string): AppleReportVariant {
 /** The report of a table, from its header alone. Used when a file name does not say. */
 export function appleReportKindFromHeader(header: string[]): AppleReportKind | undefined {
   const cols = columnIndex(header);
+  // The Installations and Deletions report also has Download Type and Counts: its Event column tells it from the Downloads report.
+  if (
+    cols.has('event') &&
+    cols.has('download type') &&
+    cols.has('counts') &&
+    !cols.has('page type')
+  )
+    return 'installations_deletions';
   if (cols.has('download type') && cols.has('counts')) return 'downloads';
   if (
     cols.has('event') &&
@@ -86,6 +101,7 @@ const required: Record<AppleReportKind, string[]> = {
   downloads: ['date', 'download type', 'counts'],
   sessions: ['date', 'sessions'],
   crashes: ['date', 'crashes'],
+  installations_deletions: ['date', 'event', 'counts'],
 };
 
 export type ParsedAppleReport = {
@@ -131,7 +147,7 @@ function add(
 const clip = (v: string) => v.trim().slice(0, analyticsLimits.maxDimensionLength);
 
 /**
- * Reads one Apple analytics table into points. Throws `AnalyticsError`: `unknown_report` (the report is not one of the four, or
+ * Reads one Apple analytics table into points. Throws `AnalyticsError`: `unknown_report` (the report is not one of the five, or
  * the name and the header disagree), `missing_columns`. A file whose rows all fail is `no_rows`, not an empty success.
  */
 export function mapAppleTable(table: Table, options: ParseAppleOptions = {}): ParsedAppleReport {
@@ -225,6 +241,18 @@ export function mapAppleTable(table: Table, options: ParseAppleOptions = {}): Pa
         split('downloads_redownload', count, ['source_type', 'territory']);
         stats.rowsUsed++;
       } else stats.rowsFiltered++;
+    } else if (kind === 'installations_deletions') {
+      const count = parseNumber(at(row, 'counts'));
+      if (count === undefined) {
+        stats.rowsUnreadable++;
+        continue;
+      }
+      // Installs are in the Downloads report with a wider base: only the Delete rows are kept.
+      const event = normalizeHeader(at(row, 'event') ?? '');
+      if (event.startsWith('delet')) {
+        split('deletions', count, ['app_version']);
+        stats.rowsUsed++;
+      } else stats.rowsFiltered++;
     } else if (kind === 'sessions') {
       const count = parseNumber(at(row, 'sessions'));
       if (count === undefined) {
@@ -262,6 +290,11 @@ export function mapAppleTable(table: Table, options: ParseAppleOptions = {}): Pa
   if (kind === 'sessions' || kind === 'crashes') {
     notes.push(
       'Sessions and crashes cover only users who chose to share data with developers: a sample, not a total.',
+    );
+  }
+  if (kind === 'installations_deletions') {
+    notes.push(
+      'Deletions cover only users who chose to share data with developers and are noisy under about 5 a day: an estimate, not a total (UNVERIFIED report shape).',
     );
   }
   if (noPageType)

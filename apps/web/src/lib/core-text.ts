@@ -68,7 +68,6 @@ const KEYS: Readonly<Record<string, string>> = {
   'coach.untrackedSet.itemMore': k('core:coach.untrackedSet.itemMore'),
   'coach.untrackedSet.title': k('core:coach.untrackedSet.title'),
   'coach.unusedCharacters.detail': k('core:coach.unusedCharacters.detail'),
-  'coach.unusedCharacters.itemBytes': k('core:coach.unusedCharacters.itemBytes'),
   'coach.unusedCharacters.itemCharacters': k('core:coach.unusedCharacters.itemCharacters'),
   'coach.unusedCharacters.title': k('core:coach.unusedCharacters.title'),
   'play.check.codeAlreadyLive': k('core:play.check.codeAlreadyLive'),

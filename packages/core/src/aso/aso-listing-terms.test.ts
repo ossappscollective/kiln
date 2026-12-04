@@ -18,7 +18,7 @@ test('significant words: no stop words, short words or numbers, each once, plura
   );
 });
 
-test('App Store: the keyword field split on commas, with bytes, then the words of name and subtitle', () => {
+test('App Store: the keyword field split on commas, with its characters, then the words of name and subtitle', () => {
   const r = ios({
     title: 'Hydro Buddy',
     subtitle: 'Water reminder',
@@ -37,11 +37,11 @@ test('App Store: the keyword field split on commas, with bytes, then the words o
     ],
   );
   assert.equal(r.extracted, false);
-  assert.equal(r.keywordField?.bytes, 'habit, hydration,drink log'.length);
+  assert.equal(r.keywordField?.characters, 'habit, hydration,drink log'.length);
   assert.equal(r.keywordField?.limit, 100);
   assert.equal(r.keywordField?.remaining, 100 - 26);
   assert.equal(r.keywordField?.entries, 3);
-  assert.equal(r.keywordField?.wastedBytes, 1, 'the space after a comma');
+  assert.equal(r.keywordField?.wastedCharacters, 1, 'the space after a comma');
 });
 
 test('App Store: wasted entries use the keyword budget logic, repeats across fields are marked once', () => {
@@ -75,9 +75,9 @@ test('App Store: without a keyword field there is no summary; with none of the f
   assert.equal(ios({ keywords: '' }).keywordField?.entries, 0);
 });
 
-test('bytes count characters outside ASCII as bytes', () => {
+test('characters outside ASCII are one character each, as in the listing rule', () => {
   const r = ios({ keywords: 'wasser,übung' }, 'de-DE');
-  assert.equal(r.keywordField?.bytes, 'wasser,übung'.length + 1);
+  assert.equal(r.keywordField?.characters, 'wasser,übung'.length);
 });
 
 test('Google Play: no keyword field, terms are extracted from title and short description', () => {

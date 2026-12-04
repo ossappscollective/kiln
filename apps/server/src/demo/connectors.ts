@@ -37,9 +37,11 @@ import type { AiAnswerLike } from './ai-answers.ts';
 import { aiAnswer } from './ai-answers.ts';
 import { sha256Hex } from './artifacts.ts';
 import { COMPETITORS, DEMO_APPS, KEYWORDS, LANGS, type Platform, REVIEW_LINES } from './content.ts';
+import { createFeedNet } from './custom.ts';
 import { dailySeries, rng } from './data.ts';
 import { failing } from './failures.ts';
 import { iconPng } from './images.ts';
+import { createTrackerFetch } from './tracker.ts';
 import type { DemoWorld, Side } from './world.ts';
 
 const DAY = 86_400_000;
@@ -228,6 +230,8 @@ export function createSeams(world: DemoWorld) {
     /** Google Play internal app sharing (the builds `internalSharingConnectorFactory`). */
     sharingFactory: (input: { packageName: string }): InternalSharingConnector =>
       store('google_play', new DemoPlayShare(input.packageName)),
+    /** The simulated Sentry and GlitchTip of the Lifecycle demo (tracker.ts). */
+    trackerFetch: createTrackerFetch(world),
     ratingFetcher: null,
     analytics: createAnalytics(world),
     aso: createAsoSources(world),
@@ -246,6 +250,8 @@ export function createSeams(world: DemoWorld) {
         'ai',
       ),
     translateFetch: createTranslateFetch(world),
+    /** The network of the feed reader: the demo's blog (custom.ts). */
+    feedNet: createFeedNet(world),
     exchange: createExchange(),
     resolve: async () => [{ address: '93.184.216.34', family: 4 as const }],
     verifiers: () => async () => ({
@@ -364,6 +370,7 @@ class DemoApple implements AppleAnalyticsPort {
       'App Store Downloads Standard',
       'App Sessions Standard',
       'App Crashes Standard',
+      'App Store Installations and Deletions Standard',
     ].map((name, i) => ({
       id: `rep-${app}-${i}`,
       name,
@@ -553,6 +560,49 @@ class DemoApple implements AppleAnalyticsPort {
             Math.round(total * [0.1, 0.8, 0.1][vi]! * 0.4),
           ]),
         );
+      }
+    } else if (kind === 4) {
+      // Installations and Deletions (the shape the research file lists; UNVERIFIED against a live account). Deletions follow the installs,
+      // and the days just after the newest release delete more: a story for the Lifecycle page.
+      rows.push([
+        'Date',
+        'App Name',
+        'App Apple Identifier',
+        'Event',
+        'Download Type',
+        'App Version',
+        'Device',
+        'Counts',
+        'Unique Devices',
+      ]);
+      const r = rng(`${app.key}:apple-deletions`);
+      for (let i = 0; i < days; i++) {
+        const d = (first[i] as { date: string }).date;
+        const installs = (first[i] as { value: number }).value;
+        const bump = i >= days - 30 && i < days - 22 ? 1.5 : 1;
+        const deleted = Math.round(installs * 0.3 * bump * (1 + (r() - 0.5) * 0.3));
+        rows.push([
+          d,
+          app.name,
+          appId,
+          'Install',
+          'First-time download',
+          app.live,
+          'iPhone',
+          installs,
+          installs,
+        ]);
+        rows.push([
+          d,
+          app.name,
+          appId,
+          'Delete',
+          'First-time download',
+          app.live,
+          'iPhone',
+          deleted,
+          deleted,
+        ]);
       }
     } else {
       rows.push([

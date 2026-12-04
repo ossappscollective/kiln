@@ -344,3 +344,45 @@ test('addedLanguagesOf: only staged languages the store lacks, only real changes
   assert.deepEqual(addedLanguagesOf(['en-US', 'fr-FR', 'de-DE'], changes), []);
   assert.deepEqual(stagedChangesOf(undefined), { texts: [], sets: [] });
 });
+
+dbTest(
+  'keywords: 100 accented characters and a value the store holds are no blocker; a different over-limit staged value is an error, in characters',
+  async (db) => {
+    const t = await boot(db);
+    const app = await t.addApp('ios');
+    assert.equal(
+      (await t.stageAssets(app, { locale: 'en-US', kind: 'screenshot', device: 'iphone_6_5' }))
+        .status,
+      200,
+    );
+    t.stores.ios.locales.add('fr-FR');
+    t.submitStores.ios.textOverrides.set('fr-FR\u0000description', TEXT);
+    t.submitStores.ios.textOverrides.set('fr-FR\u0000support_url', 'https://example.com/fr');
+    const textProblems = async () => {
+      const res = await t.plan(app);
+      assert.equal(res.status, 200, res.text.slice(0, 300));
+      return (res.body.plan.readiness.submit.blockers as any[])
+        .filter((b) => b.code === 'text_problem')
+        .map((b) => b.message);
+    };
+    // 100 characters, 200 bytes: what Kiln called "101 bytes, over the limit of 100"
+    t.submitStores.ios.textOverrides.set('fr-FR\u0000keywords', 'é'.repeat(100));
+    assert.deepEqual(await textProblems(), []);
+    // the store holds 130 characters (it accepted them): never a blocker, whatever the rule says
+    t.submitStores.ios.textOverrides.set('fr-FR\u0000keywords', 'é'.repeat(130));
+    assert.deepEqual(await textProblems(), []);
+    // a different over-limit text staged over it is an error of the staged view (the push is refused), counted in characters
+    const staged = await t.stageText(app, {
+      locale: 'fr-FR',
+      field: 'keywords',
+      from: 'local',
+      value: 'é'.repeat(131),
+    });
+    assert.equal(staged.status, 200);
+    assert.equal(staged.body.staged.text[0].status, 'invalid');
+    assert.deepEqual(
+      staged.body.staged.text[0].problems.map((p: { message: string }) => p.message),
+      ['Keywords is 131 characters, over the limit of 100.'],
+    );
+  },
+);

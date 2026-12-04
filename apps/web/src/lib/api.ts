@@ -14,6 +14,7 @@ import type {
   StagedRolloutMode,
   StoreImagesView,
 } from '@kiln/core';
+import type { ActivityList } from './activity/activity.ts';
 import type {
   AdsAccount,
   AdsCampaignsResponse,
@@ -100,13 +101,15 @@ import type {
   ToRepoResult,
   UploadQuery,
 } from './assets/sync.ts';
-import type {
-  ArtifactItem,
-  BuildsList,
-  DownloadLink,
-  InternalSharingConfig,
-  SharePreview,
-  ShareResult,
+import {
+  type ArtifactItem,
+  type BuildsList,
+  type BuildsQuery,
+  buildsQueryString,
+  type DownloadLink,
+  type InternalSharingConfig,
+  type SharePreview,
+  type ShareResult,
 } from './builds.ts';
 import type { CartSummary } from './cart-summary.ts';
 import type { ApplyBody } from './change-set-apply.ts';
@@ -115,6 +118,16 @@ import type { RefreshResult, Resolution, Staleness } from './change-set-refresh.
 import type { ChatDelivery, ChatDestination } from './chat/chat.ts';
 import type { CloneReport, PurgeResult, RepositoryClone } from './clone-upkeep.ts';
 import type { IntegrationLinks, RevenueCatPlan } from './connect/connect.ts';
+import type {
+  CustomImportApi,
+  CustomMarkApi,
+  CustomMarkInput,
+  CustomMarksApi,
+  CustomSourceApi,
+  CustomSourceBody,
+  CustomSourcePatch,
+  CustomTestApi,
+} from './custom-sources/custom-sources.ts';
 import { isDemoStatus } from './demo.ts';
 import type { ExpoDetection, ExpoLinkView, SetExpoLinkBody } from './eas/eas.ts';
 import type { EasStatusView } from './eas/eas-status.ts';
@@ -128,6 +141,12 @@ import type {
 import type { EasWorkflowDispatchBody, EasWorkflowRunRead } from './eas/eas-workflows.ts';
 import { codedText, type ErrorBody, explicitText, legacyText, waitText } from './error-text.ts';
 import type {
+  SetTrackerBody,
+  TrackerLinkApi,
+  TrackerProbeApi,
+  TrackerStatusApi,
+} from './error-tracker/error-tracker.ts';
+import type {
   ExperimentNote,
   ExperimentsSyncResult,
   ExperimentsView,
@@ -140,6 +159,7 @@ import type {
   InsightsView,
   ListingChecksView,
 } from './insights/insights.ts';
+import type { LifecycleApi } from './lifecycle/lifecycle.ts';
 import type { ListingFixesView } from './listing/fixes.ts';
 import type { McpStatus } from './mcp.ts';
 import type {
@@ -162,6 +182,11 @@ import type { PublishReadiness } from './publish-readiness.ts';
 import type { PublishingList } from './publishing.ts';
 import type { HealthView, RatingsView } from './ratings/ratings.ts';
 import type { EditableRelease, ReleaseCandidates } from './release-candidates.ts';
+import type {
+  ReleaseCommitsApi,
+  ReleaseLinksApi,
+  ReleaseLinkView,
+} from './release-links/release-links.ts';
 import type { NotesHistory } from './release-notes.ts';
 import type { TranslateNotesBody, TranslateNotesResult } from './release-notes-translate.ts';
 import type { AppPipeline, PipelineSummary } from './release-pipeline.ts';
@@ -226,6 +251,7 @@ import type {
   VersionPreview,
   VersionResult,
 } from './store-version.ts';
+import type { SuspectsApi } from './suspects/suspects.ts';
 import type { SyncPlanEntry } from './sync-sources.ts';
 import type {
   CrashGroups,
@@ -328,6 +354,12 @@ import type {
   WorkflowRun,
   WorkflowRuns,
 } from './types.ts';
+import type {
+  WatchApi,
+  WatchDetailApi,
+  WatchListApi,
+  WatchRevertResultApi,
+} from './watches/watches.ts';
 
 type Issue = { path: string; message: string };
 
@@ -734,6 +766,8 @@ export function createApi(options: ApiOptions = {}) {
     `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/insights`;
   const analyticsPath = (workspaceId: string, appId: string) =>
     `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/analytics`;
+  const customSourcesPath = (workspaceId: string, appId: string) =>
+    `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/custom-sources`;
   const planPath = (workspaceId: string, appId: string, planId: string) =>
     `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/plans/${encodeURIComponent(planId)}`;
 
@@ -1036,6 +1070,9 @@ export function createApi(options: ApiOptions = {}) {
         'GET',
         `${workspace(workspaceId)}/sync/activity`,
       ),
+    /** What the server does in the background: the runs in progress with their steps, what waits, and the last that ended (docs/api/activity.md). */
+    activity: (workspaceId: string) =>
+      request<ActivityList>('GET', `${workspace(workspaceId)}/activity`),
     /** The one "Sync" of an app: queues its jobs (critical first) and answers at once with the plan (docs/api/apps.md). `without: 'app'` when the caller ran the app sync itself; `kinds` (and, for analytics, `sources`) when only those are wanted (the page-scoped Sync). */
     syncAppAll: (
       workspaceId: string,
@@ -1348,10 +1385,10 @@ export function createApi(options: ApiOptions = {}) {
         `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/builds`,
       ),
     /** Builds to test: the CI artifacts of the runs of an app and its store builds (docs/api/builds.md). Needs the member role. */
-    buildArtifacts: (workspaceId: string, appId: string) =>
+    buildArtifacts: (workspaceId: string, appId: string, query: BuildsQuery = {}) =>
       request<BuildsList>(
         'GET',
-        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/builds/artifacts`,
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/builds/artifacts${buildsQueryString(query)}`,
       ),
     /** The real build number of a CI artifact, read from inside the file; kept by the server (docs/api/builds.md). Needs `builds.download` and the server switch. */
     inspectBuildArtifact: (workspaceId: string, appId: string, artifactId: string) =>
@@ -3217,6 +3254,243 @@ export function createApi(options: ApiOptions = {}) {
       request<TimelineApi>(
         'GET',
         `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/timeline?from=${from}&to=${to}&days=7`,
+      ),
+    // The Lifecycle page (docs/api/lifecycle.md): the vitals of one app record and its events with their impact, from what is stored.
+    appLifecycle: (workspaceId: string, appId: string, from: string, to: string, days: number) =>
+      request<LifecycleApi>(
+        'GET',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/lifecycle?from=${from}&to=${to}&days=${days}`,
+      ),
+    // What could explain a move of a vital (docs/api/lifecycle.md, docs/adr/0076-suspects.md): ranked leads read when asked (the tracker's latest events of a few issues, the files of the
+    // release from the local clone), never stored. `day` is the day the move starts, `days` the window on each side.
+    lifecycleSuspects: (
+      workspaceId: string,
+      appId: string,
+      query: { vital: string; day: string; days: number; version?: string | null | undefined },
+    ) =>
+      request<SuspectsApi>(
+        'GET',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/lifecycle/suspects?vital=${encodeURIComponent(query.vital)}&day=${encodeURIComponent(query.day)}&days=${query.days}${query.version ? `&version=${encodeURIComponent(query.version)}` : ''}`,
+      ),
+    // Watches (docs/api/watches.md, docs/adr/0077-watches.md): the follow-ups of changes, read a week, two weeks and four weeks after, from what is stored. Reading needs `analytics.read`,
+    // dismissing `aso.write`; "Prepare a revert" stages the earlier listing text as DRAFTS in the pending cart (`changesets.write`) and never publishes.
+    watches: (
+      workspaceId: string,
+      query: { appId?: string; status?: 'open' | 'finished' | 'all'; limit?: number } = {},
+    ) => {
+      const q = [
+        query.appId ? `appId=${encodeURIComponent(query.appId)}` : '',
+        query.status ? `status=${query.status}` : '',
+        query.limit ? `limit=${query.limit}` : '',
+      ].filter((x) => x !== '');
+      return request<WatchListApi>(
+        'GET',
+        `${workspace(workspaceId)}/watches${q.length > 0 ? `?${q.join('&')}` : ''}`,
+      );
+    },
+    watch: (workspaceId: string, watchId: string) =>
+      request<WatchDetailApi>(
+        'GET',
+        `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`,
+      ),
+    updateWatch: (workspaceId: string, watchId: string, dismissed: boolean) =>
+      request<{ watch: WatchApi; changed: boolean }>(
+        'PATCH',
+        `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}`,
+        { dismissed },
+      ),
+    prepareWatchRevert: (workspaceId: string, watchId: string) =>
+      request<WatchRevertResultApi>(
+        'POST',
+        `${workspace(workspaceId)}/watches/${encodeURIComponent(watchId)}/revert`,
+      ),
+    // Custom sources (docs/api/custom-sources.md, docs/adr/0078-custom-sources.md): outside marks next to the store vitals. Reading needs `analytics.read`; making, changing and
+    // removing a source and its marks needs `sources.write`. Everything in a source or a mark is untrusted text. A git mark has no stored title: `customMarks` with a `day` reads
+    // the commit subjects for that answer only. Pushing marks (`ingestCustomMarks`) is for tools (Zapier, n8n) with a `marks.ingest` token; no screen calls it.
+    customSources: (workspaceId: string, appId: string) =>
+      request<{ sources: CustomSourceApi[] }>('GET', `${customSourcesPath(workspaceId, appId)}`),
+    createCustomSource: (workspaceId: string, appId: string, body: CustomSourceBody) =>
+      request<{ source: CustomSourceApi }>('POST', customSourcesPath(workspaceId, appId), body),
+    updateCustomSource: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      body: CustomSourcePatch,
+    ) =>
+      request<{ source: CustomSourceApi; changed: string[] }>(
+        'PATCH',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}`,
+        body,
+      ),
+    deleteCustomSource: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      deleteMarks = false,
+    ) =>
+      request<{ deleted: boolean; deletedMarks: number }>(
+        'DELETE',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}${deleteMarks ? '?deleteMarks=true' : ''}`,
+      ),
+    /** A dry run of a git or feed source: what a first read would store. Nothing is written. */
+    testCustomSource: (
+      workspaceId: string,
+      appId: string,
+      body: { type: 'git_path' | 'feed'; config: Record<string, unknown> },
+    ) => request<CustomTestApi>('POST', `${customSourcesPath(workspaceId, appId)}/test`, body),
+    /** Queues a forced read from the start: the one way past the trailing window. */
+    refreshCustomSource: (workspaceId: string, appId: string, sourceId: string) =>
+      request<{ queued: boolean }>(
+        'POST',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/refresh`,
+      ),
+    customMarks: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      query: {
+        day?: string;
+        from?: string;
+        to?: string;
+        includeDeleted?: boolean;
+        limit?: number;
+        offset?: number;
+      } = {},
+    ) => {
+      const q = [
+        query.day ? `day=${encodeURIComponent(query.day)}` : '',
+        query.from ? `from=${encodeURIComponent(query.from)}` : '',
+        query.to ? `to=${encodeURIComponent(query.to)}` : '',
+        query.includeDeleted ? 'includeDeleted=true' : '',
+        query.limit ? `limit=${query.limit}` : '',
+        query.offset ? `offset=${query.offset}` : '',
+      ].filter((x) => x !== '');
+      return request<CustomMarksApi>(
+        'GET',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks${q.length > 0 ? `?${q.join('&')}` : ''}`,
+      );
+    },
+    addCustomMark: (workspaceId: string, appId: string, sourceId: string, body: CustomMarkInput) =>
+      request<{ id: string; duplicate: boolean }>(
+        'POST',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks`,
+        body,
+      ),
+    /** Edits a mark of a pushed-in source, or hides (`deleted: true`) and restores (`deleted: false`) any mark: a soft delete. */
+    updateCustomMark: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      markId: string,
+      body: CustomMarkInput & { deleted?: boolean },
+    ) =>
+      request<{ mark: CustomMarkApi; changed: string[] }>(
+        'PATCH',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks/${encodeURIComponent(markId)}`,
+        body,
+      ),
+    deleteCustomMark: (workspaceId: string, appId: string, sourceId: string, markId: string) =>
+      request<{ mark: CustomMarkApi }>(
+        'DELETE',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks/${encodeURIComponent(markId)}`,
+      ),
+    importCustomMarks: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      csv: string,
+      dryRun: boolean,
+    ) =>
+      request<CustomImportApi>(
+        'POST',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/marks/import`,
+        { csv, dryRun },
+      ),
+    /** Pushes one mark or a batch of at most 100 (idempotent on `externalId`). It is the path for tools with a `marks.ingest` token; a signed-in member may use it too. */
+    ingestCustomMarks: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      marks: CustomMarkInput[],
+    ) =>
+      request<{ added: number; duplicates: number; results: { id: string; duplicate: boolean }[] }>(
+        'POST',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/ingest`,
+        marks.length === 1 ? marks[0] : { marks },
+      ),
+    // Release links and the commits of a release (docs/api/release-links.md): the tags are read from the local clone, GitHub as the fall back; the
+    // commits are read when asked and never stored. Reading needs `apps.read`, confirming, fixing and removing a link `apps.write`.
+    releaseLinks: (workspaceId: string, appId: string) =>
+      request<ReleaseLinksApi>(
+        'GET',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/release-links`,
+      ),
+    confirmReleaseLink: (workspaceId: string, appId: string, version: string) =>
+      request<{ link: ReleaseLinkView }>(
+        'POST',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/release-links/${encodeURIComponent(version)}/confirm`,
+      ),
+    setReleaseLink: (
+      workspaceId: string,
+      appId: string,
+      version: string,
+      body: { gitTag?: string | null; buildNumber?: string | null },
+    ) =>
+      request<{ link: ReleaseLinkView }>(
+        'PUT',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/release-links/${encodeURIComponent(version)}`,
+        body,
+      ),
+    // The error tracker (docs/api/error-tracker.md): one workspace credential, a project per app. A probe and a pick READ the tracker with the credential;
+    // nothing there is changed. Reading the status needs `apps.read`; probing, picking and removing `apps.write`; a sync (a job) `apps.sync`.
+    errorTracker: (workspaceId: string, appId: string) =>
+      request<TrackerStatusApi>(
+        'GET',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/error-tracker`,
+      ),
+    probeErrorTracker: (workspaceId: string, credentialId: string) =>
+      request<{ probe: TrackerProbeApi }>('POST', `${workspace(workspaceId)}/error-tracker/probe`, {
+        credentialId,
+      }),
+    errorTrackerEnvironments: (
+      workspaceId: string,
+      body: {
+        credentialId: string;
+        organization: string | null;
+        projectId: string;
+        projectSlug: string;
+      },
+    ) =>
+      request<{ environments: string[] }>(
+        'POST',
+        `${workspace(workspaceId)}/error-tracker/environments`,
+        body,
+      ),
+    setErrorTracker: (workspaceId: string, appId: string, body: SetTrackerBody) =>
+      request<{ link: TrackerLinkApi }>(
+        'PUT',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/error-tracker`,
+        body,
+      ),
+    removeErrorTracker: (workspaceId: string, appId: string) =>
+      request<void>(
+        'DELETE',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/error-tracker`,
+      ),
+    syncErrorTracker: (workspaceId: string, appId: string) =>
+      request<{ queued: true }>(
+        'POST',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/error-tracker/sync`,
+      ),
+    deleteReleaseLink: (workspaceId: string, appId: string, version: string) =>
+      request<{ ok: true }>(
+        'DELETE',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/release-links/${encodeURIComponent(version)}`,
+      ),
+    releaseCommits: (workspaceId: string, appId: string, version: string) =>
+      request<ReleaseCommitsApi>(
+        'GET',
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/releases/${encodeURIComponent(version)}/commits`,
       ),
     createTimelineEvent: (
       workspaceId: string,

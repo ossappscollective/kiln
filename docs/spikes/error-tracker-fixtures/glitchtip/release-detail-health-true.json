@@ -1,0 +1,18 @@
+{
+  "ref": null,
+  "dateReleased": "2026-11-24T22:21:06.346Z",
+  "version": "com.acme.scanner@android.playstore@2.00.1+167",
+  "dateCreated": "2026-11-24T22:21:06.375Z",
+  "shortVersion": "com.acme.scanner@android.playstore@2.00.1+167",
+  "projects": [
+    {
+      "name": "scanner",
+      "slug": "scanner"
+    }
+  ],
+  "repository": null,
+  "url": null,
+  "data": {},
+  "commitCount": 0,
+  "deployCount": 0
+}

@@ -340,6 +340,7 @@
                   {platform}
                   locale={row.locale}
                   fields={text.fields}
+                  held={text.held}
                   staged={text.staged}
                   keywords={keywordsForLocale(tracked, row.locale)}
                   countries={countriesForLocale(tracked, row.locale)}

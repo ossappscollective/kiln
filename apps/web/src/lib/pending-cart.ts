@@ -71,7 +71,7 @@ export type CartDetail = {
     before: string | null;
     after: string;
     limit: number | null;
-    unit: 'characters' | 'bytes';
+    unit: 'characters';
     truncated: boolean;
   };
   graphics?: {

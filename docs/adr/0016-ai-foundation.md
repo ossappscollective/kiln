@@ -1,6 +1,6 @@
 # ADR 0016: AI assistance, as a foundation that only proposes
 
-Status: server, connectors and database implemented and tested against fakes on SQLite (the Postgres variants run when
+Status: server, connectors and database implemented and tested against fakes on SQLite (the Postgres variants run when (Amended by [ADR 0082](0082-keywords-in-characters.md): the keyword field is counted in characters, not bytes.)
 `KILN_TEST_POSTGRES_URL` is set). **No provider was ever contacted: the request shapes of the three adapters are written from the
 vendors' current documentation and are UNVERIFIED against live accounts** (see [Not verified](#not-verified-unverified)). No screens
 yet. API: [api/ai](../api/ai.md). Migration 30.

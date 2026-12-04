@@ -195,7 +195,7 @@ The full before and after of ONE cart item, for the row preview of the cart draw
 Same right as the cart (`listing.read`), stored state only (no store or repository is read), `Cache-Control: no-store`. `{ detail: { id, kind, version, text?, graphics?, reply? } }`:
 
 - `text` (kinds `listing`, `release`): `{ field, locale, before, after, limit, unit, truncated }`. `before` is the text last known in the store (`null`: none stored; always `null`
-  for a release field, the store is not read), `after` the staged text, `limit` and `unit` the store limit (`characters` or `bytes`).
+  for a release field, the store is not read), `after` the staged text, `limit` and `unit` the store limit (`unit` is always `characters`).
 - `graphics`: `{ before, beforeReadAt, after, truncated }`. `before` is the images of the set in the last store read this server remembers (`null`: there was none), `after` the staged
   files in order. Each image is `{ position, name, width, height, bytes, url }`; `url` is always a same origin address of Kiln's own routes (`.../staged/assets/blob?oid=` for an upload,
   `.../assets/file?path=&commit=` for a repository file, `.../assets/store/thumb?ref=&size=640` for a store image), never a store address.

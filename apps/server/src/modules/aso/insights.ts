@@ -210,6 +210,8 @@ export async function listingFitFor(
             platform: app.platform,
             locale,
             fields: own.found.fields,
+            // The listing is the store's own text: a keyword field it holds is never over the budget.
+            held: own.found.fields,
             keywords: group.map(fitKeywordOf),
           })
         : null,

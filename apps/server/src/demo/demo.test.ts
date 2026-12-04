@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { validateLocaleText } from '@kiln/core';
 import { createDatabase, migrate } from '@kiln/db';
 import { createApp } from '../app.ts';
 import { createDemoRuntime, type DemoRuntime, wipe } from './boot.ts';
@@ -13,6 +14,7 @@ import {
   demoRequested,
   loadDemoConfig,
 } from './config.ts';
+import { APPLE_LOCALES, appleTexts, DEMO_APPS, langOf } from './content.ts';
 import { runDemo } from './main.ts';
 
 // Demo mode runs entirely against its own simulated stores: nothing here contacts a store, GitHub or any other service.
@@ -167,10 +169,27 @@ test('the normal app has no demo routes: /demo/login signs nobody in', async () 
 
 // ----- seed ---------------------------------------------------------------------------------------------------------------
 
+test('no demo App Store text is over a limit, and the French keyword field of 100 characters (106 bytes) is a regression case', () => {
+  for (const app of DEMO_APPS) {
+    if (!app.platforms.includes('ios') && !app.platforms.includes('macos')) continue;
+    for (const locale of APPLE_LOCALES) {
+      const text = appleTexts(app, langOf(locale));
+      const tooLong = validateLocaleText('app_store', locale, text).filter(
+        (p) => p.code === 'too_long',
+      );
+      assert.deepEqual(tooLong, [], `${app.key} ${locale}`);
+    }
+  }
+  const notes = DEMO_APPS.find((a) => a.key === 'notes');
+  const french = notes?.copy.fr.keywords ?? '';
+  assert.equal(Array.from(french).length, 100);
+  assert.ok(new TextEncoder().encode(french).length > 100, 'accents make it more than 100 bytes');
+});
+
 test('the seed is complete: no warnings, every kind of data present', async () => {
   const rt = await seeded();
   assert.deepEqual(rt.warnings, []);
-  assert.equal(await count(rt, 'SELECT COUNT(*) AS n FROM apps'), 6);
+  assert.equal(await count(rt, 'SELECT COUNT(*) AS n FROM apps'), 7);
   assert.equal(await count(rt, 'SELECT COUNT(DISTINCT identifier) AS n FROM apps'), 3);
   assert.ok((await count(rt, 'SELECT COUNT(*) AS n FROM app_reviews')) >= 200);
   assert.ok((await count(rt, 'SELECT COUNT(DISTINCT locale) AS n FROM listing_snapshots')) >= 6);
@@ -201,6 +220,142 @@ test('the seed is complete: no warnings, every kind of data present', async () =
     await count(rt, "SELECT COUNT(*) AS n FROM app_builds WHERE build_number = '169'"),
     1,
   );
+});
+
+test('the simulated Sentry gives daily counts: one Demo Notes issue grew after 3.4.0, one did not', async () => {
+  const rt = await seeded();
+  const rows = await count(rt, 'SELECT COUNT(*) AS n FROM tracker_issue_days');
+  assert.ok(rows > 100, `the seed stored the events per day of the new issues (${rows})`);
+  const { call } = await session(rt);
+  const notes = await appOf(call, 'Demo Notes', 'ios');
+  const [release] = (await rt.db.query(
+    "SELECT released_at FROM tracker_releases WHERE name LIKE '%@3.4.0'",
+  )) as Json[];
+  const day = new Date(Number(release?.released_at)).toISOString().slice(0, 10);
+  const res = await call(
+    'GET',
+    `/apps/${notes}/lifecycle/suspects?vital=tracker_crash_free&day=${day}&days=14`,
+  );
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const growth = (id: string) =>
+    ((res.body as Json).suspects as Json[]).find((s) => s.id === `issue:${id}`)?.issue as Json;
+  assert.equal((growth('1002').growth as Json).state, 'grew');
+  assert.equal((growth('1005').growth as Json).state, 'flat');
+});
+
+test('the seed reads two simulated error trackers: Demo Notes a Sentry with release health, Demo Weather a GlitchTip without it', async () => {
+  const rt = await seeded();
+  assert.equal(await count(rt, 'SELECT COUNT(*) AS n FROM app_tracker_links'), 2);
+  assert.ok(
+    (await count(rt, "SELECT COUNT(*) AS n FROM credentials WHERE kind = 'error_tracker'")) === 2,
+  );
+  assert.ok((await count(rt, 'SELECT COUNT(*) AS n FROM tracker_issues')) >= 6);
+  assert.ok(
+    (await count(
+      rt,
+      "SELECT COUNT(DISTINCT day) AS n FROM analytics_daily WHERE source = 'error_tracker'",
+    )) >= 14,
+  );
+  const { call } = await session(rt);
+  const notes = await appOf(call, 'Demo Notes', 'ios');
+  const weather = await appOf(call, 'Demo Weather', 'ios');
+  const n = (await call('GET', `/apps/${notes}/lifecycle`)).body as Json;
+  const w = (await call('GET', `/apps/${weather}/lifecycle`)).body as Json;
+  const ids = (b: Json) => (b.series as Json[]).map((x) => String(x.id));
+  assert.ok(ids(n).includes('tracker_crash_free'), `a crash-free rate for Notes: ${ids(n)}`);
+  assert.ok(ids(n).includes('crash'), 'the store crash rate is its own line');
+  assert.ok(!ids(n).includes('tracker_crash_events'));
+  assert.ok(ids(w).includes('tracker_crash_events'), `crash events for Weather: ${ids(w)}`);
+  assert.ok(!ids(w).includes('tracker_crash_free'), 'GlitchTip has no release health');
+  assert.equal((n.tracker as Json).backend as string, 'sentry');
+  assert.equal((w.tracker as Json).backend as string, 'glitchtip');
+  assert.ok(
+    (n.events as Json[]).some((e) => e.kind === 'tracker_issue'),
+    'a big new issue is a marker',
+  );
+  assert.ok(((n.tracker as Json).versionSplit as Json | null) !== null, 'Sentry splits by release');
+});
+
+test("the seed follows the demo's changes as watches: one with a clear reading, one overlapped by a note of a person, the rest waiting for their store data", async () => {
+  const rt = await seeded();
+  const { call } = await session(rt);
+  const notes = await appOf(call, 'Demo Notes', 'ios');
+  const weather = await appOf(call, 'Demo Weather', 'ios');
+  const all = (await call('GET', '/watches?limit=100')).body as Json;
+  assert.equal(all.enabled, true, 'on by default');
+  const of = (id: string) => (all.watches as Json[]).filter((w) => w.appId === id);
+  const n = of(notes);
+  const w = of(weather);
+  assert.ok(n.length >= 1 && w.length >= 1, 'both apps are followed');
+  // The watch of the release itself; another watch of the app can also have readings by now (the seed is dated from today) and then has this release in its windows.
+  const release = n.find(
+    (x) =>
+      (x.checkpoints as Json[]).length > 0 &&
+      (x.subjects as Json[]).some((s) => s.kind === 'release' && s.version === '3.4.0'),
+  );
+  assert.ok(release, 'Demo Notes 3.4.0 has readings');
+  // Only what comes from outside Kiln landed in its windows (the website's new landing page, the announcement post: docs/adr/0078-custom-sources.md); none of Kiln's own changes.
+  assert.ok(
+    (release.checkpoints as Json[])
+      .flatMap((c) => c.overlaps as Json[])
+      .every((o) => o.kind === 'custom'),
+    'no change of Kiln landed in its windows',
+  );
+  const crossed = w.find((x) => (x.checkpoints as Json[]).some((c) => c.overlapped));
+  assert.ok(crossed, "Demo Weather's watch is overlapped by the campaign note");
+  const cp = (crossed.checkpoints as Json[]).find((c) => c.overlapped) as Json;
+  assert.ok(
+    (cp.overlaps as Json[]).some((o) => o.title === 'Rain-alert campaign'),
+    'the overlap is named',
+  );
+  assert.ok(
+    (all.watches as Json[]).some((x) => x.next?.waitingUntil),
+    'a watch waits for its data and says until when',
+  );
+  // Only what Kiln stored is read: no store is contacted, and nothing says "caused".
+  assert.doesNotMatch(JSON.stringify(all), /caused/i);
+});
+
+test('the seed adds three outside sources to Demo Notes: a website followed through git, posts pushed in and a feed, with no commit text stored', async () => {
+  const rt = await seeded();
+  const { call } = await session(rt);
+  const notes = await appOf(call, 'Demo Notes', 'ios');
+  const sources = (await call('GET', `/apps/${notes}/custom-sources`)).body.sources as Json[];
+  const by = (type: string) => sources.find((x) => x.type === type) as Json;
+  assert.deepEqual(sources.map((x) => x.type).sort(), ['feed', 'git_path', 'ingest']);
+  for (const source of sources) assert.equal(source.lastErrorCode, null, String(source.name));
+  assert.equal(by('git_path').marks.live, 6, 'the commits that changed docs-site/');
+  assert.equal(by('ingest').marks.live, 5);
+  assert.equal(by('feed').marks.live, 4);
+  assert.equal(by('ingest').watch, true);
+  assert.equal(by('git_path').watch, false);
+  const gitMarks = (await call('GET', `/apps/${notes}/custom-sources/${by('git_path').id}/marks`))
+    .body.marks as Json[];
+  assert.ok(
+    gitMarks.every((m) => m.title === null),
+    'a git mark holds no commit text',
+  );
+  // The subjects are read on demand for a day.
+  const dayWithCommit = gitMarks[0]?.day as string;
+  const titles = (
+    await call(
+      'GET',
+      `/apps/${notes}/custom-sources/${by('git_path').id}/marks?day=${dayWithCommit}`,
+    )
+  ).body;
+  assert.equal(titles.titlesRead, 'repository');
+  assert.match(String(titles.marks[0].title), /website/);
+  // The Lifecycle read carries them as custom events, one lane per source.
+  const life = (await call('GET', `/apps/${notes}/lifecycle?days=14`)).body as Json;
+  const lanes = new Set(
+    (life.events as Json[]).filter((e) => e.kind === 'custom').map((e) => e.custom.sourceId),
+  );
+  assert.equal(lanes.size, 3);
+  // The social posts are watched (the switch is on for pushed marks); the website and the blog are not.
+  const watched = ((await call('GET', '/watches?limit=100')).body.watches as Json[]).flatMap((w) =>
+    (w.subjects as Json[]).filter((x) => x.kind === 'custom'),
+  );
+  assert.ok(watched.length >= 2 && watched.every((x) => x.sourceId === by('ingest').id));
 });
 
 test('the seed leaves a stalled release and an unfinished run for the demo to show', async () => {
@@ -310,7 +465,7 @@ test('end to end over HTTP: login, apps, stage text, pending, fix, publish plan,
   const rt = await start();
   try {
     const { call } = await session(rt);
-    assert.equal((((await call('GET', '/apps')).body.apps ?? []) as Json[]).length, 6);
+    assert.equal((((await call('GET', '/apps')).body.apps ?? []) as Json[]).length, 7);
     const id = await appOf(call, 'Demo Notes', 'ios');
 
     // Stage a listing text change and see it pending; the staged alpha screenshot blocks the push until fixed.
@@ -541,7 +696,7 @@ test('POST /demo/reset starts again from the seed', async () => {
     await call('POST', '/demo/advance', { hours: 48, outcome: 'approve' });
     assert.equal((await call('POST', '/demo/reset')).status, 200);
     const again = await session(rt);
-    assert.equal((((await again.call('GET', '/apps')).body.apps ?? []) as Json[]).length, 6);
+    assert.equal((((await again.call('GET', '/apps')).body.apps ?? []) as Json[]).length, 7);
     assert.equal((await again.call('GET', '/demo/status')).body.clock.skewHours, 0);
     assert.notEqual(await appOf(again.call, 'Demo Notes', 'ios'), id, 'a new workspace was seeded');
   } finally {
@@ -633,7 +788,11 @@ test('Test builds: the demo artifacts hold a manifest or Info.plist, so their bu
     const list = (await call('GET', `/apps/${id}/builds/artifacts`)).body.artifacts as Json[];
     const file = list.find((x) => x.kind === kind);
     assert.ok(file, `a ${kind} artifact`);
-    assert.equal(file.buildRead, null, 'not read before it is asked for');
+    // The list itself starts the read of the newest unread files in the background (docs/api/builds.md, "Lazy fill"): not read yet, or already read.
+    assert.ok(
+      file.buildRead === null || file.buildRead === 'read',
+      'not read before it is asked for, or read by the list',
+    );
     const read = await call('POST', `/apps/${id}/builds/artifacts/${file.id}/inspect`, {});
     assert.equal(read.status, 200, JSON.stringify(read.body));
     const item = read.body.artifact as Json;
@@ -717,4 +876,58 @@ test('the demo can translate release notes with its built-in model, and says in 
       JSON.stringify(res.body),
     );
   }
+});
+
+test('Stale builds: Demo Focus on iOS has 1.6.2 on the store, a newer TestFlight build to release, and old builds numbered 115.1 that the window hides (docs/adr/0080-stale-builds.md)', async () => {
+  const rt = await seeded();
+  const { call } = await session(rt);
+  const id = await appOf(call, 'Demo Focus', 'ios');
+  const all = (await call('GET', `/apps/${id}/builds/artifacts?sources=store`)).body as Json;
+  assert.deepEqual(
+    (all.store as Json[]).map((b) => [b.buildNumber, b.version]),
+    [
+      ['906', '1.7.0'],
+      ['905', '1.6.2'],
+      ['903', '1.6.1'],
+      ['1015002', '115.1'],
+      ['1015001', '115.1'],
+    ],
+  );
+  const window = (await call('GET', `/apps/${id}/builds/artifacts?sources=store&window=release`))
+    .body as Json;
+  assert.deepEqual(
+    (window.store as Json[]).map((b) => b.buildNumber),
+    ['906'],
+    'only the build newer than the release',
+  );
+  const page = window.page as Json;
+  assert.equal(page.olderHidden, 4);
+  assert.deepEqual(page.latestRelease, {
+    version: '1.6.2',
+    builtAt: (page.latestRelease as Json).builtAt,
+  });
+  // what is on the store, in the pipeline the Overview reads: 1.6.2, and nothing in flight
+  const pipeline = (await call('GET', `/apps/${id}/release/pipeline`)).body.pipeline as Json;
+  assert.equal((pipeline.latest as Json & { version: Json }).version.version, '1.6.2');
+  assert.equal((pipeline.latest as Json & { build: Json }).build.buildNumber, '906');
+});
+
+test('The bar: Demo Focus on iOS lists an old 115.1 version (replaced, April) and still offers the next version of the newest build (docs/adr/0081-version-bar.md)', async () => {
+  const rt = await seeded();
+  const { call } = await session(rt);
+  const id = await appOf(call, 'Demo Focus', 'ios');
+  const releases = ((await call('GET', `/apps/${id}`)).body.releases ?? []) as Json[];
+  assert.deepEqual(releases.map((r) => [r.version, r.status]).sort(), [
+    ['1.6.2', 'live'],
+    ['115.1', null],
+  ]);
+  // The stored times are what the web and the server judge from: 115.1 was made months before the live 1.6.2
+  const at = (v: string) => Number(releases.find((r) => r.version === v)?.storeUpdatedAt);
+  assert.ok(at('115.1') < at('1.6.2'));
+  const candidates = (await call('GET', `/apps/${id}/release/candidates`)).body.candidates as Json;
+  const newest = (candidates.builds as Json[]).find((b) => b.buildNumber === '906') as Json;
+  const create = newest.create as Json;
+  assert.equal(create.version, '1.7.0');
+  assert.equal(create.creatable, true, JSON.stringify(create));
+  assert.equal(create.refusal, null);
 });

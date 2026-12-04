@@ -137,7 +137,7 @@ test('over limit: every limit from core is reported against the right locale and
       ['en-US', 'name', 30, 31, 'characters', 'error'],
       ['en-US', 'subtitle', 30, 31, 'characters', 'error'],
       ['en-US', 'description', 4000, 4001, 'characters', 'error'],
-      ['en-US', 'keywords', 100, 101, 'bytes', 'error'],
+      ['en-US', 'keywords', 100, 101, 'characters', 'error'],
       ['en-US', 'promotional_text', 170, 171, 'characters', 'error'],
       ['en-US', 'release_notes', 4000, 4001, 'characters', 'error'],
     ],

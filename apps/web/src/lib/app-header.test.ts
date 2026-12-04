@@ -331,3 +331,28 @@ test('the web lock and the server lock (core computeMetadataLock) agree for the 
     assert.equal(server, web, `${platform} ${JSON.stringify(versions)}`);
   }
 });
+
+test('the page opens on the newest version that is not old history: a replaced 115.1 beside the live 2.0.1 comes last (docs/adr/0081-version-bar.md)', () => {
+  const april = Date.UTC(2026, 3, 28);
+  const nov = Date.UTC(2026, 10, 5);
+  for (const old of ['live', 'rolling_out', null] as const) {
+    const releases = [
+      { ...rel('ios', '115.1', old), storeUpdatedAt: april },
+      { ...rel('ios', '2.0.1', 'live'), storeUpdatedAt: nov },
+    ];
+    const options = buildVersionOptions(releases, ['ios']);
+    assert.deepEqual(
+      options.map((o) => o.version),
+      ['2.0.1', '115.1'],
+      String(old),
+    );
+    assert.equal(resolveVersion(null, options), '2.0.1');
+    assert.equal(resolveVersion('115.1', options), '115.1', 'asked for: still reachable');
+  }
+  // no time on both: the number decides, as before
+  const bare = buildVersionOptions(
+    [rel('ios', '115.1', null), rel('ios', '2.0.1', 'live')],
+    ['ios'],
+  );
+  assert.equal(bare[0]?.version, '115.1');
+});

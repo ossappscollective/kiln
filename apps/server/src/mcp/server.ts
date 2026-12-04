@@ -97,9 +97,12 @@ export async function handleMessage(
           return rpcError(id, ERROR_CODES.invalidParams, RPC_MESSAGES.unknownTool);
         if (!called.outcome.ok)
           return rpcResult(id, { content: text(called.outcome.error), isError: true });
-        const { envelope } = called.outcome;
+        const { envelope, images } = called.outcome;
         return rpcResult(id, {
-          content: text(envelope),
+          content: [
+            ...text(envelope),
+            ...(images ?? []).map((i) => ({ type: 'image', data: i.data, mimeType: i.mimeType })),
+          ],
           ...(ctx.protocolVersion === '2025-06-18' ? { structuredContent: envelope } : {}),
           isError: false,
         });

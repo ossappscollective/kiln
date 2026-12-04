@@ -390,3 +390,41 @@ dbTest(
     );
   },
 );
+
+dbTest(
+  'events of your own: campaign, feature and outage are open kinds; the derived kinds are not',
+  async (db) => {
+    const t = await bootExperiments(db);
+    const appId = await t.addApp('ios');
+    const day = addDays(dateToDay(Date.now()), -3);
+    for (const kind of ['campaign', 'feature', 'outage'])
+      assert.equal(
+        (
+          await t.call(t.owner, 'POST', `/apps/${appId}/timeline/events`, {
+            kind,
+            day,
+            title: kind,
+          })
+        ).status,
+        201,
+        `${kind} is a kind a person can write`,
+      );
+    for (const kind of ['review_spike', 'rating_shift'])
+      assert.equal(
+        (
+          await t.call(t.owner, 'POST', `/apps/${appId}/timeline/events`, {
+            kind,
+            day,
+            title: kind,
+          })
+        ).status,
+        400,
+        `${kind} is derived by Kiln, never written`,
+      );
+    const listed = await t.call(t.owner, 'GET', `/apps/${appId}/timeline`);
+    assert.deepEqual(
+      listed.body.events.map((e: { kind: string }) => e.kind),
+      ['campaign', 'feature', 'outage'],
+    );
+  },
+);

@@ -293,5 +293,4 @@ export type DiffItem = {
   before: string | null;
   after: string | null;
   limit?: number | null | undefined;
-  unit?: 'characters' | 'bytes' | undefined;
 };

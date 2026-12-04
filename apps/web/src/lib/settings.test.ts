@@ -54,6 +54,7 @@ test('formFromSettings fills the form from the values and falls back to the defa
     analyticsBucketId: '',
     syncEnabled: true,
     syncIntervalMinutes: '30',
+    watchesEnabled: true,
   });
   const odd = formFromSettings({ 'translation.provider': 'nope', 'translation.mode': 'nope' });
   assert.equal(odd.provider, 'google');
@@ -359,4 +360,25 @@ test('the store refresh settings: form, limits, changes and the sentences on the
     syncOffText({ ...sync, running: false, off: 'workspace_off' }),
     /off for this workspace/,
   );
+});
+
+test('the watches switch: on by default, only a change is sent, and only when the caller may write it', () => {
+  const saved = { ...defaults, 'watches.enabled': true };
+  assert.equal(KEYS.watchesEnabled, 'watches.enabled');
+  assert.equal(
+    formFromSettings(defaults).watchesEnabled,
+    true,
+    'a server that sends no value means on',
+  );
+  assert.equal(formFromSettings({ 'watches.enabled': false }).watchesEnabled, false);
+  const form = formFromSettings(saved);
+  assert.deepEqual(validateForm(form), {});
+  assert.deepEqual(
+    settingsChanges(saved, { ...form, watchesEnabled: false }, [...ALL, 'watches.enabled']),
+    {
+      'watches.enabled': false,
+    },
+  );
+  assert.deepEqual(settingsChanges(saved, { ...form, watchesEnabled: false }, ALL), {});
+  assert.deepEqual(settingsChanges(saved, form, [...ALL, 'watches.enabled']), {});
 });

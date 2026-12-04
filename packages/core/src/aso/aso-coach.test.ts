@@ -35,7 +35,7 @@ test('keyword field: waste is exact, with a reason for each entry', () => {
   // "trackers" is the name's word (and "tracker" its variant), "Habit" repeats, the empty entry is a stray comma.
   assert.equal(w.compacted, 'habit,hydration');
   assert.equal(
-    w.totalBytes,
+    w.totalCharacters,
     'habit, trackers ,tracker,Habit,,hydration'.length - 'habit,hydration'.length,
   );
   const reasons = w.items.map((i) => `${i.reason}:${i.text}`);
@@ -47,17 +47,17 @@ test('keyword field: waste is exact, with a reason for each entry', () => {
   ]);
 });
 
-test('keyword field: a space after a comma is a byte to give back', () => {
+test('keyword field: a space after a comma is a character to give back', () => {
   const w = keywordFieldWaste('habit, hydration,  focus');
   assert.deepEqual(
-    w.items.map((i) => [i.reason, i.text, i.bytes]),
+    w.items.map((i) => [i.reason, i.text, i.characters]),
     [
       ['space', 'hydration', 1],
       ['space', 'focus', 2],
     ],
   );
   assert.equal(w.compacted, 'habit,hydration,focus');
-  assert.equal(w.totalBytes, 3);
+  assert.equal(w.totalCharacters, 3);
 });
 
 test('keyword field: a plural of an earlier entry is a variant, an exact repeat is a repeat', () => {
@@ -67,18 +67,18 @@ test('keyword field: a plural of an earlier entry is a variant, an exact repeat 
     ['plural_variant', 'repeated_entry'],
   );
   assert.equal(w.compacted, 'habit');
-  assert.equal(w.totalBytes, 'habit,habits,habit'.length - 'habit'.length);
+  assert.equal(w.totalCharacters, 'habit,habits,habit'.length - 'habit'.length);
   // Other languages are matched by exact word: no plural folding.
   assert.equal(keywordFieldWaste('hund,hunds', { language: 'de' }).compacted, 'hund,hunds');
 });
 
 test('keyword field: nothing to give back is zero, an empty field is zero', () => {
-  assert.equal(keywordFieldWaste('habit,hydration').totalBytes, 0);
-  assert.equal(keywordFieldWaste('').totalBytes, 0);
+  assert.equal(keywordFieldWaste('habit,hydration').totalCharacters, 0);
+  assert.equal(keywordFieldWaste('').totalCharacters, 0);
   assert.deepEqual(keywordFieldWaste('').items, []);
 });
 
-test('listingBudget (App Store): used against the limits, keywords by field, bytes for the keyword field', () => {
+test('listingBudget (App Store): used against the limits, keywords by field, characters for the keyword field', () => {
   const b = listingBudget({
     platform: 'ios',
     locale: 'en-US',
@@ -94,7 +94,7 @@ test('listingBudget (App Store): used against the limits, keywords by field, byt
     [
       ['title', 13, 30, 'characters'],
       ['subtitle', 16, 30, 'characters'],
-      ['keywords', 15, 100, 'bytes'],
+      ['keywords', 15, 100, 'characters'],
     ],
   );
   assert.deepEqual(
@@ -113,18 +113,37 @@ test('listingBudget (App Store): used against the limits, keywords by field, byt
   assert.equal(b.fields[0]?.over, false);
 });
 
-test('listingBudget: bytes are not characters for the keyword field, and over the limit is said', () => {
+test('listingBudget: the keyword field is counted in characters, like every listing text; over the limit is said', () => {
+  const accented = listingBudget({
+    platform: 'ios',
+    locale: 'fr-FR',
+    fields: { keywords: 'éè,çàê,'.repeat(14) + 'éè' },
+    keywords: [],
+  });
+  const ok = accented.fields.find((x) => x.field === 'keywords');
+  assert.equal(ok?.used, 100, '100 characters, 200 bytes');
+  assert.equal(ok?.over, false);
+  assert.equal(ok?.remaining, 0);
   const b = listingBudget({
     platform: 'ios',
     locale: 'de-DE',
-    fields: { keywords: 'übung'.repeat(20) },
+    fields: { keywords: 'übung'.repeat(21) },
     keywords: [],
   });
   const f = b.fields.find((x) => x.field === 'keywords');
-  assert.equal(f?.used, 120);
+  assert.equal(f?.used, 105);
   assert.equal(f?.over, true);
-  assert.equal(f?.remaining, -20);
+  assert.equal(f?.remaining, -5);
   assert.equal(f?.percent, 100);
+  // the same text, held by the store: never over (the rule of the listing validators)
+  const held = listingBudget({
+    platform: 'ios',
+    locale: 'de-DE',
+    fields: { keywords: 'übung'.repeat(21) },
+    held: { keywords: 'übung'.repeat(21) },
+    keywords: [],
+  });
+  assert.equal(held.fields.find((x) => x.field === 'keywords')?.over, false);
 });
 
 test('listingBudget: a word in the name and again in the subtitle or keyword field is a repeat with its cost', () => {
@@ -146,7 +165,7 @@ test('listingBudget: a word in the name and again in the subtitle or keyword fie
   assert.equal(water?.wastedCharacters, 11);
   assert.equal(
     b.wastedTotal,
-    b.repeated.reduce((n, r) => n + r.wastedCharacters, 0) + (b.keywordField?.totalBytes ?? 0),
+    b.repeated.reduce((n, r) => n + r.wastedCharacters, 0) + (b.keywordField?.totalCharacters ?? 0),
   );
 });
 
@@ -157,7 +176,7 @@ test('listingBudget: an entry the keyword field wastes is not counted again as a
     fields: { title: 'Water Tracker', subtitle: '', keywords: 'tracker,hydration' },
     keywords: [],
   });
-  assert.equal(b.keywordField?.totalBytes, 'tracker,'.length);
+  assert.equal(b.keywordField?.totalCharacters, 'tracker,'.length);
   assert.equal(b.repeated.length, 0);
   assert.equal(b.wastedTotal, 8);
 });
@@ -454,7 +473,7 @@ test('coach: keyword field waste, unused characters and an untapped locale, in t
     ['keyword_field_waste', 'unused_characters', 'untapped_locale'],
   );
   const waste = out.find((a) => a.kind === 'keyword_field_waste');
-  assert.deepEqual(waste?.items, ['en-US: 9 bytes']);
+  assert.deepEqual(waste?.items, ['en-US: 9 characters']);
   const unused = out.find((a) => a.kind === 'unused_characters');
   // An empty keyword field of de-DE is the untapped locale's business, not listed twice.
   assert.equal(

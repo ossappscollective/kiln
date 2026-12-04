@@ -4,6 +4,7 @@
   import { ApiError, type Api } from '../../lib/api.ts';
   import {
     type ExpiryChoice,
+    actionHint,
     actionLabel,
     ceilingsFor,
     createInput,
@@ -173,7 +174,7 @@
                 checked={actions.includes(action)}
                 onchange={(e) => (actions = toggle(actions, action, e.currentTarget.checked))}
               />
-              <span>{actionLabel(action)} <span class="muted mono text-xs">{action}</span></span>
+              <span>{actionLabel(action)} <span class="muted mono text-xs">{action}</span>{#if actionHint(action)}<span class="hint stacked">{actionHint(action)}</span>{/if}</span>
             </label>
           {/each}
         </div>
@@ -220,6 +221,10 @@
     overflow: auto;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
+  }
+
+  .stacked {
+    display: block;
   }
 
   .actions {

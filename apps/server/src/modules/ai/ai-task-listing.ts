@@ -35,7 +35,7 @@ import {
  *
  * The limits are enforced HERE, on the server, on every field, and never silently:
  * - a text over the limit is kept for reading, flagged `over_limit` and cannot be accepted;
- * - a `keywords` text over its byte limit has entries dropped from the END until it fits and is flagged `trimmed` (an entry is
+ * - a `keywords` text over its limit has entries dropped from the END until it fits and is flagged `trimmed` (an entry is
  *   a whole word list item, so nothing is cut in the middle of a word), and both the length and the flag are in the proposal;
  * - an empty, unchanged or duplicate field is flagged and cannot be accepted.
  * Only fields a draft push can write are offered (`STAGEABLE_TEXT_FIELDS`): on the App Store description, keywords and promotional
@@ -113,7 +113,7 @@ const schemaFor = (fields: readonly string[]): JsonSchema => ({
 type FieldFacts = {
   field: string;
   limit: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   current: string | null;
 };
 type Facts = { platform: Platform; locale: string; fields: FieldFacts[] };
@@ -222,10 +222,7 @@ export const listingImproveTask: ReadyTask = {
     const specs = byFamily(ctx.app.platform, {
       apple: APP_STORE_FIELD_SPECS,
       google: PLAY_FIELD_SPECS,
-    }) as Record<
-      string,
-      { label: string; maxLength?: number; unit: 'characters' | 'bytes' } | undefined
-    >;
+    }) as Record<string, { label: string; maxLength?: number; unit: 'characters' } | undefined>;
     const fields: FieldFacts[] = chosen.map((field) => ({
       field,
       limit: specs[field]?.maxLength ?? null,
@@ -281,13 +278,12 @@ export const listingImproveTask: ReadyTask = {
       });
       if (cleaned.changed) flags.push('cleaned');
       let text = normalizeListingValue(cleaned.text);
-      let unit = spec.unit;
       if (spec.field === 'keywords') {
         const entries = normalizeKeywords(text);
         const limit = spec.limit;
         if (limit !== null) {
           let dropped = false;
-          while (entries.length > 0 && measureField({ unit }, entries.join(',')) > limit) {
+          while (entries.length > 0 && measureField(entries.join(',')) > limit) {
             entries.pop();
             dropped = true;
           }
@@ -295,7 +291,7 @@ export const listingImproveTask: ReadyTask = {
         }
         text = entries.join(',');
       }
-      const length = measureField({ unit }, text);
+      const length = measureField(text);
       let acceptable = true;
       const refuse = (flag: AiFlag) => {
         if (!flags.includes(flag)) flags.push(flag);
@@ -308,14 +304,13 @@ export const listingImproveTask: ReadyTask = {
       if (spec.current !== null && normalizeListingValue(spec.current) === text)
         refuse('unchanged');
       if (!isStageableTextField(facts.platform, spec.field)) refuse('not_stageable');
-      unit = spec.unit;
       fields.push({
         field: spec.field,
         text,
         reason: cleanReason(answer.reason),
         length,
         limit: spec.limit,
-        unit,
+        unit: spec.unit,
         acceptable,
         flags,
       });

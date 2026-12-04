@@ -16,11 +16,11 @@ import { listingStoreOf, type Platform } from '../platform.ts';
 /**
  * Listing TEXT facts: the limit of a field, how it is counted, whether it is required, and the one check (docs/state-model.md, "Single
  * owners (core)"). The specs of `listing.ts` are the single source of every number; this file is how a surface asks them, so none types
- * `500`, `4000` or `100` again (the audit found `?? 500` and `?? 4000` fallbacks, `PLAY_NOTES_LIMIT`, `APP_STORE_KEYWORD_BYTES`,
+ * `500`, `4000` or `100` again (the audit found `?? 500` and `?? 4000` fallbacks, `PLAY_NOTES_LIMIT`, `APP_STORE_KEYWORD_BYTES` (now `APP_STORE_KEYWORD_LIMIT`),
  * `noteLimitOf` `{apple: 4000, google: 500}`, the web `NOTES_TRANSLATE_MAX_CHARS`).
  *
- * COUNTING UNIT: `measureField` (listing.ts, re-exported by the package): Unicode code points (UTF-8 bytes for the App Store keywords),
- * white space trimmed at both ends. See its comment for why.
+ * COUNTING UNIT: `measureField` (listing.ts, re-exported by the package): Unicode code points, white space trimmed at both ends, for every
+ * field including the App Store keywords. See its comment for why. A value identical to the text the store holds (`held`) is never too long.
  *
  * SEVERITY, once: a limit or a `required` that an official page states (`spec.unverified` does not list it) is an ERROR / BLOCKING; one that
  * no page states is a WARNING. That holds for every consumer: a Play note over 500 is an error in the staged view, a blocker in readiness and
@@ -48,7 +48,7 @@ export type TextLimit = {
   max: number | null;
   /** The least a non-empty value may measure; null when none. */
   min: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   /** An official page states the maximum (a longer value is an error); else it is a warning. */
   maxVerified: boolean;
   minVerified: boolean;
@@ -57,7 +57,7 @@ export type TextLimit = {
 
 /**
  * The limit of a field of a store, from the specs (`limitOf(store, field)`; named `textLimitOf` in the package because `limitOf` is the
- * image limit table). Null for a field with no spec. Play notes: 500 characters; App Store notes: 4000; description: 4000; keywords: 100 bytes;
+ * image limit table). Null for a field with no spec. Play notes: 500 characters; App Store notes: 4000; description: 4000; keywords: 100 characters;
  * titles and subtitles: 30 (Play title 30, short description 80).
  */
 export function textLimitOf(store: ListingStore, field: string): TextLimit | null {
@@ -81,8 +81,7 @@ export const releaseNotesLimitOf = (store: ListingStore): number | null =>
  * How long a release note is, the one way: the notes spec's unit (Unicode code points, white space trimmed). Never `text.length` (UTF-16
  * units: an emoji counts twice, so a note at the limit read as "over").
  */
-export const notesLengthOf = (store: ListingStore, text: string): number =>
-  measureField(fieldSpecOf(store, RELEASE_NOTES_FIELD) as ListingFieldSpec, text);
+export const notesLengthOf = (_store: ListingStore, text: string): number => measureField(text);
 
 export type RequiredField = {
   field: string;
@@ -140,7 +139,14 @@ export function emptyRequiredTexts(
 export function checkTextField(
   spec: ListingFieldSpec,
   value: string | null | undefined,
-  options: { locale?: string; field?: string; fallback?: string; required?: boolean } = {},
+  options: {
+    locale?: string;
+    field?: string;
+    fallback?: string;
+    required?: boolean;
+    /** The text the store holds for it (live or its draft): a value identical to it is never too long. */
+    held?: string | null;
+  } = {},
 ): ListingProblem[] {
   const problems: ListingProblem[] = [];
   const where = {
@@ -154,6 +160,7 @@ export function checkTextField(
     where,
     value === null ? undefined : value,
     options.fallback,
+    options.held ?? undefined,
   );
   return problems;
 }
@@ -166,7 +173,11 @@ export function checkTextField(
 export function validateListingText(
   store: ListingStore,
   locales: Readonly<Record<string, Readonly<Record<string, string | undefined>>>>,
-  options: { copyright?: string | undefined } = {},
+  options: {
+    copyright?: string | undefined;
+    /** The texts the store holds, per locale (live): a value identical to its own is never too long. */
+    held?: Readonly<Record<string, Readonly<Record<string, string | undefined>>>>;
+  } = {},
 ): ListingProblem[] {
   const problems: ListingProblem[] = [];
   const fallback = locales.default;
@@ -177,6 +188,7 @@ export function validateListingText(
         locale,
         locales[locale] ?? {},
         store === 'app_store' ? fallback : undefined,
+        options.held?.[locale],
       ),
     );
   }
@@ -186,15 +198,3 @@ export function validateListingText(
     );
   return problems;
 }
-
-/**
- * What two values are compared as: line breaks as `\n` and no white space at the end. The stores trim and the repository model drops one
- * trailing line break, so these differences are not changes. THE normaliser (the server's `normalizeListingValue`); the web `normalizeText`,
- * which also stripped trailing blanks of every line, gave `upToDate: true` for text the server hashed differently.
- */
-export const normalizeStoreText = (value: string): string =>
-  value.replace(/\r\n?/g, '\n').replace(/\s+$/, '');
-
-/** Whether two values are the same text once normalised. */
-export const sameListingText = (a: string, b: string): boolean =>
-  normalizeStoreText(a) === normalizeStoreText(b);

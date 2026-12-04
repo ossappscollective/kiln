@@ -13,7 +13,7 @@ import {
 } from '@kiln/core';
 import type { Sql } from '@kiln/db';
 import { z } from 'zod';
-import { listAppReleases, type ManagedApp } from '../../services/apps.ts';
+import { listAppReleases, type ManagedApp, type ReleaseDated } from '../../services/apps.ts';
 
 export { MAX_EVENTS_PER_APP, NOTE_MAX };
 
@@ -79,25 +79,27 @@ export async function kilnEvents(
   const out: TimelineEvent[] = [];
   const params = [app.id, workspaceId];
 
-  // Versions that came out (or began a staged rollout): the day the tool first saw them in that state.
+  // Versions that came out (or began a staged rollout), dated by `releaseDay`: the store's own release date when it gave one, else the date of
+  // the linked git tag, else the day the tool first saw them in that state (`dateSource` says which; the last is approximate).
   // Through `listAppReleases`: a Google Play release sent from here in the last days is "in review" (the one overlay), not out yet.
   const releases = (await listAppReleases(sql, workspaceId, app.id))
     .filter((r) => r.status === 'live' || r.status === 'rolling_out')
     .sort((a, b) => b.syncedAt - a.syncedAt)
     .slice(0, KIND_LIMIT);
   for (const r of releases) {
-    const since = r.statusSince ?? r.syncedAt;
     const version = clip(r.version, 40);
+    // Live or rolling out, so `date` is set (the filter above is the same test).
+    const dated = r.date as ReleaseDated;
     out.push(
       base(
         `k:release:${r.id}`,
-        dateToDay(since),
+        dated.day,
         'release',
         {
           code: r.status === 'rolling_out' ? 'releaseRollingOut' : 'release',
           params: { version, ...(r.track ? { track: clip(r.track, 40) } : {}) },
         },
-        { version },
+        { version, dateSource: dated.source },
       ),
     );
   }

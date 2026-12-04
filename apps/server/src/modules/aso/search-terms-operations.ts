@@ -305,6 +305,14 @@ export const searchTermsOperations: Operation[] = [
     summary: 'The top Google Play search terms of a period, with tracked and in-the-listing marks',
     description: `Reads this server’s database only (the imported file and the stored listing text); no store is contacted. Google Play apps only (\`422 not_google_play_app\`). Terms people searched and then opened the listing from: NOT a search volume. \`from\` and \`to\` default to everything stored (at most the newest 400 days); a row counts only when its whole period is inside. \`country\` limits to one storefront (rows of a file with no country are left out then). \`locale\` picks the language of the listing text the terms are checked against (default: the locale most tracked keywords use). \`hint: add_to_listing\` marks a term that brought installs and is not fully in the stored listing: a suggestion, no prediction. Terms are in the answer of this route and in the table, nowhere else.`,
     risk: 'read',
+    mcp: {
+      tool: 'get_aso_search_terms',
+      description:
+        'The top Google Play search terms of a period, from the Play Console file the team imported, with whether each term is tracked and whether it is in the stored listing (`hint: add_to_listing` marks a term that brought installs and is not fully in the listing).',
+      units:
+        'These are terms people searched and then opened the listing from, NOT a search volume. Google Play apps only. `from` and `to` are YYYY-MM-DD; a row counts only when its whole period is inside.',
+      untrusted: ['term'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({
@@ -325,6 +333,14 @@ export const searchTermsOperations: Operation[] = [
     summary: 'Rank history of tracked keywords next to the app’s downloads on the same days',
     description: `Reads this server’s database only (rank checks and stored analytics); works with whatever analytics source is on. One storefront (\`country\`, default: the one with most tracked keywords), at most 5 \`keywords\` (comma separated ids; default: the 3 with most checks in the range), \`from\` and \`to\` (default: the 90 days up to yesterday; at most 400). Downloads: first-time downloads of the Apple Analytics Reports, else Sales and Trends units; Android user installs of the Play reports, else device installs. Markers use the setting \`aso.rankMoveThreshold\`. For each marker \`comparisons\` give the downloads per day in the 7 days before the earlier check and the 7 days after the later one, the number of days counted, and the percent change: a CORRELATION, NOT PROOF (other things move downloads too). A comparison waits (\`waiting\`) until the store has settled the days after the move (Apple about 2 days, Play files 3 to 7). With fewer than 14 days of either series \`enough\` is false and markers and comparisons are empty; \`missing\` says what to turn on.`,
     risk: 'read',
+    mcp: {
+      tool: 'get_aso_rank_vs_downloads',
+      description:
+        "The rank history of up to 5 tracked keywords next to the app's downloads on the same days, with markers where a rank moved and the downloads per day in the 7 days before and after: the way to see whether a rank change came with more downloads.",
+      units:
+        'Days are UTC calendar days, YYYY-MM-DD. One storefront (`country`). Downloads are first-time downloads (Apple Analytics Reports, else Sales and Trends units) or Android user installs. A comparison is a pair of windows, not a cause; check how many days each side had.',
+      untrusted: ['term', 'name'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({

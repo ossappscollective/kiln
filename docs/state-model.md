@@ -321,7 +321,7 @@ a rename or a removal fails a test instead of a page.
 | What is live for a platform                           | `liveOf(releases, { platform })` giving `{ serving, live, rollingOut, halted, newestLive, ref }`                                                                                                 | `liveRelease` (`portfolio.ts:244`), `newestLive` (`releases-table.ts:390-395`), `liveVersionOf` (`publish/store-version.ts:233`) and the others above                                                                                                                                                                                                                                          |
 | Play version codes of a release, the top code         | `codesOfRelease`, `topCodeOf`, `topOfCodes`                                                                                                                                                      | per-page `Math.max` over `versionCodes`                                                                                                                                                                                                                                                                                                                                                        |
 | Is a version obsolete (and why)                       | `isObsolete`, `obsoleteReasonOf`, `isObsoleteVersion`, `isNewerThanLive`                                                                                                                         | `candidates.ts:252,478,500,525`, `play-promote.ts:60`, `candidates.ts:300`                                                                                                                                                                                                                                                                                                                     |
-| May a release be created (refusals)                   | `createReleaseRules(version, versions)` giving `invalid_version`, `editable_version_exists`, `version_exists`, `not_higher`; `isCreatableVersion`, `newestNonEditableVersion`, `storeVersionsOf` | the server's refusals at `publish/store-version.ts:~247-265`, and `isDottedVersion` (now a delegate)                                                                                                                                                                                                                                                                                           |
+| May a release be created (refusals), the bar, the offer | `createReleaseRules(version, versions)` giving `invalid_version`, `editable_version_exists`, `version_exists`, `not_higher`; `versionBarOf(versions)` giving `{ version, live, history, basis }`; `suggestedVersionOf`; `isCreatableVersion`, `newestNonEditableVersion` (delegate), `storeVersionsOf`, `storeTimeOf`, `newestMadeFirst` | the server's refusals at `publish/store-version.ts:~247-265`, and `isDottedVersion` (now a delegate)                                                                                                                                                                                                                                                                                           |
 | Release candidates, promote options, stalls           | `analyzeCandidates`, `promoteOptionsOf`, `obsoleteVersionsOf`, `pipelineIsObsolete`, `stallLeftBehind`                                                                                           | web `lib/app-state/candidates.ts` (ported; the web file becomes a thin adapter)                                                                                                                                                                                                                                                                                                                |
 | Play tracks                                           | `PLAY_TRACKS`, `PLAY_TRACK_ORDER`, `trackKind`, `isProductionTrack`, `isInternalTrack`, `isOptInTrack`, `playChannelOf`, `sameTrack`                                                             | `candidates.ts:179,243`, `play-promote.ts:21`, server `builds/service.ts:605`, `release-candidates.ts:476`, `ReleaseStepper.svelte:104`, `StepBuild.svelte:73`, `expo/eas-config.ts:236`                                                                                                                                                                                                       |
 | Where a build came from, its number                   | `joinBuildOrigin`, `originOfBuild`, `buildNumberOfBuild`                                                                                                                                         | server `publish/candidate-origin.ts`, `publish-summary.ts:498`, `candidate-trains.ts:565`, `builds.ts:990` (`buildNumberOfTitle`), `StepBuild.svelte:172,307`                                                                                                                                                                                                                                  |
@@ -331,12 +331,17 @@ Decisions to review:
 - **Serving set**: `SERVING_STATUSES` is `live`, `rolling_out`, `halted` (a halted rollout is still the current version for the people who got
   it, and its number is taken). `propagating` (Play, committed but not visible yet), `approved`, `in_review`, `rejected` and the preparing
   states do not serve. On Google Play only the PRODUCTION track serves; an internal release that is `live` is not what is live (the pipeline
-  used to count it). `liveOf` returns `serving` (newest first by version, then build, then highest version code on Play, `statusSince` only
+  used to count it). `liveOf` returns `serving` (newest first by the store's time on Apple when both releases carry one, else by version, then build, then highest version code on Play, `statusSince` only
   breaks a tie), `live`, `rollingOut` and `halted` as separate lists, `newestLive` (the first serving release) and `ref`, so no page
   re-filters. Before, "live" was only `live` in one place, live + rolling_out + halted in another and ordered by `status_since` in a third.
 - **Orders are total**: `compareVersions` and `compareBuildNumbers` never return `NaN`; unreadable values sort below readable ones and then
   naturally. Code that needs "unknown" uses the `try*` variants (null).
 - **Create rules mirror the server**: the browser may say "not higher than 2.3.0" before the call, the server stays the authority.
+- **The bar is the live release and what is on its way, not the highest number** (docs/adr/0081-version-bar.md): `versionBarOf` leaves out a
+  non-editable version, neither live nor on its way, that the store made before the live release (an old `115.1` beside `2.0.1`), judged by the
+  same store time `liveOf` orders by; with no time to judge by the newest number is the bar. The web (`storeVersionsOf` over the stored releases)
+  and the server (`factsOf`: fresh states, stored times) build the same facts, and a test pins the same answer. `bar-guard.test.ts` lists every file
+  that orders version strings, so a new "newest version" decision has to say why it is not a live / history / bar one.
 
 ### Store images (`images/`)
 
@@ -375,9 +380,12 @@ Decisions to review:
 
 Decisions to review:
 
-- **Counting unit and trim policy**: Unicode code points (UTF-8 bytes for the App Store keywords), white space trimmed at both ends. An
-  emoji counts as one, a trailing newline as nothing. This is the store's own rule as far as the official pages state it; where they do not,
-  the spec is marked `unverified` and the limit is a warning, not an error.
+- **Counting unit and trim policy**: Unicode code points for EVERY limited text, the App Store keywords included (100 characters, commas and
+  spaces counted; bytes over-counted every accented or non-Latin string and flagged a published field: docs/adr/0082-keywords-in-characters.md),
+  white space trimmed at both ends. An emoji counts as one, a trailing newline as nothing. This is the store's own rule as far as the official
+  pages state it; where they do not, the spec is marked `unverified` and the limit is a warning, not an error. **A text identical to the one
+  the store holds is never too long** (`isOverLimit(max, value, held)`, the one verdict: the validators, readiness, the staged view, the editors'
+  counters and the ASO budget all ask it); a repository file no store holds has no `held` and has to fit.
 - **Severity, once**: a limit or `required` that an official page states is an error (blocking); one no page states is a warning. So a Play
   note over 500 is an error in the staged view, a blocker in readiness and a problem in PlayCheck (before: a warning in the staged view), and
   an empty iOS keywords field blocks everywhere (the Insights `empty` check called it a warning).
@@ -455,7 +463,7 @@ Decisions made in Wave 2:
 
 The previous exports stay, as delegates, so nothing breaks before Wave 2: `compareDottedVersions`, `isDottedVersion`, `nextVersion`,
 `newestDottedVersion`, `sameLocale`, `normalizeLocale`, `isPlanLocale`, `slotLimitProblem`, `checkStoreImages`,
-`assetFactsOf`, `validateAssets`, `summarizeAssets`, `validateListing`, `countCharacters`, `countBytes`, `compareText`, `compareSet`,
+`assetFactsOf`, `validateAssets`, `summarizeAssets`, `validateListing`, `countCharacters`, `compareText`, `compareSet`,
 `primaryStoreSet`, `releaseNotesLimit`, `releaseNotesLength`, and `insights/engine.ts` `compareVersions` (the same binding re-exported). Those
 with a `@deprecated` tag point at the owner; `facts-owners.test.ts` lists them under KEPT and checks that they answer as the owner does.
 
@@ -666,3 +674,8 @@ Not migrated, on purpose or not yet:
 - The server is unchanged: it still answers 409 `publish_in_progress` as the last line of defence; the model makes the client never ask.
 
 Every allowlist entry of `wiring.test.ts` has its reason next to it, and a stale entry fails the test.
+
+
+### What is older than the latest release (docs/adr/0080-stale-builds.md)
+
+One rule in `@kiln/core` (`isOlderThanRelease`, `builtBeforeLive`): a build is older than the latest release when the store uploaded it no later than the build of the live release (Apple; version then build number when a time is missing), or its version code is not above production's (Google Play). Never by the version string alone. The candidates, the release pipeline, the Test builds list (server side, `window=release`) and the Overview's read all use it; a build held by a release on its way is never older. The live version is never "a release on its way" in the next step. What a NEW version has to be higher than uses the same time (a version the store made before the live release does not set the bar): docs/adr/0081-version-bar.md.

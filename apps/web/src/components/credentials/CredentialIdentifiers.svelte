@@ -29,6 +29,8 @@
     installationId: k('credentials:identifier.installationId'),
     region: k('credentials:identifier.region'),
     tokenType: k('credentials:identifier.tokenType'),
+    baseUrl: k('credentials:identifier.baseUrl'),
+    backend: k('credentials:identifier.backend'),
   } as const;
   const TOKEN_TYPES = {
     classic: k('credentials:identifier.tokenKind.classic'),

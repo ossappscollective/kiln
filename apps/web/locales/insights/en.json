@@ -68,7 +68,7 @@
   "check.keywordsDuplicate.title": "Repeated keywords",
   "check.keywordsInTitle.explain": "These words are already searchable from the name or subtitle: {{words}}. Repeating them in the keyword field wastes room.",
   "check.keywordsInTitle.title": "Keywords already in the name or subtitle",
-  "check.keywordsSpaces.explain": "Spaces around the commas use up {{saved}} bytes of the keyword field. Without them there is room for more keywords. A rewritten field is suggested below.",
+  "check.keywordsSpaces.explain": "Spaces around the commas use up {{saved}} characters of the keyword field. Without them there is room for more keywords. A rewritten field is suggested below.",
   "check.keywordsSpaces.title": "The keywords waste space",
   "check.keywordsUnderused.explain": "Only {{used}} of {{limit}} {{unit}} are used. More keywords can bring more searches.",
   "check.keywordsUnderused.title": "Room left in the keyword field",
@@ -206,6 +206,5 @@
   "theme.performance": "slow performance",
   "theme.price": "the price",
   "theme.update": "the latest update",
-  "unit.bytes": "bytes",
   "unit.characters": "characters"
 }

@@ -88,9 +88,9 @@ must parse as JSON or nothing is returned.
 ## Not verified
 
 - **How EAS joins keywords on push.** The model uses one comma separated string (like fastlane).
-  The 100 limit in the schema is per keyword; Apple's 100 bytes is for the whole field. Core
-  measures the whole joined string in UTF-8 bytes, which is stricter than the schema. Whether
-  EAS joins with `,` or `, ` is not stated, so the byte count may be off by the spaces.
+  The 100 limit in the schema is per keyword; Apple's 100 is for the whole field. Core
+  measures the whole joined string in characters (docs/adr/0082-keywords-in-characters.md), which is stricter than the schema. Whether
+  EAS joins with `,` or `, ` is not stated, so the count may be off by the spaces.
 - **Whether `eas metadata:push` rejects keys outside the schema.** The JSON schema says
   `additionalProperties: false`; no page says the CLI validates against it, or whether `$schema`
   is accepted. Unknown keys are only warned about.

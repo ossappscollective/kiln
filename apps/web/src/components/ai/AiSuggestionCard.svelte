@@ -264,7 +264,6 @@
                 label={row.key === 'reply' ? t('ai:card.length') : row.title}
                 used={row.meter.used}
                 limit={row.meter.limit}
-                unit={row.meter.unit}
                 remaining={row.meter.remaining}
                 over={row.meter.over}
                 percent={row.meter.percent}

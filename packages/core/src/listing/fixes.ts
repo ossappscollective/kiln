@@ -8,11 +8,11 @@
 // Every proposed `after` is re-checked with `checkListing`: a fix that would leave the same finding (or empty a field) is not offered, and the
 // finding is reported as one that cannot be fixed automatically. Written for the ES2017 web build.
 
-import { APP_STORE_KEYWORD_BYTES, languageOf, matchWords } from '../aso/aso.ts';
+import { APP_STORE_KEYWORD_LIMIT, languageOf, matchWords } from '../aso/aso.ts';
 import { type CheckCode, type CheckIssue, checkListing } from '../insights/listing-checks.ts';
 import { textLimitOf } from '../listing-facts/text.ts';
 import type { Platform } from '../platform.ts';
-import { countBytes, type ListingStore, measureField } from './listing.ts';
+import { type ListingStore, measureField } from './listing.ts';
 import { isStageableTextField } from './staged-changes.ts';
 
 export type FixId =
@@ -46,7 +46,7 @@ export type Fix = {
   resolves: CheckCode[];
   /** The limit of the field and its unit (for the counter in the review). */
   limit: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   /** A draft push can write this field (the App Store name and subtitle cannot: they belong to the app information). */
   stageable: boolean;
 };
@@ -59,6 +59,8 @@ export type FixInput = {
   locale: string;
   /** The text as it is now (the staged text where there is one, else the store's). */
   fields: Record<string, string | undefined>;
+  /** The text the store holds (the checks' `held`): a text identical to its own is never too long, so it is not offered a fix for that. */
+  held?: Record<string, string | undefined> | undefined;
 };
 
 export type FixAnalysis = { fixes: Fix[]; cannot: UnfixableIssue[] };
@@ -122,7 +124,7 @@ const inTitle = (term: string, known: Set<string>, language: string): boolean =>
 };
 
 /**
- * Drops whole terms until the keyword field fits `maxBytes`: first the terms the name or subtitle already index (last first), then the trailing terms
+ * Drops whole terms until the keyword field fits `max`: first the terms the name or subtitle already index (last first), then the trailing terms
  * (last first). A word is never cut. Returns null when it cannot fit without emptying the field.
  */
 export function fitKeywords(
@@ -131,15 +133,15 @@ export function fitKeywords(
     language: string;
     name?: string | undefined;
     subtitle?: string | undefined;
-    maxBytes?: number;
+    max?: number;
   },
 ): { value: string; removed: string[] } | null {
-  const max = options.maxBytes ?? APP_STORE_KEYWORD_BYTES;
+  const max = options.max ?? APP_STORE_KEYWORD_LIMIT;
   const tidy = tidyKeywords(value, options.language);
   const terms = keywordTerms(tidy.value);
   const removed = tidy.removed.slice();
   const known = knownWords(options.name, options.subtitle, options.language);
-  const size = () => countBytes(terms.join(','));
+  const size = () => measureField(terms.join(','));
   const drop = (index: number) => {
     removed.push(terms[index] as string);
     terms.splice(index, 1);
@@ -172,7 +174,7 @@ function stillFailing(
   const fields = { ...input.fields, [field]: after };
   const res = checkListing({
     store: input.store,
-    locales: [{ locale: input.locale, fields }],
+    locales: [{ locale: input.locale, fields, held: input.held }],
     baseLocale: input.locale,
   });
   const issues = res.locales[0]?.issues ?? [];
@@ -187,7 +189,7 @@ export function analyzeFixes(input: FixInput): FixAnalysis {
   const cannot: UnfixableIssue[] = [];
   const res = checkListing({
     store,
-    locales: [{ locale, fields: input.fields }],
+    locales: [{ locale, fields: input.fields, held: input.held }],
     baseLocale: locale,
   });
   const issues: CheckIssue[] = res.locales[0]?.issues ?? [];
@@ -205,7 +207,7 @@ export function analyzeFixes(input: FixInput): FixAnalysis {
   // Apple keyword field.
   if (store === 'app_store' && text('keywords') !== '') {
     const before = text('keywords');
-    const limit = textLimitOf(store, 'keywords')?.max ?? APP_STORE_KEYWORD_BYTES;
+    const limit = textLimitOf(store, 'keywords')?.max ?? APP_STORE_KEYWORD_LIMIT;
     const mk = (
       id: FixId,
       labelKey: string,
@@ -225,7 +227,7 @@ export function analyzeFixes(input: FixInput): FixAnalysis {
       risk,
       resolves,
       limit,
-      unit: 'bytes',
+      unit: 'characters',
       stageable: stageableField('keywords'),
     });
     const present = (codes: CheckCode[]) => codes.filter((c) => has(c, 'keywords'));
@@ -261,7 +263,7 @@ export function analyzeFixes(input: FixInput): FixAnalysis {
         language,
         name: text('name'),
         subtitle: text('subtitle'),
-        maxBytes: limit,
+        max: limit,
       });
       const resolves: CheckCode[] = ['too_long'];
       if (fit && !stillFailing(input, 'keywords', fit.value, resolves))
@@ -305,10 +307,7 @@ export function analyzeFixes(input: FixInput): FixAnalysis {
     } else if (issue.code === 'too_long') {
       const tidy = tidyText(text(field));
       const fits =
-        limit !== null &&
-        tidy !== text(field) &&
-        tidy !== '' &&
-        measureField({ unit }, tidy) <= limit;
+        limit !== null && tidy !== text(field) && tidy !== '' && measureField(tidy) <= limit;
       if (fits && !stillFailing(input, field, tidy, ['too_long'])) {
         fixes.push({
           ...common,

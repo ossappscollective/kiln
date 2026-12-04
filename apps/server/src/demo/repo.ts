@@ -8,8 +8,11 @@ import type {
   CiRunPage,
   CiWorkflow,
   DispatchResult,
+  HistoryApi,
   ListWorkflowRunsOptions,
+  RangeFiles,
 } from '@kiln/connectors';
+import { rangeFilesFromApi } from '@kiln/connectors';
 import { FakeCi } from '../modules/ci/test-helpers.ts';
 import { BlobRepo } from '../modules/publish/test-helpers.ts';
 import { type ArtifactKind, artifactZip, sha256Hex } from './artifacts.ts';
@@ -22,6 +25,7 @@ import {
   PLAY_LOCALES,
   playTexts,
 } from './content.ts';
+import { demoWebsiteCommits } from './custom.ts';
 import { featureGraphicPng, iconPng, screenshotPng } from './images.ts';
 import type { DemoBuild, DemoWorld } from './world.ts';
 
@@ -266,7 +270,23 @@ export class DemoRepo extends BlobRepo {
       { name: 'notes-ios-3.4.0-166', sha: SHA(1) },
       { name: 'notes-android-3.4.0-238', sha: SHA(2) },
       { name: 'weather-ios-2.9.0-413', sha: SHA(3) },
+      // Release tags in the plain naming (a leading v): the release links page proposes them for the store versions of the demo apps.
+      { name: 'v3.3.0', sha: SHA(21) },
+      { name: 'v3.4.0', sha: SHA(22) },
+      { name: 'v2.8.1', sha: SHA(23) },
     ];
+    // The date of each of those tags (the GitHub path gets it from the commit), so a release can be dated by its tag.
+    for (const [n, daysAgo] of [
+      [21, 61],
+      [22, 20],
+      [23, 14],
+    ] as const)
+      this.ci.commits.set(SHA(n), {
+        sha: SHA(n),
+        message: `Release commit ${n}`,
+        parents: [],
+        committedAt: t0 - daysAgo * DAY,
+      });
     this.ci.releases = [
       {
         id: '1',
@@ -684,10 +704,92 @@ export class DemoRepo extends BlobRepo {
   listTags = (options?: { maxPages?: number; signal?: AbortSignal }) => this.ci.listTags(options);
   listMatchingTags = (prefix: string, options?: { signal?: AbortSignal }) =>
     this.ci.listMatchingTags(prefix, options);
-  getCommit = (ref: string, signal?: AbortSignal) => this.ci.getCommit(ref, signal);
   listReleases = (options?: { maxPages?: number; signal?: AbortSignal }) =>
     this.ci.listReleases(options);
+  /**
+   * GitHub's commit list of a branch, optionally of the commits that changed a folder and only since a time: the demo's website commits (custom.ts), merge commits none.
+   * What a git source of the Lifecycle reads when there is no clone (docs/adr/0078-custom-sources.md).
+   */
+  async listCommits(options: { path?: string; since?: number } = {}) {
+    const folder = options.path === undefined ? null : `${options.path.replace(/\/$/, '')}/`;
+    const commits = demoWebsiteCommits(this.world.seededAt)
+      .filter((c) => options.since === undefined || c.at >= options.since)
+      .filter((c) => folder === null || c.paths.some((p) => p.startsWith(folder)))
+      .map((c) => ({
+        sha: c.sha,
+        message: `${c.subject}\n\nA message body Kiln never keeps.`,
+        committedAt: c.at,
+        parents: 1,
+      }));
+    return { commits, truncated: false };
+  }
+  /** A commit of the website's folders answers with its message (read when a person opens a day of the Website lane), any other as the CI fake does. */
+  getCommit = async (ref: string, signal?: AbortSignal) => {
+    const own = demoWebsiteCommits(this.world.seededAt).find((c) => c.sha === ref);
+    return own
+      ? { sha: own.sha, message: own.subject, parents: [], committedAt: own.at }
+      : this.ci.getCommit(ref, signal);
+  };
   compareCommits = (base: string, head: string) => this.ci.compareCommits(base, head);
+  compareFiles = (base: string, head: string) => this.ci.compareFiles(base, head);
+
+  /**
+   * The files a release changed and which commit changed each (docs/adr/0076-suspects.md), as a local clone would answer, for the demo's range v3.3.0 to v3.4.0 of Demo
+   * Notes: the commits touch `NoteListView.swift` and `SharedFolderView.swift`, the files the simulated tracker's stack frames name, so the suspects panel has file
+   * matches to show (the third issue's file, `NoteCell.swift`, is not in the range: a lead with no file match). Any other range answers as GitHub's compare would.
+   */
+  async readRangeFiles(
+    from: string,
+    to: string,
+    options: { limit?: number; signal?: AbortSignal } = {},
+  ): Promise<RangeFiles> {
+    if (from !== 'v3.3.0' || to !== 'v3.4.0')
+      return rangeFilesFromApi(this as unknown as HistoryApi, from, to, options);
+    const t0 = this.world.seededAt;
+    const commit = (
+      n: number,
+      daysAgo: number,
+      author: string,
+      subject: string,
+      paths: string[],
+    ) => ({
+      // A distinct short form for each commit (the shared SHA helper repeats one word, so the first seven characters would all look alike).
+      sha: (0xa41f9c2 + n * 7919).toString(16).padStart(7, '0').repeat(6).slice(0, 40),
+      author,
+      at: t0 - daysAgo * DAY,
+      subject,
+      files: paths.length,
+      paths,
+    });
+    const commits = [
+      commit(34, 21, 'Ada Demo', 'NoteListView: reuse the list controller', [
+        'ios/DemoNotes/Notes/NoteListView.swift',
+        'ios/DemoNotes/Notes/NoteListViewModel.swift',
+      ]),
+      commit(33, 22, 'Grace Demo', 'Notes: shared folders and invitation links', [
+        'ios/DemoNotes/Notes/NoteStore.swift',
+        'ios/DemoNotes/Notes/SharedFolderView.swift',
+      ]),
+      commit(32, 24, 'Sam Demo', 'Settings: dark icon variants', [
+        'ios/DemoNotes/Settings/IconPicker.swift',
+        'ios/DemoNotes/Settings/Assets.xcassets/DarkIcon.imageset/Contents.json',
+      ]),
+    ];
+    const files = [...new Set(commits.flatMap((c) => c.paths))].sort();
+    return {
+      from,
+      to,
+      fromSha: SHA(21),
+      toSha: SHA(22),
+      files,
+      filesTotal: files.length,
+      filesTruncated: false,
+      commits,
+      total: commits.length,
+      commitsTruncated: false,
+      commitPaths: 'git',
+    };
+  }
 
   // ---- persistence -------------------------------------------------------------------------------------------------------
 

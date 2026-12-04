@@ -184,7 +184,6 @@ const SKIP_LABELS: Record<PullSkipReason, string> = {
   repo_ahead: k('listing:pull.skip.repoAhead'),
   missing_in_store: k('listing:pull.skip.missingInStore'),
   identical: k('listing:pull.skip.identical'),
-  over_limit: k('listing:pull.skip.overLimit'),
   locale_not_in_repo: k('listing:pull.skip.localeNotInRepo'),
   locale_ambiguous: k('listing:pull.skip.localeAmbiguous'),
   locale_invalid: k('listing:pull.skip.localeInvalid'),

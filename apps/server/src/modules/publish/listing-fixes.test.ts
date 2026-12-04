@@ -32,11 +32,26 @@ const IOS = {
 };
 const fixes = (appId: string) => `/apps/${appId}/listing/fixes`;
 
+/**
+ * The store holds a keyword field that fits and the person has STAGED the long one: a text the store holds is never "too long" (it
+ * accepted it), so the findings, and the fixes for them, are about what is staged.
+ */
 async function bootIos(db: Parameters<typeof bootStaged>[0], texts: Record<string, string> = IOS) {
   const t = await bootStaged(db);
   const app = await t.addApp('ios');
-  t.readStores.ios.listing = iosListing({ 'en-US': texts });
+  t.readStores.ios.listing = iosListing({ 'en-US': { ...texts, keywords: 'notes,journal' } });
   assert.equal((await t.call(t.owner, 'POST', `/apps/${app}/sync`)).status, 200);
+  assert.equal(
+    (
+      await t.stageText(app, {
+        locale: 'en-US',
+        field: 'keywords',
+        from: 'local',
+        value: texts.keywords ?? '',
+      })
+    ).status,
+    200,
+  );
   return { t, app };
 }
 
@@ -48,7 +63,7 @@ dbTest(
     assert.equal(read.status, 200, read.text);
     const fit = read.body.locales[0].fixes.find((f: { id: string }) => f.id === 'keywords_fit');
     assert.ok(fit?.after && fit.removed.length > 0);
-    assert.equal(read.body.afterPending, null);
+    assert.equal(read.body.afterPending.counts.problems, 1, 'the staged text is too long');
     const expected = analyzeFixes({
       platform: 'ios',
       store: 'app_store',
@@ -75,9 +90,6 @@ dbTest(
     assert.equal(t.built.length, 0, 'nothing reached a store');
 
     const after = await t.call(t.owner, 'GET', fixes(app));
-    assert.ok(
-      after.body.afterPending.resolved.some((id: string) => id.includes(':too_long:keywords')),
-    );
     assert.equal(after.body.afterPending.counts.problems, 0);
     assert.equal(after.body.locales[0].staged[0].field, 'keywords');
     assert.equal(
@@ -124,7 +136,7 @@ dbTest(
       409,
     );
     assert.equal((await stage({ locale: 'en-US', field: 'keywords', fixId: 'nope' })).status, 409);
-    assert.equal((await t.rows(app)).length, 0, 'nothing was staged');
+    assert.equal((await t.rows(app)).length, 1, 'nothing was staged but the long keywords');
     assert.equal(
       (await stage({ locale: 'en-US', field: 'keywords', fixId: 'keywords_fit' })).status,
       200,
@@ -143,11 +155,23 @@ dbTest(
     t.readStores.android.listing = playListing({
       'en-US': {
         title: 'Pocket Notes',
-        short_description: 'Write, plan and remember everything in one tidy place. '.repeat(2),
+        short_description: 'Write, plan and remember.',
         full_description: 'Long text.',
       },
     });
     assert.equal((await t.call(t.owner, 'POST', `/apps/${app}/sync`)).status, 200);
+    // the store holds a text that fits; the person staged one that is too long
+    assert.equal(
+      (
+        await t.stageText(app, {
+          locale: 'en-US',
+          field: 'short_description',
+          from: 'local',
+          value: 'Write, plan and remember everything in one tidy place. '.repeat(2),
+        })
+      ).status,
+      200,
+    );
     const read = await t.call(t.owner, 'GET', fixes(app));
     assert.deepEqual(
       read.body.locales[0].fixes.map((f: { id: string }) => f.id),

@@ -380,16 +380,12 @@ const usageCharacters = {
   plain: k('repositories:usage.characters'),
   withMax: k('repositories:usage.charactersMax'),
 };
-const usageBytes = {
-  plain: k('repositories:usage.bytes'),
-  withMax: k('repositories:usage.bytesMax'),
-};
 
 export type FieldUsage = {
   count: number;
   max?: number;
   min?: number;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   over: boolean;
   under: boolean;
   /** "12 / 30 characters", or "12 characters" when the store states no limit. */
@@ -401,10 +397,12 @@ export function fieldUsage(
   spec: Pick<ListingFieldSpec, 'maxLength' | 'minLength' | 'unit'>,
   value: string,
 ): FieldUsage {
-  const count = measureField(spec, value);
+  const count = measureField(value);
   const { maxLength: max, minLength: min, unit } = spec;
-  const keys = unit === 'bytes' ? usageBytes : usageCharacters;
-  const text = max === undefined ? t(keys.plain, { count }) : t(keys.withMax, { count, max });
+  const text =
+    max === undefined
+      ? t(usageCharacters.plain, { count })
+      : t(usageCharacters.withMax, { count, max });
   return {
     count,
     ...(max === undefined ? {} : { max }),

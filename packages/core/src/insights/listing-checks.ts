@@ -6,7 +6,7 @@
 // field with its wasted space removed (`analyzeKeywordField`), because it changes no meaning; the rest is advice a person acts on.
 
 import { analyzeKeywordField, languageOf } from '../aso/aso.ts';
-import { type ListingStore, measureField } from '../listing/listing.ts';
+import { isOverLimit, type ListingStore, measureField } from '../listing/listing.ts';
 import { requiredFieldsOf, textLimitOf } from '../listing-facts/text.ts';
 import { languageKey } from './countries.ts';
 
@@ -62,6 +62,8 @@ export type CheckLocaleText = {
   locale: string;
   /** Store field id to text; a field the store page lacks is absent. */
   fields: Record<string, string | undefined>;
+  /** The text the store holds for this locale (live): a text identical to its own is never too long (`isOverLimit`). Absent: none is known. */
+  held?: Record<string, string | undefined> | undefined;
   /** Whether this locale has screenshots of its own; null or absent when the data does not say. */
   hasScreenshots?: boolean | null | undefined;
 };
@@ -133,8 +135,8 @@ function checkLocale(
     if (field === null) continue;
     const limit = textLimitOf(store, field);
     if (limit === null || limit.max === null) continue;
-    const used = measureField(limit.spec, text(field));
-    if (used > limit.max)
+    const used = measureField(text(field));
+    if (isOverLimit(limit.max, text(field), entry.held?.[field]))
       add('too_long', field, limit.maxVerified ? 'problem' : 'warning', {
         used,
         limit: limit.max,
@@ -154,7 +156,7 @@ function checkLocale(
     const limit = textLimitOf(store, field);
     const value = text(field).trim();
     if (limit === null || limit.max === null || value === '') return;
-    const used = measureField(limit.spec, value);
+    const used = measureField(value);
     if (used < limit.max * UNDERUSED)
       add(code, field, severity, { used, limit: limit.max, unit: limit.unit });
   };
@@ -172,9 +174,11 @@ function checkLocale(
       });
       const fixValue = report.compacted;
       const fix =
-        report.savedBytes > 0 && fixValue !== '' ? { field: 'keywords', value: fixValue } : null;
-      if (report.separatorBytes > 0)
-        add('keywords_spaces', 'keywords', 'warning', { saved: report.separatorBytes }, fix);
+        report.savedCharacters > 0 && fixValue !== ''
+          ? { field: 'keywords', value: fixValue }
+          : null;
+      if (report.separatorCharacters > 0)
+        add('keywords_spaces', 'keywords', 'warning', { saved: report.separatorCharacters }, fix);
       if (report.duplicates.length > 0)
         add(
           'keywords_duplicate',
@@ -196,14 +200,14 @@ function checkLocale(
         );
       }
       if (
-        report.bytes <= report.max &&
-        report.bytes < report.max * 0.7 &&
+        report.characters <= report.max &&
+        report.characters < report.max * 0.7 &&
         report.terms.length > 0
       ) {
         add('keywords_underused', 'keywords', 'tip', {
-          used: report.bytes,
+          used: report.characters,
           limit: report.max,
-          unit: 'bytes',
+          unit: 'characters',
         });
       }
     }

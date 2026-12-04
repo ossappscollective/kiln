@@ -88,6 +88,8 @@ export type SettingsForm = {
   syncEnabled: boolean;
   /** Minutes between two refreshes of one app, as text (a choice of the list, or the server's own value). */
   syncIntervalMinutes: string;
+  /** Watches follow the changes that reach a store (on by default; docs/adr/0077-watches.md). */
+  watchesEnabled: boolean;
 };
 
 export const KEYS = {
@@ -107,6 +109,7 @@ export const KEYS = {
   analyticsBucketId: 'analytics.playBucketId',
   syncEnabled: 'sync.enabled',
   syncIntervalMinutes: 'sync.intervalMinutes',
+  watchesEnabled: 'watches.enabled',
 } as const;
 
 /** The intervals Settings offers, in minutes (the API accepts 5 to 10080). */
@@ -188,6 +191,7 @@ export function formFromSettings(values: Record<string, SettingValue>): Settings
     analyticsBucketId: String(values[KEYS.analyticsBucketId] ?? ''),
     syncEnabled: values[KEYS.syncEnabled] !== false,
     syncIntervalMinutes: String(values[KEYS.syncIntervalMinutes] ?? 30),
+    watchesEnabled: values[KEYS.watchesEnabled] !== false,
   };
 }
 
@@ -295,6 +299,7 @@ export function settingsChanges(
       normalizeBucketId(form.analyticsBucketId) ?? form.analyticsBucketId.trim(),
     [KEYS.syncEnabled]: form.syncEnabled,
     [KEYS.syncIntervalMinutes]: Number(form.syncIntervalMinutes),
+    [KEYS.watchesEnabled]: form.watchesEnabled,
   };
   const out: Record<string, SettingValue> = {};
   for (const key of Object.keys(next)) {

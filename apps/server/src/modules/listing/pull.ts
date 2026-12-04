@@ -96,7 +96,6 @@ export type SkipReason =
   | 'repo_ahead'
   | 'missing_in_store'
   | 'identical'
-  | 'over_limit'
   | 'locale_not_in_repo'
   | 'locale_ambiguous'
   | 'locale_invalid'
@@ -342,20 +341,14 @@ export function planPull(input: PullPlanInput): PullPlan {
         status = verdict === 'store-ahead' ? 'store-ahead' : 'diverged';
         if (verdict !== 'store-ahead' && verdict !== 'diverged') continue;
       }
-      // The store's limits. A value that is over a limit is reported and not pulled, never shortened.
-      const found = validateListing(
-        toListing(platform, new Map([[fieldKey(repoLocale, field), after]])),
-      ).filter((p) => p.locale === repoLocale && p.field === field);
-      problems.push(...found);
-      const tooLong = found.find((p) => p.code === 'too_long' && p.severity === 'error');
-      if (tooLong) {
-        skipped.push({
-          ...at,
-          reason: 'over_limit',
-          message: `${tooLong.message} It was not pulled and was not shortened.`,
-        });
-        continue;
-      }
+      // The store's limits, as advice on what was written. `after` is the store's own text: the store holds it, so it is judged against
+      // itself and is never "too long" (`isOverLimit`): it is pulled as it is, never shortened.
+      const stored = toListing(platform, new Map([[fieldKey(repoLocale, field), after]]));
+      problems.push(
+        ...validateListing(stored, stored).filter(
+          (p) => p.locale === repoLocale && p.field === field,
+        ),
+      );
       changes.push({
         locale,
         repoLocale,

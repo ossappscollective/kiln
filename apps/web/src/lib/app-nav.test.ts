@@ -19,7 +19,7 @@ import {
   withView,
   workspaceRail,
 } from './app-nav.ts';
-import { appSectionDefs, parseAppAddress } from './app-scope.ts';
+import { appAddress, appSectionDefs, parseAppAddress } from './app-scope.ts';
 import { t } from './i18n/t.ts';
 
 const all = () => true;
@@ -42,14 +42,23 @@ test('Reviews has a TestFlight view for Apple apps only, with the reviews right'
   );
 });
 
-test('the left panel has exactly seven entries, in order, and no pending changes', () => {
+test('the left panel has exactly eight entries, in order, and no pending changes', () => {
   assert.deepEqual(
     primaryNav.map((e) => t(e.labelKey)),
-    ['Overview', 'Releases', 'Store listing', 'Products', 'Reviews', 'Insights', 'Builds'],
+    [
+      'Overview',
+      'Releases',
+      'Store listing',
+      'Products',
+      'Reviews',
+      'Insights',
+      'Lifecycle',
+      'Builds',
+    ],
   );
   assert.deepEqual(
     visibleNav(all).map((e) => e.id),
-    ['dashboard', 'releases', 'listing', 'products', 'reviews', 'insights', 'builds'],
+    ['dashboard', 'releases', 'listing', 'products', 'reviews', 'insights', 'lifecycle', 'builds'],
   );
   assert.ok(primaryNav.every((e) => isIconName(e.icon)));
   // Every entry is a page an address can name, with the same right.
@@ -81,6 +90,26 @@ test('an old page highlights the entry that holds it now; pending and settings h
   assert.equal(navEntryOf('settings'), null);
   assert.equal(navEntryOf('reviews'), 'reviews');
   assert.equal(navEntryOf('products'), 'products');
+  // Lifecycle is a page of its own: it is not a view of Insights, and the Insights Timeline tab is not redirected to it.
+  assert.equal(navEntryOf('lifecycle'), 'lifecycle');
+  assert.equal(canonicalSection('lifecycle'), 'lifecycle');
+  assert.equal(canonicalAppHash('#/portfolio/a1/lifecycle'), null);
+  assert.equal(canonicalAppHash('#/portfolio/a1/insights?view=timeline'), null);
+  assert.equal(viewsFor('lifecycle', all).length, 0);
+  assert.equal(parseAppAddress('#/portfolio/a1/lifecycle')?.section, 'lifecycle');
+  assert.equal(appAddress('a1', 'lifecycle', 'ios'), '#/portfolio/a1/lifecycle?platform=ios');
+  assert.equal(pageTitle('lifecycle'), 'Lifecycle');
+});
+
+test('Lifecycle is read with analytics: a role that reads analytics sees it, one that does not does not', () => {
+  assert.deepEqual(
+    visibleNav((a) => a === 'analytics.read').map((e) => e.id),
+    ['insights', 'lifecycle'],
+  );
+  assert.equal(
+    visibleNav((a) => a === 'apps.read').some((e) => e.id === 'lifecycle'),
+    false,
+  );
 });
 
 test('the workspace rail: All apps, Inbox, Settings, and the rest in a collapsed group', () => {

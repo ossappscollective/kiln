@@ -2,11 +2,18 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Database } from '@kiln/db';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../http.ts';
+import type { FeedNet } from '../modules/custom-sources/read.ts';
+import { syncSource } from '../modules/custom-sources/sync.ts';
+import { createTrackerSyncHandler } from '../modules/error-tracker/index.ts';
+import { runWatches } from '../modules/watches/service.ts';
+import type { RepoContext } from '../services/repositories.ts';
 import { seedAlertRules, seedAlerts } from './alerts.ts';
 import { DEMO_WORKSPACE_NAME } from './config.ts';
 import { COMPETITORS, DEMO_APPS, type DemoApp, KEYWORDS, type Platform } from './content.ts';
+import { DEMO_FEED_URL, DEMO_SOCIAL_POSTS } from './custom.ts';
 import { REPO } from './repo.ts';
 import { DEMO_USERS } from './routes.ts';
+import { DEMO_TRACKER_GLITCHTIP, DEMO_TRACKER_SENTRY, DEMO_TRACKER_TOKEN } from './tracker.ts';
 import type { DemoWorld } from './world.ts';
 
 const DAY = 86_400_000;
@@ -66,6 +73,10 @@ export async function seedDemo(input: {
   app: Hono<AppEnv>;
   db: Database;
   world: DemoWorld;
+  /** The master key and the network of the simulated error trackers: with them the seed reads the trackers once, so the Lifecycle page has their numbers at once. */
+  tracker?: { masterKey: Buffer; fetch: typeof fetch };
+  /** The repository context and the feed network of the outside sources (custom.ts): with them the seed reads the website's commits and the blog once, so the Lifecycle page opens with their lanes. */
+  custom?: { repo: RepoContext; feedNet: FeedNet };
   log?: (m: string) => void;
 }): Promise<SeedResult> {
   const { app, db, world } = input;
@@ -316,7 +327,7 @@ export async function seedDemo(input: {
   for (const [k, id] of Object.entries(apps)) {
     const [key, platform] = k.split(':') as [string, Platform];
     // Reviews belong to the record that owns the store app (a macOS record sharing an iOS store id owns none).
-    if (platform === 'macos' && key === 'notes') continue;
+    if (platform === 'macos' && (key === 'notes' || key === 'focus')) continue;
     await soft(`reviews ${k}`, call('POST', `/apps/${id}/reviews/sync`));
   }
   log('sync');
@@ -356,6 +367,147 @@ export async function seedDemo(input: {
     }
   }
   log('analytics');
+
+  // ---- error trackers: Demo Notes (iOS) reads a Sentry with release health, Demo Weather (iOS) a GlitchTip without it (tracker.ts) ---------------------------------
+  if (input.tracker) {
+    at(0, -0.75);
+    const sentryCred = await cred(
+      'error_tracker',
+      'Demo Sentry (simulated)',
+      JSON.stringify({ baseUrl: DEMO_TRACKER_SENTRY, token: DEMO_TRACKER_TOKEN }),
+    );
+    const glitchtipCred = await cred(
+      'error_tracker',
+      'Demo GlitchTip (simulated)',
+      JSON.stringify({ baseUrl: DEMO_TRACKER_GLITCHTIP, token: DEMO_TRACKER_TOKEN }),
+    );
+    const sync = createTrackerSyncHandler({
+      db,
+      masterKey: input.tracker.masterKey,
+      now: world.now,
+      net: { fetch: input.tracker.fetch },
+    });
+    for (const [key, credentialId, organization, projectId] of [
+      ['notes:ios', sentryCred, 'demo-studio', '11'],
+      ['weather:ios', glitchtipCred, 'demo-studio', '3'],
+    ] as const) {
+      const id = apps[key];
+      if (!id) continue;
+      const done = await soft(
+        `tracker link ${key}`,
+        call('PUT', `/apps/${id}/error-tracker`, { credentialId, organization, projectId }),
+      );
+      if (!done) continue;
+      // The link queued a first sync as a job; the seed reads now instead, and drops the queued job, so the demo opens with the numbers.
+      await db.execute("DELETE FROM jobs WHERE queue = 'error_tracker.sync' AND status = 'queued'");
+      await sync({ workspaceId, appId: id, requestedBy: 'demo' }, {
+        id: 'seed',
+        attempts: 1,
+      } as never);
+    }
+    log('error trackers');
+
+    // Release links (docs/adr/0073-release-identity.md): the demo's releases are tagged `v<version>` (repo.ts), so the story has a commit range to look at. A person's link
+    // for 3.3.0 (the store lists only the live version) gives 3.4.0 a release before it, and the confirmed links date both releases by their tags, the day the tracker says
+    // the new release went live. The suspects panel (docs/adr/0076-suspects.md) then has a range whose files match the stack frames of the simulated tracker.
+    const notesLinked = apps['notes:ios'];
+    if (notesLinked) {
+      await soft(
+        'release link notes 3.3.0',
+        call('PUT', `/apps/${notesLinked}/release-links/3.3.0`, { gitTag: 'v3.3.0' }),
+      );
+      await soft(
+        'release link notes 3.4.0',
+        call('POST', `/apps/${notesLinked}/release-links/3.4.0/confirm`),
+      );
+    }
+    const weatherLinked = apps['weather:ios'];
+    if (weatherLinked)
+      await soft(
+        'release link weather 2.8.1',
+        call('POST', `/apps/${weatherLinked}/release-links/2.8.1/confirm`),
+      );
+  }
+
+  // A note of a person's own, four days after Demo Weather's 2.8.1 reached the store: another change inside the windows of its watch, so the demo shows an overlap
+  // (the watch says it cannot tell the two apart) next to a clean one for Demo Notes.
+  at(0, -0.7);
+  const weatherTimeline = apps['weather:ios'];
+  if (weatherTimeline)
+    await soft(
+      'timeline note weather',
+      call('POST', `/apps/${weatherTimeline}/timeline/events`, {
+        kind: 'campaign',
+        day: new Date(T - 10 * DAY).toISOString().slice(0, 10),
+        title: 'Rain-alert campaign',
+      }),
+    );
+
+  // ---- custom sources (docs/adr/0078-custom-sources.md): Demo Notes' website (git folder `docs-site/`), social posts (pushed in) and blog (a feed) ------------------------------
+  at(0, -0.65);
+  const notesCustom = apps['notes:ios'];
+  if (notesCustom && input.custom) {
+    const base = `/apps/${notesCustom}/custom-sources`;
+    const jobsBefore = "DELETE FROM jobs WHERE queue = 'custom_sources.sync' AND status = 'queued'";
+    const website = await soft(
+      'custom source website',
+      call('POST', base, {
+        name: 'Website',
+        type: 'git_path',
+        config: { paths: ['docs-site/'] },
+        colour: 'c2',
+        lane: 'Website',
+      }),
+    );
+    const social = await soft(
+      'custom source social',
+      call('POST', base, { name: 'Social posts', type: 'ingest', colour: 'c4', lane: 'Social' }),
+    );
+    const blog = await soft(
+      'custom source blog',
+      call('POST', base, {
+        name: 'Blog',
+        type: 'feed',
+        config: { url: DEMO_FEED_URL },
+        colour: 'c3',
+        lane: 'Blog',
+      }),
+    );
+    // The creation queued a first read of each polled source as a job; the seed reads now instead, and drops the queued jobs, so the demo opens with their marks.
+    await db.execute(jobsBefore);
+    const ctx = { db, now: world.now, repo: input.custom.repo, feedNet: input.custom.feedNet };
+    for (const created of [website, blog]) {
+      const id = created?.source?.id as string | undefined;
+      if (!id) continue;
+      const done = await syncSource(ctx, { workspaceId, sourceId: id });
+      if (!done.ok) warnings.push(`custom source read: ${done.code}`);
+    }
+    const socialId = social?.source?.id as string | undefined;
+    if (socialId)
+      for (const post of DEMO_SOCIAL_POSTS)
+        await soft(
+          'custom mark',
+          call('POST', `${base}/${socialId}/ingest`, {
+            title: post.title,
+            day: new Date(T - post.days * DAY).toISOString().slice(0, 10),
+            url: post.url,
+            kind: post.kind,
+            externalId: post.externalId,
+          }),
+        );
+  }
+  log('custom sources');
+
+  // ---- watches (docs/adr/0077-watches.md): the pass the scheduler runs, once, so the Lifecycle page and the dashboard open with the follow-ups of the demo's changes ----------
+  at(0, -0.6);
+  for (const [k, id] of Object.entries(apps)) {
+    try {
+      await runWatches({ db, now: world.now }, { workspaceId, appId: id });
+    } catch (error) {
+      warnings.push(`watches ${k}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  log('watches');
 
   // ---- CI: read the runs so they are stored; the in-progress and the stalled one come from the repository fake --------------------
   at(0, -0.5);

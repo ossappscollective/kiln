@@ -32,5 +32,10 @@ export const NOT_A_CACHE: Record<string, string> = {
   'modules/listing/sources.ts:cache':
     'a memo of the files read during ONE readListings call: dies with the call, never served to another',
   'services/app-icons.ts:inflight': 'work in flight (single flight), empty when it ends',
-  'services/sync-pipeline.ts:active': 'running sync feeds (live state of this process)',
+  'services/job-progress.ts:running': 'runs in progress (live state of this process)',
+  'services/job-progress.ts:finished':
+    'the last runs that ended, kept a day: a log of what this process did, not a read of a fact',
+  'services/job-progress.ts:lastFinished':
+    'when the last run of a kind and app ended: the same log',
+  'modules/activity/service.ts:kindOf': 'static lookup table',
 };

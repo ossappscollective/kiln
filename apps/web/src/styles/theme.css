@@ -82,6 +82,19 @@
   --viz-2: #c96a00;
   --viz-mid: #7a54e6;
   --viz-end: #c96a00;
+  /* Lifecycle: one colour per vital, the same solids on both surfaces (validated as a categorical palette, see lib/tokens.ts) */
+  --s1: #3987e5;
+  --s2: #d95926;
+  --s3: #199e70;
+  --s4: #c98500;
+  --s5: #d55181;
+  /* Custom sources: one colour per outside source (lane markers and legend keys on the Lifecycle page), the same solids on both surfaces */
+  --src1: #0c8fa6;
+  --src2: #8d5fe0;
+  --src3: #d0443e;
+  --src4: #7b9a10;
+  --src5: #a8683c;
+  --src6: #6b7fa6;
   /* loading shimmer */
   --skeleton-from: #eceefb;
   --skeleton-to: #f5f6fd;
@@ -201,6 +214,19 @@
   --viz-2: #ffb04a;
   --viz-mid: #a98bff;
   --viz-end: #ffb04a;
+  /* Lifecycle: one colour per vital, the same solids on both surfaces (validated as a categorical palette, see lib/tokens.ts) */
+  --s1: #3987e5;
+  --s2: #d95926;
+  --s3: #199e70;
+  --s4: #c98500;
+  --s5: #d55181;
+  /* Custom sources: one colour per outside source (lane markers and legend keys on the Lifecycle page), the same solids on both surfaces */
+  --src1: #0c8fa6;
+  --src2: #8d5fe0;
+  --src3: #d0443e;
+  --src4: #7b9a10;
+  --src5: #a8683c;
+  --src6: #6b7fa6;
   /* loading shimmer */
   --skeleton-from: #181d45;
   --skeleton-to: #232a63;
@@ -319,6 +345,19 @@
     --viz-2: #ffb04a;
     --viz-mid: #a98bff;
     --viz-end: #ffb04a;
+    /* Lifecycle: one colour per vital, the same solids on both surfaces (validated as a categorical palette, see lib/tokens.ts) */
+    --s1: #3987e5;
+    --s2: #d95926;
+    --s3: #199e70;
+    --s4: #c98500;
+    --s5: #d55181;
+  /* Custom sources: one colour per outside source (lane markers and legend keys on the Lifecycle page), the same solids on both surfaces */
+  --src1: #0c8fa6;
+  --src2: #8d5fe0;
+  --src3: #d0443e;
+  --src4: #7b9a10;
+  --src5: #a8683c;
+  --src6: #6b7fa6;
     /* loading shimmer */
     --skeleton-from: #181d45;
     --skeleton-to: #232a63;

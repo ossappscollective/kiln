@@ -243,6 +243,12 @@ export class FakeCi implements CiClient {
     if (error) throw error;
     return { releases: this.releases, truncated: false, pages: 1 };
   }
+  /** The files `compareFiles` answers (a test sets them). */
+  compareFilesList: { files: string[]; truncated: boolean } = { files: [], truncated: false };
+  async compareFiles(base: string, head: string) {
+    this.calls.push({ name: 'compareFiles', args: [base, head] });
+    return this.compareFilesList;
+  }
   async compareCommits(base: string, head: string) {
     this.calls.push({ name: 'compareCommits', args: [base, head] });
     const error = this.errors.compare.shift();

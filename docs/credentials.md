@@ -172,6 +172,14 @@ connection test asks Expo who the token belongs to and which accounts it can see
 [spikes/credential-guides-unverified.md](spikes/credential-guides-unverified.md)). The tool only reads project details with it for
 now, but the token can do whatever its role can, so keep it private. Docs: https://docs.expo.dev/accounts/programmatic-access/
 
+## Error tracker (Sentry, GlitchTip, Bugsink)
+
+One credential of the kind **Error tracker** (`error_tracker`) per tracker: its **address** (https; a private address needs `KILN_TRACKER_ALLOW_PRIVATE_URLS`) and a **read-only API token**, and optionally the backend
+(`sentry`, `glitchtip`, `bugsink`; empty means detected). It works like an MCP configuration ([api/error-tracker](api/error-tracker.md), [ADR 0075](adr/0075-error-tracker.md)): then each app picks its organisation and
+project. The secret is stored encrypted, bound to its owner and never returned; only the address (not secret) is shown. The connection test asks which backend answers, which projects the token sees, and says what
+will and will not be shown. Scopes: Sentry `org:read`, `project:read`, `event:read`; GlitchTip and Bugsink read scopes only. Never a token that can write. Sentry and Bugsink are **UNVERIFIED**
+([spike](spikes/error-tracker-glitchtip.md)).
+
 ## RevenueCat secret API key
 
 RevenueCat ([api/revenuecat](api/revenuecat.md), [ADR 0039](adr/0039-revenuecat.md)) needs a **V2 secret API key** of the kind **RevenueCat

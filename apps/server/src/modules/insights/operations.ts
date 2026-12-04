@@ -64,6 +64,14 @@ export const insightsOperations: Draft[] = [
     description:
       'Computed on read from stored analytics, reviews, keyword ranks and the live store page; asks no store and uses no AI. Cards are sorted problems first. `skipped` lists the rules that could not run and why (data absent or the role may not read it). Dismissed cards are left out and counted in `hiddenCount`; `includeHidden=1` returns them too. A role sees only the rules whose data it may read.',
     risk: 'read',
+    mcp: {
+      tool: 'get_insight_cards',
+      description:
+        'The Insights cards of an app: what changed, what is wrong and what to do, problems first, each with its category, severity, numbers, evidence and the place in Kiln to act. `skipped` lists the rules that could not run and why.',
+      units:
+        'Computed on read from stored analytics, reviews, keyword ranks and the live store page; no store is asked. A role sees only the rules whose data it may read.',
+      untrusted: ['term', 'name', 'title', 'text', 'value'],
+    },
     access: { action: 'analytics.read' },
     appScope: { kind: 'param', name: 'appId' },
     query: z.object({ includeHidden: z.enum(['1']).optional() }),
@@ -106,6 +114,13 @@ export const insightsOperations: Draft[] = [
     description:
       'Downloads of the last 28 days by country (App Store only: Google Play reports Kiln reads carry no country split), joined with a maintained table of the main language per country, and the locales of the live store page. `unavailable` says why there is no table: `no_countries`, `no_listing` (the live page was never read) or `no_access`.',
     risk: 'read',
+    mcp: {
+      tool: 'get_download_countries',
+      description:
+        'New downloads of the last 28 days by country, with the main language of each country and whether the live store page covers that language: where the store listing is not localised for the people who download.',
+      units:
+        'App Store only (Google Play reports carry no country split). `unavailable` says why there is no table (`no_countries`, `no_listing`, `no_access`).',
+    },
     access: { action: 'analytics.read' },
     appScope: { kind: 'param', name: 'appId' },
     responses: {
@@ -163,6 +178,14 @@ export const insightsOperations: Draft[] = [
     description:
       'Computed on read from the stored copy of the live store page (field lengths against the store limits, wasted keyword space, a subtitle that repeats the name, untranslated text, missing screenshots). `unavailable` is `no_listing` when the live page was never read. A finding has `code` and `params` for the sentence, a `severity` (`problem`, `warning`, `tip`) and, only for some, `fix` (the field and the rewritten text). Nothing is sent to a store.',
     risk: 'read',
+    mcp: {
+      tool: 'get_listing_checks',
+      description:
+        'Checks of the live store page per locale: a score, findings (a limit exceeded, wasted keyword space, a subtitle that repeats the name, untranslated text, missing screenshots) with their severity, and a rewritten text where one is safe. Also the way to see which locales are untranslated or incomplete.',
+      units:
+        '`counts.problems` makes a card red; warnings and tips are advice. Lengths are against the store limits of that field. `unavailable: no_listing` means the live page was never read.',
+      untrusted: ['text', 'value', 'fix', 'before', 'after'],
+    },
     access: { action: 'listing.read' },
     appScope: { kind: 'param', name: 'appId' },
     responses: {

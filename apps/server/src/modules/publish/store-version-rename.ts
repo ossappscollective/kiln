@@ -5,7 +5,7 @@ import {
   VersionOutcomeUnknownError,
   type VersionRenameResult,
 } from '@kiln/connectors';
-import { createReleaseRules, type Platform, sameVersion } from '@kiln/core';
+import { createReleaseRules, type Platform, sameVersion, versionBarOf } from '@kiln/core';
 import { coded } from '../../i18n/problem.ts';
 import { getApp, type ManagedApp } from '../../services/apps.ts';
 import { emitCacheEvent } from '../../services/cache-registry.ts';
@@ -16,7 +16,9 @@ import {
   type Actor,
   audit,
   clearUnknown,
-  liveVersionOf,
+  factsOf,
+  type KnownTime,
+  knownTimesOf,
   mapped,
   markUnknown,
   RENAME_ACTION,
@@ -64,7 +66,11 @@ export function renameTarget(state: VersionListState): StoreVersionRow | null {
  * The refusals of a rename. The string is judged by the rule of the create (`createReleaseRules`, @kiln/core) against every version
  * except the one being renamed: it may not exist elsewhere and has to be higher than the newest version that cannot be edited.
  */
-export function evaluateRename(request: RenameInput, state: VersionListState): RenameChecks {
+export function evaluateRename(
+  request: RenameInput,
+  state: VersionListState,
+  known: readonly KnownTime[] = [],
+): RenameChecks {
   const blocking: VersionCheck[] = [];
   const editable = state.versions.filter((v) => v.editable);
   const wanted = request.versionString;
@@ -82,10 +88,9 @@ export function evaluateRename(request: RenameInput, state: VersionListState): R
   }
   const target = renameTarget(state);
   const others = state.versions.filter((v) => v !== target);
-  const rules = createReleaseRules(
-    wanted,
-    others.map((v) => ({ version: v.versionString, editable: false })),
-  );
+  // The same facts as the create (`factsOf`, `versionBarOf`): the bar is not an old stale version's number.
+  const facts = factsOf(others, known).map((f) => ({ ...f, editable: false }));
+  const rules = createReleaseRules(wanted, facts);
   const reasons = rules.ok ? [] : rules.reasons;
   for (const reason of reasons) {
     if (reason === 'invalid_version') {
@@ -105,7 +110,7 @@ export function evaluateRename(request: RenameInput, state: VersionListState): R
     } else if (reason === 'not_higher') {
       blocking.push({
         code: 'not_higher',
-        message: `The version must be higher than ${liveVersionOf(state.versions)}, the newest version in App Store Connect that cannot be edited.`,
+        message: `The version must be higher than ${versionBarOf(facts).version}, the newest version in App Store Connect that is live or on its way.`,
       });
     }
   }
@@ -172,8 +177,9 @@ function previewOf(
   app: ManagedApp,
   request: RenameInput,
   state: VersionListState,
+  known: readonly KnownTime[],
 ): RenamePreview {
-  const checks = evaluateRename(request, state);
+  const checks = evaluateRename(request, state, known);
   const target = renameTarget(state);
   return {
     app: viewOf(app),
@@ -202,6 +208,7 @@ export async function previewRename(
   const unsupported = ready(app);
   if (unsupported) return unsupported;
   const request = requestOf(input);
+  const known = await knownTimesOf(ctx.db, input.workspaceId, app);
   const connected = await connect(ctx, input.workspaceId, app, input.actor, VERSION_PURPOSE);
   if (!connected.ok) return connected;
   const { connection } = connected;
@@ -219,7 +226,7 @@ export async function previewRename(
     return mapped(error, connection.secret).failure;
   }
   await clearUnknown(ctx.db, app);
-  return { ok: true, preview: previewOf(input.workspaceId, app, request, state) };
+  return { ok: true, preview: previewOf(input.workspaceId, app, request, state, known) };
 }
 
 export type RenameResult = {
@@ -253,6 +260,7 @@ export async function applyRename(
   const unsupported = ready(app);
   if (unsupported) return unsupported;
   const request = requestOf(input);
+  const known = await knownTimesOf(db, input.workspaceId, app);
   const taken = await takeClaim(
     ctx,
     { workspaceId: input.workspaceId, app, actor: input.actor },
@@ -318,7 +326,7 @@ export async function applyRename(
       return connector.renameVersion({
         versionString: request.versionString,
         guard: (current) => {
-          const checks = evaluateRename(request, current);
+          const checks = evaluateRename(request, current, known);
           if (!checks.canRename) {
             blocked = checks;
             return null;
@@ -359,7 +367,7 @@ export async function applyRename(
         'state_changed',
         'The versions in App Store Connect changed since this was previewed, so nothing was renamed. Review the new preview and confirm it.',
         {
-          preview: previewOf(input.workspaceId, app, request, error.current),
+          preview: previewOf(input.workspaceId, app, request, error.current, known),
           ...coded('publish.versionRenameChanged'),
         },
       );

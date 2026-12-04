@@ -75,6 +75,8 @@ async function readBase(
   const locales: CheckLocaleText[] = store.copies.editable.locales.map((l) => ({
     locale: l.locale,
     fields: { ...l.fields },
+    // What the store holds (the staged text overwrites it): a text identical to its own is never too long.
+    held: { ...l.fields },
   }));
   const rows = await ctx.db.query(
     "SELECT id, locale, target, value_text FROM staged_changes WHERE app_id = ? AND kind = 'listing_text' AND ordinal = 0",
@@ -121,6 +123,7 @@ export async function getListingFixes(
       store: base.store,
       locale: entry.locale,
       fields: effective(base, entry),
+      ...(entry.held ? { held: entry.held } : {}),
     });
     const staged: LocaleFixes['staged'] = [];
     for (const [key, row] of base.staged) {

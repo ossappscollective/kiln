@@ -43,7 +43,8 @@ Everything below is implemented and tested against fakes or fixtures; see [Statu
 <details open>
 <summary><b>Releases and submissions</b></summary>
 
-- Prepare a release step by step, create App Store versions, read builds and version codes ([ADR 0014](docs/adr/0014-release-management.md), [ADR 0031](docs/adr/0031-create-app-store-version.md)).
+- Prepare a release step by step, create App Store versions, read builds and version codes ([ADR 0014](docs/adr/0014-release-management.md), [ADR 0031](docs/adr/0031-create-app-store-version.md), [ADR 0080](docs/adr/0080-stale-builds.md) (what is live and what is older than the latest release), [ADR 0081](docs/adr/0081-version-bar.md) (what a new version has to be higher than)).
+- Keep texts within the store's limits: the App Store keywords are counted in characters, and a text the store already holds is never "too long" ([ADR 0082](docs/adr/0082-keywords-in-characters.md)).
 - Submit a pushed draft for review, release an approved version, run staged rollouts (Google Play share, halt, resume, complete; App Store phased release) ([ADR 0010](docs/adr/0010-store-submit.md), [ADR 0008](docs/adr/0008-store-rollout-writes.md), [ADR 0029](docs/adr/0029-direct-play-release.md)).
 - Test builds from CI artifacts, TestFlight links and Google Play internal sharing ([API](docs/api/builds.md)); TestFlight feedback and crashes in one inbox ([ADR 0049](docs/adr/0049-testflight-feedback.md)).
 </details>
@@ -80,7 +81,7 @@ Everything below is implemented and tested against fakes or fixtures; see [Statu
 <details>
 <summary><b>Insights and analytics</b></summary>
 
-- App Store Connect and Google Play analytics, sales, earnings and subscription metrics, RevenueCat metrics, ratings health, a timeline and reports ([ADR 0017](docs/adr/0017-analytics-foundation.md), [ADR 0038](docs/adr/0038-sales-analytics.md), [ADR 0042](docs/adr/0042-earnings-and-subscription-metrics.md), [ADR 0043](docs/adr/0043-revenuecat-metrics.md), [ADR 0051](docs/adr/0051-insights.md), [ADR 0052](docs/adr/0052-ratings-health.md), [ADR 0053](docs/adr/0053-timeline-and-reports.md)).
+- App Store Connect and Google Play analytics, sales, earnings and subscription metrics, RevenueCat metrics, ratings health, a timeline and reports, a Lifecycle page of the store vitals with what changed, with the tag, build and commit of each release ([ADR 0072](docs/adr/0072-lifecycle.md), [ADR 0073](docs/adr/0073-release-identity.md), [ADR 0076](docs/adr/0076-suspects.md), [ADR 0079](docs/adr/0079-tracker-daily-counts.md) (events per day of a tracker issue: did it grow after the release), [ADR 0077](docs/adr/0077-watches.md) (watches: every change that reaches a store is followed a week, two and four weeks later), [ADR 0078](docs/adr/0078-custom-sources.md) (custom sources: a website followed through git, posts pushed by webhook, a feed, drawn next to the vitals; [API](docs/api/custom-sources.md)), [ADR 0017](docs/adr/0017-analytics-foundation.md), [ADR 0038](docs/adr/0038-sales-analytics.md), [ADR 0042](docs/adr/0042-earnings-and-subscription-metrics.md), [ADR 0043](docs/adr/0043-revenuecat-metrics.md), [ADR 0051](docs/adr/0051-insights.md), [ADR 0052](docs/adr/0052-ratings-health.md), [ADR 0053](docs/adr/0053-timeline-and-reports.md)).
 </details>
 
 <details>

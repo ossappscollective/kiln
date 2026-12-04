@@ -16,7 +16,6 @@ export type Preview =
       before: string | null;
       after: string;
       limit: number | null;
-      unit: 'characters' | 'bytes';
       beforeNote: 'none' | 'unknown' | null;
       truncated: boolean;
       field: string;
@@ -64,7 +63,6 @@ export function previewOf(
       before: x.before,
       after: x.after,
       limit: x.limit,
-      unit: x.unit,
       beforeNote: x.before !== null ? null : row.kind === 'release' ? 'unknown' : 'none',
       truncated: x.truncated,
       field: x.field,

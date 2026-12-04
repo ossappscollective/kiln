@@ -196,7 +196,7 @@
   "cv.refused.editable": "Version {{editable}} can still be edited, so there is no need for another. Attach the build to it.",
   "cv.refused.exists": "Version {{version}} already exists in App Store Connect.",
   "cv.refused.invalid": "{{version}} is not a version App Store Connect accepts (one to three numbers, such as 2.0.1).",
-  "cv.refused.notHigher": "{{version}} must be higher than {{newest}}, the newest version that cannot be edited.",
+  "cv.refused.notHigher": "{{version}} must be higher than {{newest}}, the newest version that is live or on its way.",
   "cv.version": "Version",
   "hidden.role": "Pushing, submitting and releasing need the admin or owner role, so the last step is not shown. You can still prepare the release.",
   "hidden.switchedOff": "Writing to a store is switched off on this server, so the last step is not shown. The other steps stage changes in this tool only.",

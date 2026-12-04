@@ -1,0 +1,382 @@
+[
+  {
+    "id": "4172",
+    "count": "316",
+    "type": "error",
+    "level": "error",
+    "status": "unresolved",
+    "metadata": {
+      "type": "TypeError",
+      "value": "(Unhandled promise rejection): cannot read property 'map' of undefined",
+      "filename": "/./app/models/OCRDocument.ts",
+      "function": "OCRDocument.save"
+    },
+    "project": {
+      "id": "3",
+      "platform": "react-native",
+      "slug": "scanner",
+      "name": "scanner"
+    },
+    "shortId": "SCANNER-2I7",
+    "numComments": 0,
+    "stats": {
+      "24h": []
+    },
+    "shareId": null,
+    "logger": null,
+    "permalink": "https://tracker.example/scanner/issues/4172",
+    "statusDetails": {},
+    "subscriptionDetails": null,
+    "userCount": 0,
+    "matchingEventId": null,
+    "firstRelease": {
+      "shortVersion": "com.acme.scanner@android.playstore@1.26.1+164",
+      "dateCreated": "2026-10-19T18:15:53.127Z",
+      "dateReleased": "2026-10-19T18:15:52.771Z",
+      "version": "com.acme.scanner@android.playstore@1.26.1+164"
+    },
+    "lastRelease": {
+      "shortVersion": "com.acme.scanner@android.playstore@2.00.1+167",
+      "dateCreated": "2026-11-24T22:21:06.375Z",
+      "dateReleased": "2026-11-24T22:21:06.346Z",
+      "version": "com.acme.scanner@android.playstore@2.00.1+167"
+    },
+    "firstSeen": "2026-10-20T14:44:52.795Z",
+    "lastSeen": "2026-11-28T21:53:30.092Z",
+    "assignedTo": null,
+    "title": "TypeError: (Unhandled promise rejection): cannot read property 'map' of undefined",
+    "culprit": ""
+  },
+  {
+    "id": "4327",
+    "count": "36",
+    "type": "error",
+    "level": "fatal",
+    "status": "unresolved",
+    "metadata": {
+      "value": "Segfault",
+      "function": "Java_com_acme_scanner_CustomImageAnalysisCallback_00024Companion_nativeOCR"
+    },
+    "project": {
+      "id": "3",
+      "platform": "react-native",
+      "slug": "scanner",
+      "name": "scanner"
+    },
+    "shortId": "SCANNER-2L0",
+    "numComments": 0,
+    "stats": {
+      "24h": []
+    },
+    "shareId": null,
+    "logger": null,
+    "permalink": "https://tracker.example/scanner/issues/4327",
+    "statusDetails": {},
+    "subscriptionDetails": null,
+    "userCount": 0,
+    "matchingEventId": null,
+    "firstRelease": {
+      "shortVersion": "com.acme.scanner@android.playstore@1.26.1+164",
+      "dateCreated": "2026-10-19T18:15:53.127Z",
+      "dateReleased": "2026-10-19T18:15:52.771Z",
+      "version": "com.acme.scanner@android.playstore@1.26.1+164"
+    },
+    "lastRelease": {
+      "shortVersion": "com.acme.scanner@android.playstore@2.00.1+167",
+      "dateCreated": "2026-11-24T22:21:06.375Z",
+      "dateReleased": "2026-11-24T22:21:06.346Z",
+      "version": "com.acme.scanner@android.playstore@2.00.1+167"
+    },
+    "firstSeen": "2026-10-23T10:00:33.762Z",
+    "lastSeen": "2026-11-28T21:38:06.136Z",
+    "assignedTo": null,
+    "title": "Java_com_acme_scanner_CustomImageAnalysisCallback_00024Companion_nativeOCR",
+    "culprit": ""
+  },
+  {
+    "id": "5697",
+    "count": "1",
+    "type": "error",
+    "level": "error",
+    "status": "unresolved",
+    "metadata": {
+      "type": "Error",
+      "value": "(Unhandled promise rejection): View already has a parent. View: a(245) Parent: f(200)",
+      "filename": "/./node_modules/@acme/nativescript/ui/core/view-base/index.js",
+      "function": "ViewBase._addView"
+    },
+    "project": {
+      "id": "3",
+      "platform": "react-native",
+      "slug": "scanner",
+      "name": "scanner"
+    },
+    "shortId": "SCANNER-3M8",
+    "numComments": 0,
+    "stats": {
+      "24h": []
+    },
+    "shareId": null,
+    "logger": null,
+    "permalink": "https://tracker.example/scanner/issues/5697",
+    "statusDetails": {},
+    "subscriptionDetails": null,
+    "userCount": 0,
+    "matchingEventId": null,
+    "firstRelease": {
+      "shortVersion": "com.acme.scanner@android.playstore@2.00.1+167",
+      "dateCreated": "2026-11-24T22:21:06.375Z",
+      "dateReleased": "2026-11-24T22:21:06.346Z",
+      "version": "com.acme.scanner@android.playstore@2.00.1+167"
+    },
+    "lastRelease": {
+      "shortVersion": "com.acme.scanner@android.playstore@2.00.1+167",
+      "dateCreated": "2026-11-24T22:21:06.375Z",
+      "dateReleased": "2026-11-24T22:21:06.346Z",
+      "version": "com.acme.scanner@android.playstore@2.00.1+167"
+    },
+    "firstSeen": "2026-11-28T21:15:40.151Z",
+    "lastSeen": "2026-11-28T21:15:40.151Z",
+    "assignedTo": null,
+    "title": "Error: (Unhandled promise rejection): View already has a parent. View: a(245) Parent: f(200)",
+    "culprit": ""
+  },
+  {
+    "id": "5691",
+    "count": "2",
+    "type": "error",
+    "level": "fatal",
+    "status": "unresolved",
+    "metadata": {
+      "type": "Fatal App Hang Fully Blocked",
+      "value": "The user or the OS watchdog terminated your app while it blocked the main thread for at least 2000 ms."
+    },
+    "project": {
+      "id": "3",
+      "platform": "react-native",
+      "slug": "scanner",
+      "name": "scanner"
+    },
+    "shortId": "SCANNER-3M3",
+    "numComments": 0,
+    "stats": {
+      "24h": []
+    },
+    "shareId": null,
+    "logger": null,
+    "permalink": "https://tracker.example/scanner/issues/5691",
+    "statusDetails": {},
+    "subscriptionDetails": null,
+    "userCount": 0,
+    "matchingEventId": null,
+    "firstRelease": {
+      "shortVersion": "com.acme.scanner@ios@2.00.1+92",
+      "dateCreated": "2026-11-24T22:21:54.015Z",
+      "dateReleased": "2026-11-24T22:21:53.990Z",
+      "version": "com.acme.scanner@ios@2.00.1+92"
+    },
+    "lastRelease": {
+      "shortVersion": "com.acme.wallet@ios@2.00.1+71",
+      "dateCreated": "2026-11-24T22:21:54.422Z",
+      "dateReleased": "2026-11-24T22:21:54.405Z",
+      "version": "com.acme.wallet@ios@2.00.1+71"
+    },
+    "firstSeen": "2026-11-28T17:37:30.125Z",
+    "lastSeen": "2026-11-28T21:11:29.581Z",
+    "assignedTo": null,
+    "title": "Fatal App Hang Fully Blocked: The user or the OS watchdog terminated your app while it blocked the …",
+    "culprit": ""
+  },
+  {
+    "id": "5651",
+    "count": "28",
+    "type": "error",
+    "level": "error",
+    "status": "unresolved",
+    "metadata": {
+      "type": "ReferenceError",
+      "value": "Cannot access 'ViewBase' before initialization",
+      "filename": "~/vendor.js",
+      "function": "Object.DN"
+    },
+    "project": {
+      "id": "3",
+      "platform": "react-native",
+      "slug": "scanner",
+      "name": "scanner"
+    },
+    "shortId": "SCANNER-3KV",
+    "numComments": 0,
+    "stats": {
+      "24h": []
+    },
+    "shareId": null,
+    "logger": null,
+    "permalink": "https://tracker.example/scanner/issues/5651",
+    "statusDetails": {},
+    "subscriptionDetails": null,
+    "userCount": 0,
+    "matchingEventId": null,
+    "firstRelease": {
+      "shortVersion": "com.acme.scanner@ios@2.00.1+92",
+      "dateCreated": "2026-11-24T22:21:54.015Z",
+      "dateReleased": "2026-11-24T22:21:53.990Z",
+      "version": "com.acme.scanner@ios@2.00.1+92"
+    },
+    "lastRelease": {
+      "shortVersion": "com.acme.scanner@ios@2.00.1+92",
+      "dateCreated": "2026-11-24T22:21:54.015Z",
+      "dateReleased": "2026-11-24T22:21:53.990Z",
+      "version": "com.acme.scanner@ios@2.00.1+92"
+    },
+    "firstSeen": "2026-11-28T08:13:18.014Z",
+    "lastSeen": "2026-11-28T20:58:25.591Z",
+    "assignedTo": null,
+    "title": "ReferenceError: Cannot access 'ViewBase' before initialization",
+    "culprit": ""
+  },
+  {
+    "id": "5652",
+    "count": "28",
+    "type": "error",
+    "level": "error",
+    "status": "unresolved",
+    "metadata": {
+      "type": "CustomError",
+      "value": "Uncaught ReferenceError: Cannot access 'ViewBase' before initialization",
+      "filename": "~/vendor.js",
+      "function": "Object.DN"
+    },
+    "project": {
+      "id": "3",
+      "platform": "react-native",
+      "slug": "scanner",
+      "name": "scanner"
+    },
+    "shortId": "SCANNER-3L0",
+    "numComments": 0,
+    "stats": {
+      "24h": []
+    },
+    "shareId": null,
+    "logger": null,
+    "permalink": "https://tracker.example/scanner/issues/5652",
+    "statusDetails": {},
+    "subscriptionDetails": null,
+    "userCount": 0,
+    "matchingEventId": null,
+    "firstRelease": {
+      "shortVersion": "com.acme.scanner@ios@2.00.1+92",
+      "dateCreated": "2026-11-24T22:21:54.015Z",
+      "dateReleased": "2026-11-24T22:21:53.990Z",
+      "version": "com.acme.scanner@ios@2.00.1+92"
+    },
+    "lastRelease": {
+      "shortVersion": "com.acme.scanner@ios@2.00.1+92",
+      "dateCreated": "2026-11-24T22:21:54.015Z",
+      "dateReleased": "2026-11-24T22:21:53.990Z",
+      "version": "com.acme.scanner@ios@2.00.1+92"
+    },
+    "firstSeen": "2026-11-28T08:13:17.582Z",
+    "lastSeen": "2026-11-28T20:58:25.259Z",
+    "assignedTo": null,
+    "title": "CustomError: Uncaught ReferenceError: Cannot access 'ViewBase' before initialization",
+    "culprit": ""
+  },
+  {
+    "id": "556",
+    "count": "119",
+    "type": "error",
+    "level": "error",
+    "status": "unresolved",
+    "metadata": {
+      "type": "NSError",
+      "value": "Die Datei konnte nicht geöffnet werden, da sie nicht existiert.",
+      "filename": "/./app/utils/ui/index.common.ts",
+      "function": "pickExportFolder"
+    },
+    "project": {
+      "id": "3",
+      "platform": "react-native",
+      "slug": "scanner",
+      "name": "scanner"
+    },
+    "shortId": "SCANNER-71",
+    "numComments": 0,
+    "stats": {
+      "24h": []
+    },
+    "shareId": null,
+    "logger": null,
+    "permalink": "https://tracker.example/scanner/issues/556",
+    "statusDetails": {},
+    "subscriptionDetails": null,
+    "userCount": 0,
+    "matchingEventId": null,
+    "firstRelease": {
+      "shortVersion": "com.acme.scanner@ios@1.15.2+76",
+      "dateCreated": "2026-03-15T15:00:13.291Z",
+      "dateReleased": "2026-03-15T15:00:13.276Z",
+      "version": "com.acme.scanner@ios@1.15.2+76"
+    },
+    "lastRelease": {
+      "shortVersion": "com.acme.scanner@ios@2.00.1+92",
+      "dateCreated": "2026-11-24T22:21:54.015Z",
+      "dateReleased": "2026-11-24T22:21:53.990Z",
+      "version": "com.acme.scanner@ios@2.00.1+92"
+    },
+    "firstSeen": "2026-03-19T19:17:30.124Z",
+    "lastSeen": "2026-11-28T20:56:11.629Z",
+    "assignedTo": null,
+    "title": "NSError: Die Datei konnte nicht geöffnet werden, da sie nicht existiert.",
+    "culprit": ""
+  },
+  {
+    "id": "5536",
+    "count": "5",
+    "type": "error",
+    "level": "error",
+    "status": "unresolved",
+    "metadata": {
+      "type": "o",
+      "value": "TypeError: cannot read property 'Symbol.iterator' of undefined",
+      "filename": "~/9129.js",
+      "function": "<anonymous>"
+    },
+    "project": {
+      "id": "3",
+      "platform": "react-native",
+      "slug": "scanner",
+      "name": "scanner"
+    },
+    "shortId": "SCANNER-3HN",
+    "numComments": 0,
+    "stats": {
+      "24h": []
+    },
+    "shareId": null,
+    "logger": null,
+    "permalink": "https://tracker.example/scanner/issues/5536",
+    "statusDetails": {},
+    "subscriptionDetails": null,
+    "userCount": 0,
+    "matchingEventId": null,
+    "firstRelease": {
+      "shortVersion": "com.acme.scanner@android.playstore@1.26.2+165",
+      "dateCreated": "2026-10-22T13:56:44.132Z",
+      "dateReleased": "2026-11-22T12:33:08.514Z",
+      "version": "com.acme.scanner@android.playstore@1.26.2+165"
+    },
+    "lastRelease": {
+      "shortVersion": "com.acme.scanner@android.playstore@1.26.2+165",
+      "dateCreated": "2026-10-22T13:56:44.132Z",
+      "dateReleased": "2026-11-22T12:33:08.514Z",
+      "version": "com.acme.scanner@android.playstore@1.26.2+165"
+    },
+    "firstSeen": "2026-11-25T20:23:53.364Z",
+    "lastSeen": "2026-11-28T20:46:30.152Z",
+    "assignedTo": null,
+    "title": "o: TypeError: cannot read property 'Symbol.iterator' of undefined",
+    "culprit": ""
+  }
+]

@@ -1,4 +1,51 @@
+import { ALERT_MIN_CHANGE, watchAlertOf, watchVerdicts } from '@kiln/core';
 import { DAY, def, everyone, HOUR, isoDay, noEmail, num, str } from './catalog-core.ts';
+
+/**
+ * The data of a watch alert (docs/adr/0077-watches.md): ids, days, a verdict and a relative change; never a title, a text or a cause. The event holds the vitals that reached a
+ * clear verdict at a checkpoint; `watchAlertOf` (core) says which way it went and what moved most. `better` is the good-news type, off by default.
+ */
+const watchData = (
+  e: Parameters<NonNullable<ReturnType<typeof def>['fromEvent']>>[0],
+  params: Record<string, number>,
+  tone: 'worse' | 'better',
+) => {
+  const raw = Array.isArray(e.payload.metrics) ? (e.payload.metrics as unknown[]) : [];
+  const metrics = raw.flatMap((m) => {
+    const r = (m ?? {}) as Record<string, unknown>;
+    const metric = str(r.metric);
+    const tone = str(r.tone);
+    const verdict = str(r.verdict);
+    if (
+      !metric ||
+      (tone !== 'good' && tone !== 'bad') ||
+      !(watchVerdicts as readonly string[]).includes(verdict ?? '')
+    )
+      return [];
+    return [
+      { metric, tone: tone as 'good' | 'bad', verdict: verdict as string, change: num(r.change) },
+    ];
+  });
+  const found = watchAlertOf({ metrics }, (params.minChange ?? ALERT_MIN_CHANGE * 100) / 100);
+  if (!found || found.tone !== tone) return null;
+  const lead = metrics.find((m) => m.metric === found.lead);
+  return {
+    appId: e.subject.appId ?? null,
+    platform: str(e.payload.platform),
+    watchId: str(e.payload.watchId),
+    days: num(e.payload.days),
+    early: e.payload.early === true,
+    liveDay: str(e.payload.liveDay),
+    subjectKind: str(e.payload.subjectKind),
+    version: str(e.payload.version),
+    overlapCount: num(e.payload.overlapCount) ?? 0,
+    lead: found.lead,
+    leadVerdict: lead?.verdict ?? null,
+    change: found.change,
+    count: found.metrics.length,
+    metrics: found.metrics.join(','),
+  };
+};
 
 /** The data of a TestFlight alert: ids, build and platform, or a count for a grouped event; never a comment, a tester or a log. */
 const testflightData = (e: Parameters<NonNullable<ReturnType<typeof def>['fromEvent']>>[0]) => {
@@ -690,6 +737,61 @@ export const moreDefs = [
     },
   }),
   // The test alert is not in the matrix: it is what "Send a test" raises.
+  // ----- Watches (docs/adr/0077-watches.md, docs/api/watches.md) -----------------------------------
+  def({
+    id: 'watch.verdict_worse',
+    group: 'analytics',
+    label: 'A vital moved the wrong way after a change',
+    description:
+      'A checkpoint of a watch (7, 14 or 28 days after a change reached the store) read a vital that matters (visits, installs, uninstalls, crashes, rating) clearly higher or lower the wrong way, by at least the limit. A reading of the numbers, never a cause; another change in the same days is said. Raised once per watch and checkpoint; checkpoints that became readable more than 3 days ago raise none.',
+    severity: 'warning',
+    scope: 'app',
+    defaultChannels: ['in_app'],
+    allowedChannels: everyone,
+    audience: 'analytics.read',
+    source: { kind: 'event', events: ['watch.verdict'] },
+    dedupe: 'watch.verdict_worse:{watchId}:{days}',
+    dedupeKey: (d) => `watch.verdict_worse:${d.watchId}:${d.days}`,
+    dedupeWindowMs: 90 * DAY,
+    maxPerHour: 20,
+    params: {
+      minChange: {
+        default: ALERT_MIN_CHANGE * 100,
+        min: 2,
+        max: 100,
+        unit: 'percent',
+        label: 'Smallest move that counts',
+      },
+    },
+    fromEvent: (e, params) => watchData(e, params, 'worse'),
+  }),
+  def({
+    id: 'watch.verdict_better',
+    group: 'analytics',
+    label: 'A vital moved the right way after a change',
+    description:
+      'A checkpoint of a watch read a vital that matters clearly higher or lower the right way, by at least the limit, and none the wrong way. Good news, off by default. A reading of the numbers, never a cause. Raised once per watch and checkpoint.',
+    severity: 'info',
+    scope: 'app',
+    defaultChannels: [],
+    allowedChannels: everyone,
+    audience: 'analytics.read',
+    source: { kind: 'event', events: ['watch.verdict'] },
+    dedupe: 'watch.verdict_better:{watchId}:{days}',
+    dedupeKey: (d) => `watch.verdict_better:${d.watchId}:${d.days}`,
+    dedupeWindowMs: 90 * DAY,
+    maxPerHour: 20,
+    params: {
+      minChange: {
+        default: ALERT_MIN_CHANGE * 100,
+        min: 2,
+        max: 100,
+        unit: 'percent',
+        label: 'Smallest move that counts',
+      },
+    },
+    fromEvent: (e, params) => watchData(e, params, 'better'),
+  }),
   def({
     id: 'test.alert',
     group: 'system',

@@ -10,10 +10,10 @@
  * (`LocaleTerms.extracted`). Which fields a store searches is UNVERIFIED (docs/adr/0011-aso-keywords-competitors.md).
  */
 
-import { countBytes } from '../listing/listing.ts';
+import { isOverLimit, measureField } from '../listing/listing.ts';
 import { supports } from '../platform.ts';
 import {
-  APP_STORE_KEYWORD_BYTES,
+  APP_STORE_KEYWORD_LIMIT,
   type AsoPlatform,
   checkTerm,
   type FitFields,
@@ -59,14 +59,16 @@ export type ListingTerm = {
 export type KeywordFieldSummary = {
   /** The field as stored. */
   value: string;
-  bytes: number;
+  /** Its length as every listing text is counted (`measureField`: characters, commas and spaces included). */
+  characters: number;
   limit: number;
   remaining: number;
+  /** Over the limit and not identical to the field the store holds (`isOverLimit`). */
   over: boolean;
   /** Distinct entries (`keywordFieldEntries`). */
   entries: number;
-  /** Bytes that could be given back (spaces, empty or repeated entries, entries the name or subtitle hold). */
-  wastedBytes: number;
+  /** Characters that could be given back (spaces, empty or repeated entries, entries the name or subtitle hold). */
+  wastedCharacters: number;
 };
 
 export type LocaleTerms = {
@@ -119,6 +121,8 @@ export function listingTerms(input: {
   platform: AsoPlatform;
   locale: string;
   fields: FitFields;
+  /** The fields as the store holds them: a keyword field identical to it is never over its limit. */
+  held?: FitFields;
   options?: TermOptions;
 }): LocaleTerms {
   const { platform, locale, fields } = input;
@@ -169,15 +173,15 @@ export function listingTerms(input: {
       const t = byKey.get(termKeyOf(item.text, locale));
       if (t && t.waste === null) t.waste = item.reason;
     }
-    const bytes = countBytes(value);
+    const characters = measureField(value);
     keywordField = {
       value,
-      bytes,
-      limit: APP_STORE_KEYWORD_BYTES,
-      remaining: APP_STORE_KEYWORD_BYTES - bytes,
-      over: bytes > APP_STORE_KEYWORD_BYTES,
+      characters,
+      limit: APP_STORE_KEYWORD_LIMIT,
+      remaining: APP_STORE_KEYWORD_LIMIT - characters,
+      over: isOverLimit(APP_STORE_KEYWORD_LIMIT, value, input.held?.keywords),
       entries: entries.length,
-      wastedBytes: waste.totalBytes,
+      wastedCharacters: waste.totalCharacters,
     };
   }
 
@@ -295,7 +299,8 @@ export type ListingRow = {
  */
 export function listingRows(input: {
   platform: AsoPlatform;
-  locales: readonly { locale: string; fields: FitFields }[];
+  /** `held`: the fields as the store holds them (see `listingTerms`). */
+  locales: readonly { locale: string; fields: FitFields; held?: FitFields }[];
   tracked: readonly TrackedRank[];
   options?: TermOptions;
   countries?: Readonly<Record<string, string | undefined>>;
@@ -308,6 +313,7 @@ export function listingRows(input: {
       platform: input.platform,
       locale: l.locale,
       fields: l.fields,
+      ...(l.held ? { held: l.held } : {}),
       ...(input.options ? { options: input.options } : {}),
     });
     const rows: ListingRowTerm[] = terms.terms.map((t) => ({

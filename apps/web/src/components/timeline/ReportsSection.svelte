@@ -14,6 +14,7 @@
   import { formatDay } from '../../lib/analytics/analytics.ts';
   import { formatNumber, formatPercent } from '../../lib/i18n/format.ts';
   import { t } from '../../lib/i18n/t.ts';
+  import { overallText, reportRow } from '../../lib/watches/watches.ts';
   import { platformLabel } from '../../lib/portfolio.ts';
   import {
     type ReportApi,
@@ -39,6 +40,7 @@
   import Button from '../ui/Button.svelte';
   import CopyButton from '../ui/CopyButton.svelte';
   import FilterChip from '../ui/FilterChip.svelte';
+  import Badge from '../ui/Badge.svelte';
   import Icon from '../ui/Icon.svelte';
   import PlatformBadge from '../ui/PlatformBadge.svelte';
   import Skeleton from '../ui/Skeleton.svelte';
@@ -236,6 +238,26 @@
                 {#if v.events.length > 20}<p class="quiet">{t('timeline:report.events.more', { count: v.events.length - 20 })}</p>{/if}
               {/if}
             </div>
+            <div class="sub" data-testid="report-watches">
+              <h5>{t('watches:report.title')}</h5>
+              {#if (v.watches ?? []).length === 0}
+                <p class="quiet">{t('watches:report.none')}</p>
+              {:else}
+                <p class="quiet">{t('watches:report.hint')}</p>
+                <ul class="plain watched">
+                  {#each (v.watches ?? []).slice(0, 20) as w (`${w.watchId}-${w.checkpoint.days}`)}
+                    {@const row = reportRow(w)}
+                    <li>
+                      <span class="when tabular">{row.days}</span>
+                      <Badge tone={row.tone}>{overallText(row.overall)}</Badge>
+                      <span>{row.title}{#if row.live}<span class="quiet"> · {row.live}</span>{/if}</span>
+                      {#if row.moved.length > 0}<span class="quiet">{row.moved.join(' · ')}</span>{/if}
+                      {#if row.overlap}<span class="quiet">{row.overlap}</span>{/if}
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </div>
             {#if notes.length > 0}
               <div class="sub notes">
                 <h5>{t('timeline:report.notes.title')}</h5>
@@ -327,6 +349,7 @@
   }
 
   .events .when,
+  .watched .when,
   .events .kind {
     color: var(--muted);
   }

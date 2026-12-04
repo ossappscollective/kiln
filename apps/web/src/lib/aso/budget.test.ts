@@ -102,7 +102,7 @@ test('meter words: tone, number and title say the same thing', () => {
   assert.equal(meterTone(subtitle as never), 'warn');
   assert.equal(meterNumber(subtitle as never), '28/30');
   assert.equal(meterTone(keywords as never), 'ok');
-  assert.equal(meterTitle(keywords as never), '5 of 100 bytes, 95 left');
+  assert.equal(meterTitle(keywords as never), '5 of 100 characters, 95 left');
 });
 
 test('budgetHeadline: nothing to say is an empty line', () => {
@@ -151,4 +151,24 @@ test('addresses: add=1 opens the add panel once, and the listing link names the 
   );
   assert.equal(withoutParam('#/portfolio/a1/aso?add=1', 'add'), '#/portfolio/a1/aso');
   assert.equal(withoutParam('#/portfolio/a1/aso', 'add'), '#/portfolio/a1/aso');
+});
+
+test('the keyword field meter counts characters like the editor: 100 accented letters fit, a published longer field is never over', () => {
+  const fields = { keywords: 'é'.repeat(100) };
+  const fits = listingBudget({ platform: 'ios', locale: 'fr-FR', fields, keywords: [] }).fields[2];
+  assert.equal(meterTone(fits as never), 'warn');
+  assert.equal(meterTitle(fits as never), '100 of 100 characters, 0 left');
+  const long = { keywords: 'é'.repeat(101) };
+  const over = listingBudget({ platform: 'ios', locale: 'fr-FR', fields: long, keywords: [] })
+    .fields[2];
+  assert.equal(meterTone(over as never), 'bad');
+  assert.equal(meterTitle(over as never), '1 over the limit of 100 characters');
+  const held = listingBudget({
+    platform: 'ios',
+    locale: 'fr-FR',
+    fields: long,
+    held: long,
+    keywords: [],
+  }).fields[2];
+  assert.equal(meterTone(held as never), 'warn');
 });

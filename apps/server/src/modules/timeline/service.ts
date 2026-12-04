@@ -33,6 +33,7 @@ import { getApp, type ManagedApp } from '../../services/apps.ts';
 import { recordAudit } from '../../services/audit.ts';
 import { type Failure, failure } from '../../services/repositories.ts';
 import { MAX_OVERVIEW_DAYS, type Overview, overview } from '../analytics/query.ts';
+import { checkpointsReadBetween } from '../watches/store.ts';
 import {
   countManual,
   type createEventBody,
@@ -93,8 +94,13 @@ function delayOf(metric: TimelineMetric, series: Overview['series']): number {
   return delay;
 }
 
-/** The newest day with a value for every part of the metric that the store has finished changing. */
-function latestFinal(metric: TimelineMetric, delay: number, now: number, to: string): string {
+/** The newest day with a value for every part of the metric that the store has finished changing. Shared with the Lifecycle page. */
+export function latestFinal(
+  metric: Pick<TimelineMetric, 'values' | 'denominators'>,
+  delay: number,
+  now: number,
+  to: string,
+): string {
   let last = '';
   metric.values.forEach((_v, day) => {
     if (day > last && (!metric.denominators || metric.denominators.has(day))) last = day;
@@ -104,8 +110,9 @@ function latestFinal(metric: TimelineMetric, delay: number, now: number, to: str
   return last === '' || last > cap ? cap : last;
 }
 
-function impactFor(
-  metric: TimelineMetric,
+/** What happened around one event for one metric, or null while the change is not live. Shared with the Lifecycle page. */
+export function impactFor(
+  metric: Pick<TimelineMetric, 'kind' | 'values' | 'denominators'>,
   event: TimelineEvent,
   liveDay: string | null,
   all: ReadonlyArray<TimelineEvent>,
@@ -552,6 +559,10 @@ export async function buildReport(
       sources,
       reviews,
       events,
+      // The watches read in the period (docs/adr/0077-watches.md): the checkpoints that completed in it, with what changed. A reading of the numbers, never a cause.
+      watches: cur
+        ? await checkpointsReadBetween(ctx.db, input.workspaceId, app.id, cur.from, cur.to)
+        : [],
       missingDays,
       downloadMetric: dlId ?? null,
     },

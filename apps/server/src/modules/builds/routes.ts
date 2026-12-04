@@ -15,6 +15,7 @@ import {
   releaseLink,
   reserveLink,
 } from './service.ts';
+import { parseBuildsQuery } from './window.ts';
 
 const param = (c: Context<AppEnv>, name: string) => c.req.param(name) ?? '';
 const ws = (c: Context<AppEnv>) => param(c, 'workspaceId');
@@ -70,9 +71,15 @@ export function buildsRoutes(ctx: BuildsContext) {
         headers: { 'Retry-After': String(wait) },
       });
     }
+    const parsed = parseBuildsQuery(c.req.query());
+    if (!parsed.ok)
+      return c.json(
+        { error: 'invalid_request', issues: [{ path: parsed.param, message: 'Invalid value.' }] },
+        400,
+      );
     const done = await listBuildArtifacts(
       ctx,
-      { workspaceId: ws(c), appId: param(c, 'id') },
+      { workspaceId: ws(c), appId: param(c, 'id'), query: parsed.query },
       actor(c),
     );
     if (!done.ok) return respond(c, done);

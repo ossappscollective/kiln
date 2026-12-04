@@ -616,6 +616,7 @@ const sourceKeys: Record<string, string> = {
   play_earnings: k('analytics:source.playEarnings'),
   apple_subscriptions: k('analytics:source.appleSubscriptions'),
   play_subscriptions: k('analytics:source.playSubscriptions'),
+  error_tracker: k('analytics:source.errorTracker'),
 };
 
 export const sourceLabel = (source: string): string => {
@@ -643,6 +644,8 @@ export function lagText(source: string, delayDays: number): string {
       return t('analytics:lag.appleSubscriptions', { count });
     case 'play_subscriptions':
       return t('analytics:lag.playSubscriptions', { count });
+    case 'error_tracker':
+      return t('analytics:lag.errorTracker');
     default:
       return t('analytics:lag.other', { count });
   }
@@ -740,6 +743,7 @@ const noteKeys: Record<CoverageNoteCode, string> = {
   apple_privacy_thresholds: k('analytics:note.applePrivacyThresholds'),
   apple_counts_not_unique: k('analytics:note.appleCountsNotUnique'),
   apple_usage_sample_not_total: k('analytics:note.appleUsageSampleNotTotal'),
+  apple_deletions_estimate: k('analytics:note.appleDeletionsEstimate'),
   apple_estimates: k('analytics:note.appleEstimates'),
   apple_pacific_time: k('analytics:note.applePacificTime'),
   apple_proceeds_per_currency: k('analytics:note.appleProceedsPerCurrency'),

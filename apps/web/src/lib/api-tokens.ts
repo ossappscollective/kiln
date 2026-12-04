@@ -91,7 +91,14 @@ const actionKeys: Record<string, string> = {
   'alerts.manage': k('workspace:token.action.alertsManage'),
   'monetization.write': k('workspace:token.action.monetizationWrite'),
   'monetization.price': k('workspace:token.action.monetizationPrice'),
+  // Custom sources (docs/adr/0078-custom-sources.md): `sources.write` makes and edits them; `marks.ingest` ONLY adds marks to one that is pushed in.
+  'sources.write': k('workspace:token.action.sourcesWrite'),
+  'marks.ingest': k('workspace:token.action.marksIngest'),
 };
+
+/** A sentence under an action in the picker, for the one that needs it: `marks.ingest` is the narrow scope for Zapier, n8n and IFTTT (explicit only: a token with no list never has it). */
+export const actionHint = (action: string): string | null =>
+  action === 'marks.ingest' ? t(k('workspace:token.actionHint.marksIngest')) : null;
 
 /** "apps.read" as "Read apps": a label for the action picker. An action this version does not know is shown as its code. */
 export function actionLabel(action: string): string {

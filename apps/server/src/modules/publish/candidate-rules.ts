@@ -32,7 +32,7 @@ export type CreateVerdict = {
   reasons: CreateRefusal[];
   /** `editable_version_exists`: the version that can still be edited (attach the build there). */
   editableVersion: string | null;
-  /** `not_higher`: the newest version that cannot be edited. */
+  /** `not_higher`: the bar (`versionBarOf` of @kiln/core): the newest version that cannot be edited and is not older history. */
   newestFixed: string | null;
 };
 
@@ -44,7 +44,7 @@ export function refusalSentence(v: CreateVerdict): string {
     case 'version_exists':
       return `Version ${v.version} already exists in App Store Connect.`;
     case 'not_higher':
-      return `${v.version} must be higher than ${v.newestFixed ?? 'the newest version that cannot be edited'}, the newest version in App Store Connect that cannot be edited.`;
+      return `${v.version} must be higher than ${v.newestFixed ?? 'the newest version that is live or on its way'}, the newest version in App Store Connect that is live or on its way.`;
     case 'invalid_version':
       return `${v.version} is not a version App Store Connect accepts: use one to three numbers separated by periods, for example 3.1.2.`;
     default:

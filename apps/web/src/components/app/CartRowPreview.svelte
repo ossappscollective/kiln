@@ -43,7 +43,7 @@
   {:else if preview.kind === 'text'}
     {#if preview.beforeNote === 'none'}<p class="muted note">{t('app:cart.preview.noStoreText')}</p>{/if}
     {#if preview.beforeNote === 'unknown'}<p class="muted note">{t('app:cart.preview.storeNotRead')}</p>{/if}
-    <TextDiff before={preview.before} after={preview.after} beforeLabel={t('common:diff.store')} afterLabel={t('common:diff.staged')} limit={preview.limit} unit={preview.unit} />
+    <TextDiff before={preview.before} after={preview.after} beforeLabel={t('common:diff.store')} afterLabel={t('common:diff.staged')} limit={preview.limit} />
     {#if preview.truncated}<p class="muted note">{t('app:cart.preview.truncated')}</p>{/if}
   {:else if preview.kind === 'images'}
     {#if !preview.beforeKnown}<p class="muted note">{t('app:cart.preview.noStoreImages')}</p>{/if}

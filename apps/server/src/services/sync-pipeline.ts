@@ -1,4 +1,5 @@
 import { SYNC_MAX_COOLDOWN_MS as MAX_COOLDOWN_MS } from '@kiln/core';
+import { jobProgress } from './job-progress.ts';
 
 export { MAX_COOLDOWN_MS };
 
@@ -13,7 +14,7 @@ export { MAX_COOLDOWN_MS };
 //   and a shared pause when a store answers 429 with Retry-After, so parallel work never turns
 //   into a burst the store would refuse;
 // - `credentialLane`: how many reads of one credential run at once (it replaces "one at a time");
-// - `syncActivity`: which feeds are being read right now, for the "what is syncing" indicator.
+// - `syncActivity`: which feeds are being read right now, for the "what is syncing" indicator (a view of `job-progress.ts`).
 
 /** Runs `task` for every item with at most `limit` at once. Never throws: each outcome is in the result, in input order. */
 export async function mapPool<T, R>(
@@ -295,19 +296,23 @@ export type SyncFeed = 'releases' | 'listing' | 'reviews' | 'analytics' | 'testf
 
 export type ActiveFeed = { workspaceId: string; appId: string; feed: SyncFeed; since: number };
 
-const active = new Map<number, ActiveFeed>();
-let activeSeq = 0;
+/** The feed a run of a kind reads (`services/job-progress.ts`); a kind that is not a store read of an app is no feed. */
+const FEED_OF_KIND: Record<string, SyncFeed> = {
+  app_sync: 'releases',
+  listing_read: 'listing',
+  review_sync: 'reviews',
+  testflight_sync: 'testflight',
+  analytics_sync: 'analytics',
+};
 
 export const syncActivity = {
-  /** Marks a feed of an app as being read; call the returned function when it ends, however it ends. */
-  begin(workspaceId: string, appId: string, feed: SyncFeed, at: number = Date.now()): () => void {
-    const id = ++activeSeq;
-    active.set(id, { workspaceId, appId, feed, since: at });
-    return () => {
-      active.delete(id);
-    };
-  },
+  /** The feeds being read in a workspace: the running runs of the job progress record that read a store for an app. */
   list(workspaceId: string): ActiveFeed[] {
-    return [...active.values()].filter((entry) => entry.workspaceId === workspaceId);
+    return jobProgress.list(workspaceId).flatMap((run) => {
+      const feed = FEED_OF_KIND[run.kind];
+      return run.state === 'running' && run.appId !== null && feed !== undefined
+        ? [{ workspaceId, appId: run.appId, feed, since: run.startedAt }]
+        : [];
+    });
   },
 };

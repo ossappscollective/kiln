@@ -87,7 +87,7 @@ test('a missing field says which side lacks the value', () => {
   assert.equal(statusDetail(field('diverged')), 'Diverged');
 });
 
-test('usage counts characters by code point and bytes as UTF-8', () => {
+test('usage counts characters by code point, never bytes', () => {
   assert.deepEqual(usage('Acme', 30, 'characters'), {
     count: 4,
     limit: 30,
@@ -95,13 +95,17 @@ test('usage counts characters by code point and bytes as UTF-8', () => {
     over: false,
   });
   assert.equal(usage('😀😀', 30, 'characters').count, 2);
-  assert.equal(usage('é', 100, 'bytes').count, 2);
+  assert.equal(usage('é', 100, 'characters').count, 1);
+  // 100 accented characters are fine (200 bytes), and what the store holds is never over, whatever it measures
+  assert.equal(usage('é'.repeat(100), 100, 'characters').over, false);
+  assert.equal(usage('é'.repeat(101), 100, 'characters').over, true);
+  assert.equal(usage('é'.repeat(101), 100, 'characters', 'é'.repeat(101)).over, false);
+  assert.equal(usage('é'.repeat(102), 100, 'characters', 'é'.repeat(101)).over, true);
   assert.equal(usage('x'.repeat(31), 30, 'characters').over, true);
   assert.equal(usage('x'.repeat(30), 30, 'characters').over, false);
   assert.equal(usage(null, 30, 'characters').count, 0);
   assert.equal(usage('x'.repeat(5000), null, 'characters').over, false);
   assert.equal(usageText(usage('Acme', 30, 'characters')), '4 / 30 characters');
-  assert.equal(usageText(usage('abc', 100, 'bytes')), '3 / 100 bytes');
   assert.equal(usageText(usage('abc', null, 'characters')), '3 characters');
 });
 

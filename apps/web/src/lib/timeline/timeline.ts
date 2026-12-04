@@ -5,6 +5,7 @@
  */
 import {
   addDays,
+  type CustomEventInfo,
   daysBetween,
   type Platform,
   type TimelineEvent,
@@ -14,6 +15,7 @@ import {
 import { formatDay } from '../analytics/analytics.ts';
 import { appAddress, type PlatformScope } from '../app-scope.ts';
 import { asoViewHref } from '../aso/aso.ts';
+import { customEventText } from '../custom-sources/custom-sources.ts';
 import { k, t } from '../i18n/t.ts';
 import type { IconName } from '../icons.ts';
 
@@ -37,10 +39,18 @@ export const kindLabelKeys: Record<TimelineEventKind, string> = {
   experiment_started: k('timeline:kind.experimentStarted'),
   experiment_ended: k('timeline:kind.experimentEnded'),
   competitor_change: k('timeline:kind.competitorChange'),
+  review_spike: k('timeline:kind.reviewSpike'),
+  rating_shift: k('timeline:kind.ratingShift'),
+  tracker_release: k('timeline:kind.trackerRelease'),
+  tracker_issue: k('timeline:kind.trackerIssue'),
   ad_campaign: k('timeline:kind.adCampaign'),
   price_change: k('timeline:kind.priceChange'),
   press: k('timeline:kind.press'),
+  campaign: k('timeline:kind.campaign'),
+  feature: k('timeline:kind.feature'),
+  outage: k('timeline:kind.outage'),
   other: k('timeline:kind.other'),
+  custom: k('timeline:kind.custom'),
 };
 
 /** One icon per kind; the kind is also always written, so the icon is never the only carrier. */
@@ -53,10 +63,19 @@ export const kindIcons: Record<TimelineEventKind, IconName> = {
   experiment_started: 'play',
   experiment_ended: 'stop',
   competitor_change: 'eye',
+  review_spike: 'inbox',
+  rating_shift: 'star',
+  tracker_release: 'rocket',
+  tracker_issue: 'alert',
   ad_campaign: 'trending-up',
   price_change: 'tag',
   press: 'message',
+  campaign: 'zap',
+  feature: 'sparkles',
+  outage: 'alert-triangle',
   other: 'flag',
+  // From outside Kiln (docs/adr/0078-custom-sources.md): the arrow out of a box. A lane marker also shows the icon of its source's type.
+  custom: 'external-link',
 };
 
 const labelKeys = {
@@ -70,6 +89,11 @@ const labelKeys = {
   experimentStarted: k('timeline:event.experimentStarted'),
   experimentEnded: k('timeline:event.experimentEnded'),
   competitorChange: k('timeline:event.competitorChange'),
+  reviewSpike: k('timeline:event.reviewSpike'),
+  ratingShift: k('timeline:event.ratingShift'),
+  trackerIssue: k('timeline:event.trackerIssue'),
+  trackerIssueRelease: k('timeline:event.trackerIssueRelease'),
+  trackerRelease: k('timeline:event.trackerRelease'),
 };
 
 /** The words for the kinds of change of a competitor listing (the codes the server sends in `kinds`, separated by commas). */
@@ -85,8 +109,14 @@ const competitorKindKeys: Record<string, string> = {
 };
 
 /** The sentence of an event: a person's title as written, a Kiln event from its code (an unknown code reads as its kind). */
-export function eventText(e: Pick<TimelineEvent, 'kind' | 'origin' | 'title' | 'label'>): string {
+export function eventText(
+  e: Pick<TimelineEvent, 'kind' | 'origin' | 'title' | 'label'> & {
+    custom?: CustomEventInfo | undefined;
+  },
+): string {
   if (e.origin === 'manual') return e.title ?? t(kindLabelKeys[e.kind]);
+  // A mark from outside Kiln: its first title (text from outside, drawn as text), else what the source is (docs/adr/0078-custom-sources.md).
+  if (e.origin === 'custom') return customEventText(e);
   const label = e.label;
   const p = label?.params ?? {};
   const count = Number(p.count ?? 0);
@@ -121,6 +151,29 @@ export function eventText(e: Pick<TimelineEvent, 'kind' | 'origin' | 'title' | '
         .join(', ');
       return t(labelKeys.competitorChange, { name: String(p.name ?? ''), what });
     }
+    // The two events the Lifecycle page derives from written reviews (docs/adr/0072-lifecycle.md): counts and stars only, never review text.
+    case 'reviewSpike':
+      return t(labelKeys.reviewSpike, {
+        count,
+        low: Number(p.low ?? 0),
+        usual: Number(p.usual ?? 0),
+      });
+    case 'ratingShift':
+      return t(labelKeys.ratingShift, {
+        before: Number(p.before ?? 0),
+        after: Number(p.after ?? 0),
+        count,
+      });
+    // The tracker's markers (docs/adr/0075-error-tracker.md): counts and the store version only; the issue's own title is shown in the drawer, as untrusted text.
+    case 'trackerIssue':
+      return p.release
+        ? t(labelKeys.trackerIssueRelease, {
+            events: Number(p.events ?? 0),
+            release: String(p.release),
+          })
+        : t(labelKeys.trackerIssue, { events: Number(p.events ?? 0) });
+    case 'trackerRelease':
+      return t(labelKeys.trackerRelease, { release: String(p.release ?? '') });
     default:
       return t(kindLabelKeys[e.kind]);
   }

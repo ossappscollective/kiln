@@ -28,6 +28,8 @@ const allowedHosts = new Set([
   'www.revenuecat.com',
   'app.revenuecat.com',
   'ads.apple.com',
+  'docs.sentry.io',
+  'www.bugsink.com',
 ]);
 
 const verbs = new Set([

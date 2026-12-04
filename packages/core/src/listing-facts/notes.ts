@@ -1,7 +1,7 @@
 import type { ListingStore } from '../listing/listing.ts';
-import { measureField } from '../listing/listing.ts';
+import { measureField, normalizeStoreText } from '../listing/listing.ts';
 import { localeGroupKey, localeKey, normalizeLocaleCode } from './locale.ts';
-import { normalizeStoreText, RELEASE_NOTES_FIELD, textLimitOf } from './text.ts';
+import { RELEASE_NOTES_FIELD, textLimitOf } from './text.ts';
 
 /**
  * THE release notes ("what's new") of a release, merged over the FIVE places that hold them (docs/state-model.md, "Single owners (core)"):
@@ -114,7 +114,7 @@ export function notesView(
       return mine.length === 0 ? null : (mine[mine.length - 1] as NoteCandidate);
     }).filter((c): c is NoteCandidate => c !== null);
     const first = candidates[0] ?? null;
-    const length = first === null ? 0 : measureField({ unit: 'characters' }, first.text);
+    const length = first === null ? 0 : measureField(first.text);
     // A staged text is an EDIT of the store's text on purpose: it never conflicts with the store copy it replaces (it does with the plan's
     // or the repository's text, which are meant to say the same thing).
     const staged = candidates.some((c) => c.source === 'staged');

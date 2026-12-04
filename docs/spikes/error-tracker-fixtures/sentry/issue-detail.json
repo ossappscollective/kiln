@@ -1,0 +1,15 @@
+{
+  "id": "1001",
+  "shortId": "NOTES-1A",
+  "title": "EXC_BAD_ACCESS in CheckoutSheet.present()",
+  "culprit": "CheckoutSheet.present",
+  "level": "fatal",
+  "status": "unresolved",
+  "count": "5210",
+  "userCount": 1940,
+  "firstSeen": "2026-10-09T10:15:00.000Z",
+  "lastSeen": "2026-10-20T07:00:00.000Z",
+  "permalink": "https://sentry.example/organizations/acme/issues/1001/",
+  "firstRelease": { "version": "com.acme.notes@2.8.0+412", "dateCreated": "2026-10-09T08:00:00Z" },
+  "lastRelease": { "version": "com.acme.notes@2.8.0+412", "dateCreated": "2026-10-09T08:00:00Z" }
+}

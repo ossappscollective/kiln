@@ -110,7 +110,7 @@
     field: string;
     label: string;
     limit: number | null;
-    unit: 'characters' | 'bytes';
+    unit: 'characters';
   } | null>(null);
 
   let selected = $state<Set<string>>(new Set());

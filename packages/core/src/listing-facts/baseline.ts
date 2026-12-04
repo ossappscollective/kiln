@@ -1,5 +1,5 @@
+import { normalizeStoreText } from '../listing/listing.ts';
 import { type CopyChannelName, pickCopy, type StoreCopyView } from './copy.ts';
-import { normalizeStoreText } from './text.ts';
 
 /**
  * THE staged-text baseline (docs/state-model.md, "Single owners (core)"): what a staged text is compared with to say "unchanged".

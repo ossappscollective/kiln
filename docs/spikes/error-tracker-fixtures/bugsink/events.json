@@ -1,0 +1,14 @@
+{
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": "e0000000-0000-4000-8000-0000000000aa",
+      "event_id": "abc123",
+      "issue": "a1c0d1e2-0000-4000-8000-000000000001",
+      "project": 3,
+      "timestamp": "2026-10-20T07:00:00Z",
+      "digest_order": 5210
+    }
+  ]
+}

@@ -21,6 +21,7 @@ import {
   type StoreConnectorInput,
 } from './services/apps.ts';
 import { createTestLimiter } from './services/credential-tests.ts';
+import { jobProgress } from './services/job-progress.ts';
 
 // Everything here runs against fakes: no store is ever contacted.
 
@@ -91,6 +92,8 @@ class FakeStore implements StoreConnector {
   ];
   versions: StoreVersion[] = [];
   builds: StoreBuild[] = [];
+  /** Apple only: the start of a phased release by version store id. */
+  releaseDates = new Map<string, number>();
   error: unknown;
   delayMs = 0;
   gate?: Promise<void>;
@@ -116,6 +119,10 @@ class FakeStore implements StoreConnector {
   async listBuilds(id: string) {
     await this.#enter(`listBuilds:${id}`);
     return this.builds;
+  }
+  // Not recorded in `calls`: the older tests pin the exact reads of a sync.
+  async listVersionReleaseDates() {
+    return this.releaseDates;
   }
 }
 
@@ -676,6 +683,52 @@ dbTest('a second sync of an app that is already syncing is refused with 409', as
   // Free again afterwards.
   assert.equal((await t.call(t.owner, 'POST', syncPath(id))).status, 200);
 });
+
+dbTest(
+  'a sync is one run in the activity list: running while the store is read, then done or failed with its code',
+  async (db) => {
+    jobProgress.reset();
+    const t = await boot(db);
+    const id = (await t.addIos()).body.app.id as string;
+    t.stores.ios.versions = [ios('2.0', 'READY_FOR_DISTRIBUTION', 'live')];
+    let release: () => void = () => {};
+    t.stores.ios.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = t.call(t.owner, 'POST', syncPath(id));
+    while (t.stores.ios.calls.length === 0) await new Promise((r) => setTimeout(r, 5));
+    const during = (await t.call(t.owner, 'GET', '/activity')).body;
+    assert.equal(during.running, 1);
+    assert.deepEqual(
+      [
+        during.activities[0].kind,
+        during.activities[0].platform,
+        during.activities[0].state,
+        during.activities[0].source,
+        during.activities[0].stepsTotal,
+      ],
+      ['app_sync', 'ios', 'running', 'manual', null],
+    );
+    release();
+    assert.equal((await first).status, 200);
+    const after = (await t.call(t.owner, 'GET', '/activity')).body;
+    assert.deepEqual(
+      [after.running, after.activities.map((a: { state: string }) => a.state)],
+      [0, ['done']],
+    );
+
+    const missing = (await t.addIos({ identifier: 'com.acme.missing' })).body.app.id as string;
+    t.stores.ios.versions = [];
+    t.stores.ios.apps = [];
+    assert.equal((await t.call(t.owner, 'POST', syncPath(missing))).status, 422);
+    const failed = (await t.call(t.owner, 'GET', '/activity')).body.activities[0];
+    assert.deepEqual(
+      [failed.appId, failed.state, failed.errorCode],
+      [missing, 'failed', 'store_not_found'],
+    );
+    jobProgress.reset();
+  },
+);
 
 dbTest('syncs are limited per workspace; an unknown app costs no slot', async (db) => {
   let time = 1_000_000;
@@ -1987,5 +2040,85 @@ dbTest(
       (await t.call(t.owner, 'POST', `${path}?kinds=reviews&sources=play_vitals`)).status,
       400,
     );
+  },
+);
+
+// ---------------------------------------------------------------------------------------------
+// The real release date (docs/adr/0074-release-dating.md)
+
+dbTest(
+  'sync stores the release date the store gave (a phased release start, the lookup date of the current version), checks the lookup, and keeps a date once found',
+  async (db) => {
+    const now = Date.now();
+    const DAY = 86_400_000;
+    const asked: string[] = [];
+    let answer: { version: string; releasedAt: number } | undefined;
+    const t = await boot(db, {
+      currentVersionLookup: async (input) => {
+        asked.push(`${input.appStoreId}:${input.country}`);
+        return answer;
+      },
+    });
+    const created = await t.addIos();
+    const id = created.body.app.id as string;
+    const releaseOf = async (version: string) =>
+      (
+        await db.query('SELECT released_at FROM app_releases WHERE app_id = ? AND version = ?', [
+          id,
+          version,
+        ])
+      )[0]?.released_at;
+
+    t.stores.ios.versions = [
+      ios('2.0', 'READY_FOR_SALE', 'live'),
+      { ...ios('2.1', 'READY_FOR_SALE', 'live'), createdAt: now - 20 * DAY },
+      ios('2.2', 'WAITING_FOR_REVIEW', 'in_review'),
+    ];
+    t.stores.ios.releaseDates.set('v-2.0', now - 90 * DAY);
+
+    // The lookup names another version than the newest live one: no date from it, and nothing is guessed.
+    answer = { version: '2.0', releasedAt: now - 5 * DAY };
+    assert.equal((await t.call(t.owner, 'POST', syncPath(id))).status, 200);
+    assert.equal(Number(await releaseOf('2.0')), now - 90 * DAY, 'the phased start');
+    assert.equal(await releaseOf('2.1'), null);
+    assert.equal(await releaseOf('2.2'), null, 'a version that is not out has no release date');
+
+    // A date before the version record existed is stale, and a date in the future is not a release date.
+    for (const releasedAt of [now - 30 * DAY, now + 10 * DAY]) {
+      answer = { version: '2.1', releasedAt };
+      await t.call(t.owner, 'POST', syncPath(id));
+      assert.equal(await releaseOf('2.1'), null, String(releasedAt - now));
+    }
+
+    answer = { version: '2.1', releasedAt: now - 10 * DAY };
+    await t.call(t.owner, 'POST', syncPath(id));
+    assert.equal(Number(await releaseOf('2.1')), now - 10 * DAY);
+    assert.ok(asked.every((a) => a === '1234567890:US'));
+
+    // Found once, kept: the lookup is not asked again for this version, and a later sync without a phased start does not erase the date.
+    const before = asked.length;
+    answer = undefined;
+    t.stores.ios.releaseDates.clear();
+    await t.call(t.owner, 'POST', syncPath(id));
+    assert.equal(asked.length, before, 'the lookup is skipped for a dated version');
+    assert.equal(Number(await releaseOf('2.1')), now - 10 * DAY);
+    assert.equal(Number(await releaseOf('2.0')), now - 90 * DAY);
+  },
+);
+
+dbTest(
+  'sync without a lookup, and Google Play, store no release date: null is not zero',
+  async (db) => {
+    const t = await boot(db);
+    const created = await t.addIos();
+    const id = created.body.app.id as string;
+    t.stores.ios.versions = [ios('2.0', 'READY_FOR_SALE', 'live')];
+    assert.equal((await t.call(t.owner, 'POST', syncPath(id))).status, 200);
+    const android = await t.addAndroid();
+    t.stores.android.versions = [play('production', '5.0', 'completed', ['50'], 'live')];
+    assert.equal((await t.call(t.owner, 'POST', syncPath(android.body.app.id))).status, 200);
+    const rows = await db.query('SELECT version, released_at FROM app_releases');
+    assert.equal(rows.length, 2);
+    for (const r of rows) assert.equal(r.released_at, null, String(r.version));
   },
 );

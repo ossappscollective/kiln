@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   type ArtifactItem,
+  appendPage,
   applyFilters,
   artifactBuildLabel,
   artifactRow,
   type BuildsList,
   buildHint,
   buildNote,
+  buildsQueryString,
+  buildsView,
   buildTitle,
   canInspect,
   canOfferShare,
@@ -17,6 +20,7 @@ import {
   downloadsOffText,
   entryChoices,
   expiryText,
+  heldRows,
   hiddenBy,
   humanSize,
   INSPECTIONS_PER_VIEW,
@@ -25,6 +29,7 @@ import {
   linkSensitiveText,
   nextInspections,
   noRightText,
+  pageQueryOf,
   phoneCannotReach,
   phoneUrl,
   phraseMatches,
@@ -695,4 +700,195 @@ test('the quiet line: reading, not found in the file, or nothing to say', () => 
   const numbered = row({ build: read(), buildRead: 'read' });
   assert.equal(buildNote(numbered, true), null, 'a number is shown instead');
   assert.equal(buildNote(storeRow(store()), true), null, 'store rows have no file to read');
+});
+
+// ---------------------------------------------------------------------------------------------
+// The window and the page (docs/adr/0080-stale-builds.md)
+
+test('the query string is stable and says only what was asked', () => {
+  assert.equal(buildsQueryString(), '');
+  assert.equal(buildsQueryString({ window: 'all' }), '?window=all');
+  assert.equal(
+    buildsQueryString({
+      sources: 'store,testflight',
+      window: 'release',
+      hideExpired: true,
+      hideOther: false,
+      limit: 25,
+      offset: 50,
+    }),
+    '?sources=store%2Ctestflight&window=release&hideExpired=1&hideOther=0&limit=25&offset=50',
+  );
+  assert.equal(buildsQueryString({ limit: 0, offset: 0 }), '?limit=0');
+});
+
+test('the page asks the server for its window, its filters and one page; a focused build reads the whole list', () => {
+  const f = { source: 'all', hideExpired: true, hideOther: true } as const;
+  assert.deepEqual(pageQueryOf(f, { showOlder: false, offset: 0 }), {
+    window: 'release',
+    hideExpired: true,
+    hideOther: true,
+    limit: 25,
+  });
+  assert.deepEqual(pageQueryOf({ ...f, source: 'store' }, { showOlder: true, offset: 25 }), {
+    sources: 'store,testflight',
+    window: 'all',
+    hideExpired: true,
+    hideOther: true,
+    limit: 25,
+    offset: 25,
+  });
+  assert.equal(pageQueryOf({ ...f, source: 'ci' }, { showOlder: false, offset: 0 }).sources, 'ci');
+  assert.equal(
+    pageQueryOf({ ...f, source: 'eas' }, { showOlder: false, offset: 0 }).limit,
+    0,
+    'Expo builds are not on the server list: only the counts',
+  );
+  assert.deepEqual(pageQueryOf(f, { showOlder: false, offset: 0, focus: true }), {
+    window: 'all',
+    limit: 500,
+  });
+});
+
+const pageOf = (
+  over: Partial<NonNullable<BuildsList['page']>> = {},
+): NonNullable<BuildsList['page']> => ({
+  all: 3,
+  olderHidden: 0,
+  hiddenByFilters: 0,
+  total: 3,
+  offset: 0,
+  limit: 25,
+  returned: 3,
+  hasMore: false,
+  latestRelease: { version: '2.0.1', builtAt: NOW - 40 * DAY },
+  ...over,
+});
+const eas = (id: string, createdAt: number, over: Record<string, unknown> = {}) =>
+  ({
+    id,
+    platform: 'ios',
+    status: 'finished',
+    rawStatus: 'FINISHED',
+    active: false,
+    buildProfile: 'production',
+    channel: 'production',
+    appVersion: '2.0.2',
+    buildNumber: '1017018',
+    buildNumberLabel: 'Build',
+    sdkVersion: null,
+    runtimeVersion: null,
+    distribution: 'store',
+    internal: false,
+    simulator: false,
+    appIdentifier: null,
+    gitCommitHash: null,
+    gitCommitMessage: null,
+    error: null,
+    hasArtifact: true,
+    artifactUrl: null,
+    artifactExpiresAt: null,
+    createdAt,
+    updatedAt: createdAt,
+    completedAt: createdAt,
+    expoUrl: null,
+    ...over,
+  }) as never;
+
+test('the view says the truth about what is left out: the server counts plus the Expo builds, one window, one set of filters', () => {
+  const data = list({
+    store: [store({ buildNumber: '1017018', uploadedAt: NOW - 5 * 60 * 60_000 })],
+    artifacts: [artifact({ id: 'new', createdAt: NOW - 6 * 60 * 60_000 })],
+    page: pageOf({ total: 2, olderHidden: 120, hiddenByFilters: 12, returned: 2, all: 134 }),
+  });
+  const recent = eas('e1', NOW - 4 * 60 * 60_000);
+  const old = eas('e2', NOW - 200 * DAY);
+  const expired = eas('e3', NOW - 3 * 60 * 60_000, { artifactExpiresAt: NOW - DAY });
+  const v = buildsView(data, [recent, old, expired], defaultFilters, {
+    showOlder: false,
+    focus: false,
+    now: NOW,
+  });
+  assert.equal(v.older, 120 + 1, 'the old Expo build is older than the latest release too');
+  assert.equal(v.hidden, 12 + 1, 'the expired Expo build is hidden by the filter');
+  assert.equal(v.total, 2 + 1);
+  assert.equal(v.windowTotal, 2 + 1 + 13);
+  assert.equal(v.more, 0);
+  assert.equal(v.shown.length, 3);
+  assert.deepEqual(
+    v.shown.map((r) => r.source),
+    ['eas', 'store', 'ci'],
+    'one list, newest first',
+  );
+  // "Show them": nothing is older any more
+  const all = buildsView(data, [recent, old], defaultFilters, {
+    showOlder: true,
+    focus: false,
+    now: NOW,
+  });
+  assert.equal(all.older, 0);
+  assert.equal(all.shown.length, 4);
+});
+
+test('the view: a page that is not the whole list says how many rows are left, the Expo builds follow the source filter, a focused build shows everything', () => {
+  const data = list({
+    store: [store({ buildNumber: '1' }), store({ buildNumber: '2' })],
+    page: pageOf({ total: 60, returned: 2, hasMore: true, all: 60 }),
+  });
+  const v = buildsView(data, [], defaultFilters, { showOlder: false, focus: false, now: NOW });
+  assert.equal(heldRows(data), 2);
+  assert.equal(v.more, 58);
+  assert.equal(v.total, 60);
+  const ci = buildsView(
+    data,
+    [eas('e1', NOW)],
+    { ...defaultFilters, source: 'ci' },
+    { showOlder: false, focus: false, now: NOW },
+  );
+  assert.equal(
+    ci.rows.every((r) => r.source !== 'eas'),
+    true,
+  );
+  const old = eas('e2', NOW - 200 * DAY, { artifactExpiresAt: NOW - DAY });
+  const focused = buildsView(
+    list({ page: pageOf({ olderHidden: 9, hiddenByFilters: 4, total: 0, returned: 0 }) }),
+    [old],
+    defaultFilters,
+    { showOlder: false, focus: true, now: NOW },
+  );
+  assert.equal(focused.older, 0);
+  assert.equal(focused.shown.length, 1);
+  // a server that sends no `page` left nothing out
+  const bare = buildsView(list({ store: [store()] }), [], defaultFilters, {
+    showOlder: false,
+    focus: false,
+    now: NOW,
+  });
+  assert.equal(bare.older, 0);
+  assert.equal(bare.hidden, 0);
+  assert.equal(bare.more, 0);
+  assert.equal(bare.total, 1);
+});
+
+test('pages add up: the next page is appended, a row that came twice is kept once', () => {
+  const first = list({
+    store: [store({ buildNumber: '3' }), store({ buildNumber: '2' })],
+    artifacts: [artifact({ id: 'a' })],
+    page: pageOf({ hasMore: true, total: 5 }),
+  });
+  const next = list({
+    store: [store({ buildNumber: '2' }), store({ buildNumber: '1' })],
+    artifacts: [artifact({ id: 'b' })],
+    page: pageOf({ offset: 3, hasMore: false, total: 5 }),
+  });
+  const both = appendPage(first, next);
+  assert.deepEqual(
+    both.store.map((b) => b.buildNumber),
+    ['3', '2', '1'],
+  );
+  assert.deepEqual(
+    both.artifacts.map((a) => a.id),
+    ['a', 'b'],
+  );
+  assert.equal(both.page?.hasMore, false, 'the last answer says whether more follow');
 });

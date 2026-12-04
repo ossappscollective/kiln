@@ -666,3 +666,51 @@ test('a staged set for a language the store lacks adds it, and the findings say 
   );
   assert.deepEqual(missing(noop), []);
 });
+
+// A French keyword field of exactly 100 characters, 200 bytes with its accents (the string a store had published).
+const FRENCH_100 = `${'éè,çàê,'.repeat(14)}éè`;
+
+test('keywords: 100 accented characters are no blocker; 101 characters block (characters, not bytes)', () => {
+  const draft = (keywords: string, held?: string): DraftContent =>
+    apple({
+      ...locale('fr-FR', { ...filled, keywords }, [iphone(3)]),
+      ...(held !== undefined ? { held: { ...filled, keywords: held } } : {}),
+    });
+  assert.deepEqual(codes(draft(FRENCH_100)), []);
+  assert.deepEqual(codes(draft(`${FRENCH_100}é`)), ['text_problem:fr-FR:keywords']);
+  const finding = evaluateDraftContent(draft(`${FRENCH_100}é`)).find(
+    (f) => f.code === 'text_problem',
+  );
+  assert.equal(finding?.message, 'Keywords is 101 characters, over the limit of 100. (fr-FR)');
+  assert.equal(finding?.severity, 'blocking');
+});
+
+test('keywords held by the store are never a blocker, staged or not; a different over-limit staged value is', () => {
+  const held = 'x'.repeat(130);
+  const content = apple({
+    ...locale('en-US', { ...filled, keywords: held }, [iphone(3)]),
+    held: { ...filled, keywords: held },
+  });
+  assert.deepEqual(codes(content), []);
+  // predictDraft keeps the store's value as held under what is staged
+  const store = apple(locale('en-US', { ...filled, keywords: held }, [iphone(3)]));
+  assert.deepEqual(codes(predictDraft(store, { texts: [], sets: [] })), []);
+  assert.deepEqual(
+    codes(
+      predictDraft(store, {
+        texts: [{ locale: 'en-US', field: 'keywords', value: held }],
+        sets: [],
+      }),
+    ),
+    [],
+  );
+  assert.deepEqual(
+    codes(
+      predictDraft(store, {
+        texts: [{ locale: 'en-US', field: 'keywords', value: `${held}y` }],
+        sets: [],
+      }),
+    ),
+    ['text_problem:en-US:keywords'],
+  );
+});

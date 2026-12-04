@@ -25,6 +25,8 @@ export const eventTypes = [
   'testflight.crash',
   // App health (docs/adr/0052-ratings-and-health.md): a version crashes clearly more than the one before it (ids, version names and two rates only).
   'health.crash_regression',
+  // Watches (docs/adr/0077-watches.md): a checkpoint of a watch was read and a vital moved after a change (ids, days, a verdict and a relative change per vital only; never a cause).
+  'watch.verdict',
   // EAS (docs/api/eas-builds.md): a build or a submission was stored as failed by the status read (ids, platform, version and a short code only).
   'eas.build_failed',
   'eas.submission_failed',
@@ -83,6 +85,8 @@ export const eventReadAction: Record<EventType, Action> = {
   'testflight.feedback': 'reviews.read',
   'testflight.crash': 'reviews.read',
   'health.crash_regression': 'reviews.read',
+  // Vitals are analytics: who may read them may be told (ids, days, verdicts and changes only).
+  'watch.verdict': 'analytics.read',
   // Ids, platform, version and Expo's short error code only; never Expo's message, a log or a file address.
   'eas.build_failed': 'builds.read',
   'eas.submission_failed': 'builds.read',

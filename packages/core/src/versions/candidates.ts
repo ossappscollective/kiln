@@ -6,6 +6,7 @@ import {
   tryCompareVersions,
 } from './compare.ts';
 import {
+  builtBeforeLive,
   isNewerThanLive,
   isPastPrepareStatus,
   isPreparingStatus,
@@ -30,8 +31,9 @@ import { isProductionTrack, type PlayChannel, playChannelOf, sameTrack } from '.
  * production ("Promote to production").
  *
  * The rules:
- *  - a build is IGNORED (`obsolete`) when its version is lower than the live version, or the same version with a build number that is not
- *    higher than the live build. A version that cannot be read is never judged (`unreadable_version`), never a candidate while
+ *  - a build is IGNORED (`obsolete`) when the store uploaded it before the build of the live release (`builtBeforeLive`: 115.1 is a higher
+ *    number than 2.0.2 and an older build), when its version is lower than the live version, or the same version with a build number that
+ *    is not higher than the live build. A version that cannot be read is never judged (`unreadable_version`), never a candidate while
  *    something is live;
  *  - a store version still in a preparable state whose version is lower than the live one (or the same) is OBSOLETE: it can never be
  *    submitted, it is never the next step;
@@ -320,7 +322,10 @@ export function analyzeCandidates<R extends ReleaseFact & { id: string }>(
       } else {
         obsoleteBuild = true;
         reason =
-          tryCompareVersions(b.version, live.version) === -1 ? 'older_than_live' : 'same_as_live';
+          builtBeforeLive(b.uploadedAt, liveFacts) ||
+          tryCompareVersions(b.version, live.version) === -1
+            ? 'older_than_live'
+            : 'same_as_live';
       }
     }
     const taken =
@@ -372,6 +377,7 @@ export function analyzeCandidates<R extends ReleaseFact & { id: string }>(
         sameVersionNumber(r.version, best.version),
     );
     if (prepared === undefined) {
+      // The bar a new version has to clear is `versionBarOf`'s: a release the store made BEFORE the live one (115.1 beside 2.0.1) is history.
       const check = createReleaseRules(best.version, storeVersionsOf(releases));
       plan = check.ok
         ? { kind: 'create_release', candidate: best, release: null }

@@ -87,7 +87,7 @@ test('the editable fields of the locale carry their text, a counter against the 
   const en = ios()[0];
   assert.ok(en);
   const byId = (id: string) => en.fields.find((f) => f.info.id === id);
-  assert.equal(byId('keywords')?.meter.text, '25 of 100 bytes, 75 left');
+  assert.equal(byId('keywords')?.meter.text, '25 of 100 characters, 75 left');
   assert.equal(byId('keywords')?.info.stageable, true);
   assert.equal(
     byId('name')?.info.stageable,
