@@ -168,6 +168,46 @@ test('listVersions reads appVersionState, falls back to appStoreState, skips oth
   assert.ok(!('lifecycleState' in (versions[3] as object)));
 });
 
+test('listVersions: a replaced version stays out of "live" even when the deprecated appStoreState still says READY_FOR_SALE', async () => {
+  const { fake, connector } = setup();
+  const version = (id: string, versionString: string, attributes: Record<string, string>) => ({
+    type: 'appStoreVersions',
+    id,
+    attributes: { platform: 'IOS', versionString, ...attributes },
+  });
+  fake.on({
+    method: 'GET',
+    match: '/v1/apps/10746822401/appStoreVersions?limit=200',
+    json: {
+      data: [
+        version('v-now', '2.0.1', {
+          appVersionState: 'READY_FOR_DISTRIBUTION',
+          appStoreState: 'READY_FOR_SALE',
+        }),
+        version('v-old', '115.1', {
+          appVersionState: 'REPLACED_WITH_NEW_VERSION',
+          appStoreState: 'READY_FOR_SALE',
+        }),
+        version('v-off', '1.0', {
+          appVersionState: 'REMOVED_FROM_SALE',
+          appStoreState: 'READY_FOR_SALE',
+        }),
+        version('v-legacy', '0.9', { appStoreState: 'READY_FOR_SALE' }),
+      ],
+    },
+  });
+  const versions = await connector.listVersions('10746822401');
+  assert.deepEqual(
+    versions.map((v) => [v.versionString, v.rawState, v.lifecycleState]),
+    [
+      ['2.0.1', 'READY_FOR_DISTRIBUTION', 'live'],
+      ['115.1', 'REPLACED_WITH_NEW_VERSION', undefined],
+      ['1.0', 'REMOVED_FROM_SALE', undefined],
+      ['0.9', 'READY_FOR_SALE', 'live'],
+    ],
+  );
+});
+
 test('listBuilds joins the marketing version and maps processing states', async () => {
   const { fake, connector } = setup();
   fake.on({

@@ -128,3 +128,35 @@ test('the newest build of the same record counts as free when the version does n
   assert.equal(t.button.label, 'Attach build 169');
   assert.equal(releaseTrains([{ ...own, state: 'in_review' }])[0]!.lines.length, 1);
 });
+
+test('the version that is live is not a release on its way: a failed CI run is the train of a build, never "Version 2.0.1 on iOS is on its way (ci failed)"', () => {
+  const pipeline = {
+    platform: 'ios',
+    state: 'ci_failed',
+    waitingOn: 'you',
+    steps: rows(['failed', 'todo', 'todo', 'todo', 'todo']),
+    summary: 'x',
+    latest: {
+      run: null,
+      build: null,
+      version: { version: '2.0.1', build: '1017001', versionCodes: null, status: 'live' },
+    },
+  };
+  const input = trainInputOf({ app: { id: 'ios' }, pipeline } as never);
+  assert.equal(input.version, null);
+  const [train] = releaseTrains([input]);
+  assert.ok(train);
+  assert.doesNotMatch(`${train.title} ${train.lines.join(' ')}`, /2\.0\.1|on its way/);
+  // a version that is rolling out still is one
+  const rolling = trainInputOf({
+    app: { id: 'ios' },
+    pipeline: {
+      ...pipeline,
+      latest: {
+        ...pipeline.latest,
+        version: { ...pipeline.latest.version, status: 'rolling_out' },
+      },
+    },
+  } as never);
+  assert.equal(rolling.version, '2.0.1');
+});

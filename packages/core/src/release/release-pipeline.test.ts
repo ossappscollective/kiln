@@ -548,3 +548,86 @@ test('Google Play: only the production track is live; a lower draft is left behi
   assert.equal(p.state, 'live');
   assert.equal(p.latest.version?.version, '5.0.0');
 });
+
+// The Lyynk case (docs/adr/0080-stale-builds.md): a stale 115.1 is serving beside the real 2.0.1; its April build and a failed April run are
+// history, and the TestFlight build 2.0.2 uploaded after the 2.0.1 release is the one that waits.
+const APRIL = ago(24 * 220);
+const NOVEMBER = ago(24 * 40);
+
+const lyynk = (extra: Partial<PipelineFacts> = {}): PipelineFacts =>
+  facts({
+    runs: [
+      run('9', {
+        conclusion: 'failure',
+        startedAt: APRIL + HOUR_MS,
+        updatedAt: APRIL + 2 * HOUR_MS,
+      }),
+    ],
+    builds: [
+      build('1015001', { version: '115.1', uploadedAt: APRIL, firstSeenAt: APRIL }),
+      build('1017001', { version: '2.0.1', uploadedAt: NOVEMBER, firstSeenAt: NOVEMBER }),
+      build('1017018', { version: '2.0.2', uploadedAt: ago(5), firstSeenAt: ago(5) }),
+    ],
+    versions: [
+      version('115.1', {
+        status: 'live',
+        rawState: 'READY_FOR_SALE',
+        build: '1015001',
+        since: APRIL,
+        storeUpdatedAt: APRIL,
+      }),
+      version('2.0.1', {
+        status: 'live',
+        rawState: 'READY_FOR_DISTRIBUTION',
+        build: '1017001',
+        since: NOVEMBER,
+        storeUpdatedAt: NOVEMBER,
+      }),
+    ],
+    ...extra,
+  });
+
+test('Lyynk: the live version is 2.0.1, the April build is not the latest build, the old failed run is not "ci failed"', () => {
+  const p = evaluatePipeline(lyynk());
+  assert.equal(p.latest.version?.version, '2.0.1');
+  assert.equal(p.latest.build?.buildNumber, '1017018');
+  assert.equal(p.state, 'build_ready');
+  assert.equal(p.waitingOn, 'you');
+});
+
+test('Lyynk: with nothing newer than the release the pipeline is quiet: live, never "on its way (ci failed)"', () => {
+  const p = evaluatePipeline(
+    lyynk({
+      builds: [
+        build('1015001', { version: '115.1', uploadedAt: APRIL, firstSeenAt: APRIL }),
+        build('1017001', { version: '2.0.1', uploadedAt: NOVEMBER, firstSeenAt: NOVEMBER }),
+      ],
+    }),
+  );
+  assert.equal(p.state, 'live');
+  assert.equal(p.latest.version?.version, '2.0.1');
+  assert.equal(p.latest.build?.buildNumber, '1017001');
+  assert.equal(p.stalled, null);
+});
+
+test('a failed run that started after the live release build still is "ci failed"', () => {
+  const p = evaluatePipeline(
+    lyynk({
+      builds: [build('1017001', { version: '2.0.1', uploadedAt: NOVEMBER, firstSeenAt: NOVEMBER })],
+      runs: [run('10', { conclusion: 'failure', startedAt: ago(30), updatedAt: ago(29) })],
+    }),
+  );
+  assert.equal(p.state, 'ci_failed');
+});
+
+test('without a store time the pipeline judges as before (version order, no date)', () => {
+  const p = evaluatePipeline(
+    facts({
+      versions: [
+        version('115.1', { status: 'live', since: APRIL }),
+        version('2.0.1', { status: 'live', since: NOVEMBER }),
+      ],
+    }),
+  );
+  assert.equal(p.latest.version?.version, '115.1');
+});

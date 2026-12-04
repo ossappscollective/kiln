@@ -331,7 +331,7 @@ Decisions to review:
 - **Serving set**: `SERVING_STATUSES` is `live`, `rolling_out`, `halted` (a halted rollout is still the current version for the people who got
   it, and its number is taken). `propagating` (Play, committed but not visible yet), `approved`, `in_review`, `rejected` and the preparing
   states do not serve. On Google Play only the PRODUCTION track serves; an internal release that is `live` is not what is live (the pipeline
-  used to count it). `liveOf` returns `serving` (newest first by version, then build, then highest version code on Play, `statusSince` only
+  used to count it). `liveOf` returns `serving` (newest first by the store's time on Apple when both releases carry one, else by version, then build, then highest version code on Play, `statusSince` only
   breaks a tie), `live`, `rollingOut` and `halted` as separate lists, `newestLive` (the first serving release) and `ref`, so no page
   re-filters. Before, "live" was only `live` in one place, live + rolling_out + halted in another and ordered by `status_since` in a third.
 - **Orders are total**: `compareVersions` and `compareBuildNumbers` never return `NaN`; unreadable values sort below readable ones and then
@@ -666,3 +666,8 @@ Not migrated, on purpose or not yet:
 - The server is unchanged: it still answers 409 `publish_in_progress` as the last line of defence; the model makes the client never ask.
 
 Every allowlist entry of `wiring.test.ts` has its reason next to it, and a stale entry fails the test.
+
+
+### What is older than the latest release (docs/adr/0080-stale-builds.md)
+
+One rule in `@kiln/core` (`isOlderThanRelease`, `builtBeforeLive`): a build is older than the latest release when the store uploaded it no later than the build of the live release (Apple; version then build number when a time is missing), or its version code is not above production's (Google Play). Never by the version string alone. The candidates, the release pipeline, the Test builds list (server side, `window=release`) and the Overview's read all use it; a build held by a release on its way is never older. The live version is never "a release on its way" in the next step.

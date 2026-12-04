@@ -329,6 +329,42 @@
       "width": 1244,
       "height": 1620,
       "alt": "Two tracker issue leads of the Suspects panel: one that grew after the release (0 to 222 events a day, with bars of the days) and one that stayed about the same (14.5 to 14.3 a day)."
+    },
+    {
+      "name": "19-overview-newer-build",
+      "title": "A newer test build is proposed",
+      "theme": "dark",
+      "file": "19-overview-newer-build-dark.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The overview of Demo Focus on iOS: 1.6.2 is on the store, nothing is in flight, and the next step card offers to create release 1.7.0 from the newest TestFlight build."
+    },
+    {
+      "name": "19-overview-newer-build",
+      "title": "A newer test build is proposed",
+      "theme": "light",
+      "file": "19-overview-newer-build-light.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The overview of Demo Focus on iOS: 1.6.2 is on the store, nothing is in flight, and the next step card offers to create release 1.7.0 from the newest TestFlight build."
+    },
+    {
+      "name": "20-test-builds-older-hidden",
+      "title": "Test builds newer than the latest release",
+      "theme": "dark",
+      "file": "20-test-builds-older-hidden-dark.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The test builds page of Demo Focus on iOS: only the builds newer than the latest release are listed, with a line saying how many older builds are hidden and a link to show them."
+    },
+    {
+      "name": "20-test-builds-older-hidden",
+      "title": "Test builds newer than the latest release",
+      "theme": "light",
+      "file": "20-test-builds-older-hidden-light.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The test builds page of Demo Focus on iOS: only the builds newer than the latest release are listed, with a line saying how many older builds are hidden and a link to show them."
     }
   ]
 }

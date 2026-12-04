@@ -15,6 +15,8 @@ node capture.mjs [--base http://localhost:8788] [--out ../../docs/assets/screens
 
 Output: `<name>-<theme>.png` for each shot in `docs/assets/screenshots/`, and `manifest.json` (name, title, theme, file, width, height, alt). The README and the website build read the manifest; the website shows its Screenshots section only when the manifest exists. A partial run (`--only`) merges into the existing manifest.
 
+`KILN_SCREENSHOT_CHROMIUM=/path/to/Chromium` uses a browser you already have instead of the downloaded one.
+
 Other options: `--reset` (POST /demo/reset first; never done unless asked), `--hide-demo-banner`, `--headed` (watch it work), `--list` (print shots and routes, no browser), `--help`. `--only` takes full names, numbers or short names: `--only 02,06,aso`.
 
 The script stops at once when `GET /demo/status` does not answer `demo: true`, so it cannot run against a real workspace. It signs in with `/demo/login` (owner). A shot that cannot be taken (a selector does not show) logs a warning with the page URL and the run goes on; the exit code is 1 if any shot failed. Shots are data in the `SHOTS` array of `capture.mjs`: `{ name, title, alt, path(ctx), ready, before?, clip? }`.

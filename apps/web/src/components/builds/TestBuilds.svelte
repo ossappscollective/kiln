@@ -7,6 +7,9 @@
   for the rows that are shown, one after another (a few per page view), and says quietly when it is reading or found none.
   Props: api, workspaceId, role, app, refreshKey (changes when a sync finished, so this reloads).
   The address may carry `?build=<number>` (from the release stepper): that build is highlighted and the filters show it.
+  Only the builds NEWER THAN THE LATEST RELEASE are listed (docs/adr/0080-stale-builds.md): "N builds older than the latest release are hidden,
+  show them" opens the rest. The server keeps the window, the filters and the pages (a first page, then "Show more"), so the counts on this page
+  ("N hidden by the filters") stay true; the Expo builds come from their own read and follow the same window and filters here.
 -->
 <script lang="ts">
   import { builtReason } from '../../lib/build-origin.ts';
@@ -22,20 +25,21 @@
     type BuildRow,
     type BuildsList,
     type InternalSharingConfig,
-    applyFilters,
+    appendPage,
     buildHint,
     buildNote,
+    buildsView,
     canOfferShare,
     defaultFilters,
     downloadBlocker,
     expiryText,
-    hiddenBy,
     humanSize,
     inspectSequentially,
     installGuide,
     kindLabel,
     nextInspections,
-    rowsOf,
+    heldRows,
+    pageQueryOf,
     sharedNote,
     statusLine,
     testflightNote,
@@ -77,6 +81,9 @@
   let loading = $state(true);
   let loadProblem = $state('');
   let filters = $state<BuildFilters>({ ...defaultFilters });
+  // "Show them": the builds older than the latest release too. Off by default.
+  let showOlder = $state(false);
+  let loadingMore = $state(false);
   const clock = useNow({ everyMs: 30_000 });
   const now = $derived(clock.value);
   let downloadRow = $state<BuildRow | null>(null);
@@ -175,7 +182,7 @@
     loadProblem = '';
     void loadEas();
     try {
-      const read = await releaseFactsStore.readBuilds(api, workspaceId, app.id, { force });
+      const read = await releaseFactsStore.readBuildsPage(api, workspaceId, app.id, pageQueryOf(filters, { showOlder, offset: 0, focus: focus !== null }), { force });
       if (mine !== generation) return;
       data = read;
       clock.touch();
@@ -188,12 +195,33 @@
     }
   }
 
+  // The window, the source and the hide filters run on the server: a change reads the first page again.
   $effect(() => {
     void app.id;
     void workspaceId;
     void refreshKey;
+    void filters.source;
+    void filters.hideExpired;
+    void filters.hideOther;
+    void showOlder;
+    void focus;
     if (mayRead) untrack(() => void load());
   });
+
+  /** The next page of the server's list, added to the rows held. */
+  async function loadMore() {
+    if (!data || loadingMore) return;
+    const mine = generation;
+    loadingMore = true;
+    try {
+      const next = await releaseFactsStore.readBuildsPage(api, workspaceId, app.id, pageQueryOf(filters, { showOlder, offset: heldRows(data), focus: focus !== null }), { force: true });
+      if (mine === generation && data) data = appendPage(data, next);
+    } catch (e) {
+      if (mine === generation) loadProblem = e instanceof ApiError ? e.message : t('builds:tests.loadFailed');
+    } finally {
+      loadingMore = false;
+    }
+  }
 
   $effect(() => {
     const id = workspaceId;
@@ -226,7 +254,8 @@
     return () => poller.stop();
   });
 
-  const rows = $derived(data ? rowsOf(data, eas?.builds ?? [], now) : []);
+  const view = $derived(data ? buildsView(data, eas?.builds ?? [], filters, { showOlder, focus: focus !== null, now }) : null);
+  const rows = $derived(view?.rows ?? []);
   // The newest store build this page lists, told to the dev monitor (the model's candidate and the release step must name the same one).
   $effect(() => {
     if (!data) return;
@@ -236,11 +265,8 @@
     reportShown(`newestBuild:${app.id}`, `${newest.version}#${newest.buildNumber}`, 'buildsPanel');
     reportShown(`buildDate:${app.id}`, String(newest.uploadedAt), 'buildsPanel');
   });
-  // A build named in the address is always shown, whatever the filters hide.
-  const shown = $derived(
-    applyFilters(rows, focus ? { ...filters, hideExpired: false, hideOther: false, platform: 'all', source: 'all' } : filters),
-  );
-  const hidden = $derived(hiddenBy(rows, filters));
+  // A build named in the address is always shown, whatever the window and the filters hide (the view says so).
+  const shown = $derived(view?.shown ?? []);
   // When the list or what is shown changes, read the next numbers (the loop runs on its own and ends when nothing is left to ask).
   $effect(() => {
     void shown;
@@ -258,7 +284,7 @@
 <div class="stack">
   <PageLead
     testid="test-builds-lead"
-    headline={data && rows.length > 0 ? t('builds:tests.headline', { count: rows.length }) : t('builds:tests.headlineNone')}
+    headline={view && view.windowTotal > 0 ? t('builds:tests.headline', { count: view.windowTotal }) : t('builds:tests.headlineNone')}
     hint={eas ? t('builds:tests.hintEas') : t('builds:tests.hint')}
   >
     {#snippet aside()}
@@ -305,7 +331,7 @@
 
     {#if eas}<EasStatusNote status={eas} problem="" {now} />{/if}
 
-    {#if rows.length > 0}
+    {#if view && (rows.length > 0 || view.older > 0 || view.hidden > 0 || showOlder)}
       <div class="filters" role="group" aria-label={t('builds:tests.filters')}>
         <label class="inline">
           <span class="muted text-sm">{t('builds:tests.platform')}</span>
@@ -325,14 +351,30 @@
         </label>
         <label class="inline"><input type="checkbox" bind:checked={filters.hideExpired} /> <span>{t('builds:tests.hideExpired')}</span></label>
         <label class="inline"><input type="checkbox" bind:checked={filters.hideOther} /> <span>{t('builds:tests.hideOther')}</span></label>
-        {#if hidden > 0}<span class="muted text-sm" aria-live="polite">{t('builds:tests.hiddenByFilters', { count: hidden })}</span>{/if}
+        {#if view.hidden > 0}<span class="muted text-sm" aria-live="polite" data-testid="hidden-by-filters">{t('builds:tests.hiddenByFilters', { count: view.hidden })}</span>{/if}
       </div>
+      {#if view.older > 0}
+        <p class="older muted text-sm" role="status" data-testid="older-hidden">
+          <span>{t('builds:tests.olderHidden', { count: view.older })}</span>
+          <button type="button" class="link-button" onclick={() => (showOlder = true)}>{t('builds:tests.showOlder')}</button>
+        </p>
+      {:else if showOlder && focus === null}
+        <p class="older muted text-sm">
+          <button type="button" class="link-button" onclick={() => (showOlder = false)}>{t('builds:tests.hideOlder')}</button>
+        </p>
+      {/if}
     {/if}
 
     {#if shown.length === 0}
-      <EmptyState icon="smartphone" title={rows.length === 0 ? t('builds:tests.emptyTitle') : t('builds:tests.noMatchTitle')} description={rows.length === 0 ? t('builds:tests.emptyBody') : t('builds:tests.noMatchBody')} />
+      {@const none = rows.length === 0 && (view?.hidden ?? 0) === 0}
+      {@const onlyOlder = none && (view?.older ?? 0) > 0}
+      <EmptyState
+        icon="smartphone"
+        title={onlyOlder ? t('builds:tests.noneNewer') : none ? t('builds:tests.emptyTitle') : t('builds:tests.noMatchTitle')}
+        description={onlyOlder ? t('builds:tests.noneNewerBody') : none ? t('builds:tests.emptyBody') : t('builds:tests.noMatchBody')}
+      />
     {:else}
-      <Section title={t('builds:tests.sectionTitle')} key="test-builds" count={shown.length} flush>
+      <Section title={t('builds:tests.sectionTitle')} key="test-builds" count={view?.total ?? shown.length} flush>
         {#if flightNote}
           <p class="flight-note muted text-sm" role="status" title={flightNote.text}>
             <Icon name={flightNote.tone === 'warn' ? 'alert-triangle' : 'info'} size={14} />
@@ -421,6 +463,11 @@
             </li>
           {/each}
         </ul>
+        {#if view && view.more > 0}
+          <div class="more">
+            <Button size="sm" icon="chevron-down" loading={loadingMore} onclick={() => void loadMore()} data-testid="show-more">{t('builds:tests.showMore', { left: view.more })}</Button>
+          </div>
+        {/if}
       </Section>
       {#if data.truncated}<p class="muted text-sm">{t('builds:tests.truncated')}</p>{/if}
       {#if data.hiddenArtifacts > 0}<p class="muted text-sm">{t('builds:tests.otherArtifacts', { count: data.hiddenArtifacts })}</p>{/if}
@@ -442,6 +489,21 @@
 {/if}
 
 <style>
+  .older {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+    margin: 0;
+  }
+
+  .more {
+    display: flex;
+    justify-content: center;
+    padding: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+
   .filters {
     display: flex;
     flex-wrap: wrap;

@@ -37,7 +37,8 @@ export type InvalidationEvent = (typeof INVALIDATION_EVENTS)[number];
 /** The read cache's keys, typed. A free string key is not allowed: build it here, so a family can be named by an event. */
 export const readKeys = {
   pipeline: (appId: string) => `pipeline/${appId}`,
-  storeBuilds: (appId: string) => `store-builds/${appId}`,
+  /** The builds of a record: the whole list, or one query of it (`?window=release&limit=25`): the same prefix, so one event forgets them all. */
+  storeBuilds: (appId: string, query = '') => `store-builds/${appId}${query}`,
   /** The editable draft: App Store `''`, Google Play the track. */
   editable: (appId: string, track: string) => `editable/${appId}/${track}`,
   /** Release candidates: App Store `''`, Google Play the track or the source. */

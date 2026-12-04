@@ -76,7 +76,7 @@ test('shots are well formed and routes resolve for every demo app', () => {
     assert.match(s.path(ctx), /^#\//);
     assert.ok(typeof s.ready === 'function' || s.ready.length > 0);
   }
-  assert.equal(SHOTS.length, 13);
+  assert.equal(SHOTS.length, 15);
   assert.equal(
     SHOTS[2].path({ app: () => 'ID' }),
     '#/portfolio/ID/releases?platform=ios&step=assets',

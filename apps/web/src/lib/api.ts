@@ -101,13 +101,15 @@ import type {
   ToRepoResult,
   UploadQuery,
 } from './assets/sync.ts';
-import type {
-  ArtifactItem,
-  BuildsList,
-  DownloadLink,
-  InternalSharingConfig,
-  SharePreview,
-  ShareResult,
+import {
+  type ArtifactItem,
+  type BuildsList,
+  type BuildsQuery,
+  buildsQueryString,
+  type DownloadLink,
+  type InternalSharingConfig,
+  type SharePreview,
+  type ShareResult,
 } from './builds.ts';
 import type { CartSummary } from './cart-summary.ts';
 import type { ApplyBody } from './change-set-apply.ts';
@@ -1383,10 +1385,10 @@ export function createApi(options: ApiOptions = {}) {
         `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/builds`,
       ),
     /** Builds to test: the CI artifacts of the runs of an app and its store builds (docs/api/builds.md). Needs the member role. */
-    buildArtifacts: (workspaceId: string, appId: string) =>
+    buildArtifacts: (workspaceId: string, appId: string, query: BuildsQuery = {}) =>
       request<BuildsList>(
         'GET',
-        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/builds/artifacts`,
+        `${workspace(workspaceId)}/apps/${encodeURIComponent(appId)}/builds/artifacts${buildsQueryString(query)}`,
       ),
     /** The real build number of a CI artifact, read from inside the file; kept by the server (docs/api/builds.md). Needs `builds.download` and the server switch. */
     inspectBuildArtifact: (workspaceId: string, appId: string, artifactId: string) =>
