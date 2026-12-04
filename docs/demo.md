@@ -30,3 +30,6 @@ A walk through: fix the alpha screenshot on Demo Notes (iOS), push the draft, su
 ## Safety
 
 Off unless `KILN_DEMO=true`. It listens on 127.0.0.1 only, uses its own folder (`apps/server/.kiln-demo`, `KILN_DEMO_DIR`), its own SQLite file and a built-in master key. It never reads `.env`, the real master key or `.kiln-data`. It refuses to start when `DATABASE_URL` is Postgres, `NODE_ENV=production`, `KILN_MASTER_KEY` or `KILN_MODE=single_user` is set (override the look-alike cases with `KILN_DEMO_FORCE=true`; a folder that is not a demo folder is never accepted). `/demo/*` routes exist only in demo mode. Port: `KILN_DEMO_PORT` (default 8788).
+
+
+Demo Focus has an iOS record where nothing is in flight: 1.6.2 is on the store, a newer TestFlight build (1.7.0, build 906) is proposed as "Create release 1.7.0", and two builds numbered `115.1` from months ago are hidden on Test builds by default ("older than the latest release"; docs/adr/0080-stale-builds.md).

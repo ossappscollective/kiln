@@ -239,6 +239,7 @@ async function expandFirstTextRow(page, selector) {
 // ctx.app(name, platform?) is the id of one record of a demo app. Apps are random UUIDs, looked up through the API after sign-in.
 
 const NOTES = 'Demo Notes';
+const FOCUS = 'Demo Focus';
 
 export const SHOTS = [
   {
@@ -374,6 +375,20 @@ export const SHOTS = [
       await page.waitForSelector('dialog[open] [role="combobox"]', { timeout: 10_000 });
       await soft(page, 'dialog[open] [role="option"], dialog[open] li', 4_000);
     },
+  },
+  {
+    name: '19-overview-newer-build',
+    title: 'A newer test build is proposed',
+    alt: 'The overview of Demo Focus on iOS: 1.6.2 is on the store, nothing is in flight, and the next step card offers to create release 1.7.0 from the newest TestFlight build.',
+    path: (ctx) => appRoute(ctx.app(FOCUS, 'ios'), '', { platform: 'ios' }),
+    ready: '[data-testid="next-step"][data-phase="candidate_ready"]',
+  },
+  {
+    name: '20-test-builds-older-hidden',
+    title: 'Test builds newer than the latest release',
+    alt: 'The test builds page of Demo Focus on iOS: only the builds newer than the latest release are listed, with a line saying how many older builds are hidden and a link to show them.',
+    path: (ctx) => appRoute(ctx.app(FOCUS, 'ios'), 'builds', { platform: 'ios', view: 'tests' }),
+    ready: '[data-testid="older-hidden"]',
   },
 ];
 
@@ -537,7 +552,12 @@ export async function main(argv = process.argv.slice(2)) {
   }
   let browser;
   try {
-    browser = await chromium.launch({ headless: !opts.headed });
+    // KILN_SCREENSHOT_CHROMIUM: the path of a Chromium or Chrome you already have, instead of the one `npx playwright install chromium` downloads.
+    const executablePath = process.env.KILN_SCREENSHOT_CHROMIUM || undefined;
+    browser = await chromium.launch({
+      headless: !opts.headed,
+      ...(executablePath ? { executablePath } : {}),
+    });
   } catch (e) {
     console.error(
       `Could not start Chromium: ${String(e.message).split('\n')[0]}\nRun: cd scripts/screenshots && npx playwright install chromium`,

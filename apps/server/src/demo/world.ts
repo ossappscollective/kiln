@@ -852,21 +852,28 @@ export class DemoWorld {
         state: nextState,
         releaseType: 'MANUAL',
       };
-      side.versions = [vLive, vNext];
+      // Demo Focus on iOS is the app where nothing is in flight: the version on the store is the newest version, a newer build waits in
+      // TestFlight ("Create release 1.7.0 from TestFlight build 906", docs/adr/0080-stale-builds.md), and the store still lists two builds from
+      // months ago (numbered 115.1, a higher number than the live version and older than its build): they are hidden by default.
+      const quiet = app.key === 'focus' && platform === 'ios';
+      side.versions = quiet ? [vLive] : [vLive, vNext];
       side.release.versions = side.versions;
       side.draft.version =
-        nextState === 'PREPARE_FOR_SUBMISSION' || nextState === 'REJECTED' ? vNext : null;
+        !quiet && (nextState === 'PREPARE_FOR_SUBMISSION' || nextState === 'REJECTED')
+          ? vNext
+          : null;
       if (nextState === 'IN_REVIEW') side.submit.submitted = false;
-      const b = platform === 'macos' ? 900 : app.key === 'weather' ? 410 : 165;
+      const b = quiet ? 903 : platform === 'macos' ? 900 : app.key === 'weather' ? 410 : 165;
       side.builds = [
         mkBuild(b, prev(live), 60),
         mkBuild(b + 2, live, 20),
-        mkBuild(b + 3, next, 3),
+        mkBuild(b + 3, next, quiet ? 0.2 : 3),
+        ...(quiet ? [mkBuild(1015001, '115.1', 224), mkBuild(1015002, '115.1', 223)] : []),
         ...(app.key === 'notes' && platform === 'ios'
           ? [mkBuild(b + 4, next, 1), mkBuild(b + 5, next, 0, false)]
           : []),
       ];
-      side.attached = String(b + 3);
+      side.attached = quiet ? null : String(b + 3);
       side.release.build = {
         id: `b-${b + 3}`,
         buildNumber: String(b + 3),
@@ -907,14 +914,14 @@ export class DemoWorld {
     // Reviews are only read from the record that owns them (a macOS record that shares the App Store id owns none).
     const count =
       platform === 'macos'
-        ? app.key === 'focus'
+        ? 0
+        : app.key === 'focus'
           ? 24
-          : 0
-        : app.key === 'notes'
-          ? platform === 'ios'
-            ? 70
-            : 58
-          : 44;
+          : app.key === 'notes'
+            ? platform === 'ios'
+              ? 70
+              : 58
+            : 44;
     side.reply.reviews = makeReviews({ app, platform, count, now: t0 });
   }
 

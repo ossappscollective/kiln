@@ -170,7 +170,7 @@ test('the normal app has no demo routes: /demo/login signs nobody in', async () 
 test('the seed is complete: no warnings, every kind of data present', async () => {
   const rt = await seeded();
   assert.deepEqual(rt.warnings, []);
-  assert.equal(await count(rt, 'SELECT COUNT(*) AS n FROM apps'), 6);
+  assert.equal(await count(rt, 'SELECT COUNT(*) AS n FROM apps'), 7);
   assert.equal(await count(rt, 'SELECT COUNT(DISTINCT identifier) AS n FROM apps'), 3);
   assert.ok((await count(rt, 'SELECT COUNT(*) AS n FROM app_reviews')) >= 200);
   assert.ok((await count(rt, 'SELECT COUNT(DISTINCT locale) AS n FROM listing_snapshots')) >= 6);
@@ -441,7 +441,7 @@ test('end to end over HTTP: login, apps, stage text, pending, fix, publish plan,
   const rt = await start();
   try {
     const { call } = await session(rt);
-    assert.equal((((await call('GET', '/apps')).body.apps ?? []) as Json[]).length, 6);
+    assert.equal((((await call('GET', '/apps')).body.apps ?? []) as Json[]).length, 7);
     const id = await appOf(call, 'Demo Notes', 'ios');
 
     // Stage a listing text change and see it pending; the staged alpha screenshot blocks the push until fixed.
@@ -672,7 +672,7 @@ test('POST /demo/reset starts again from the seed', async () => {
     await call('POST', '/demo/advance', { hours: 48, outcome: 'approve' });
     assert.equal((await call('POST', '/demo/reset')).status, 200);
     const again = await session(rt);
-    assert.equal((((await again.call('GET', '/apps')).body.apps ?? []) as Json[]).length, 6);
+    assert.equal((((await again.call('GET', '/apps')).body.apps ?? []) as Json[]).length, 7);
     assert.equal((await again.call('GET', '/demo/status')).body.clock.skewHours, 0);
     assert.notEqual(await appOf(again.call, 'Demo Notes', 'ios'), id, 'a new workspace was seeded');
   } finally {
@@ -764,7 +764,11 @@ test('Test builds: the demo artifacts hold a manifest or Info.plist, so their bu
     const list = (await call('GET', `/apps/${id}/builds/artifacts`)).body.artifacts as Json[];
     const file = list.find((x) => x.kind === kind);
     assert.ok(file, `a ${kind} artifact`);
-    assert.equal(file.buildRead, null, 'not read before it is asked for');
+    // The list itself starts the read of the newest unread files in the background (docs/api/builds.md, "Lazy fill"): not read yet, or already read.
+    assert.ok(
+      file.buildRead === null || file.buildRead === 'read',
+      'not read before it is asked for, or read by the list',
+    );
     const read = await call('POST', `/apps/${id}/builds/artifacts/${file.id}/inspect`, {});
     assert.equal(read.status, 200, JSON.stringify(read.body));
     const item = read.body.artifact as Json;
@@ -848,4 +852,38 @@ test('the demo can translate release notes with its built-in model, and says in 
       JSON.stringify(res.body),
     );
   }
+});
+
+test('Stale builds: Demo Focus on iOS has 1.6.2 on the store, a newer TestFlight build to release, and old builds numbered 115.1 that the window hides (docs/adr/0080-stale-builds.md)', async () => {
+  const rt = await seeded();
+  const { call } = await session(rt);
+  const id = await appOf(call, 'Demo Focus', 'ios');
+  const all = (await call('GET', `/apps/${id}/builds/artifacts?sources=store`)).body as Json;
+  assert.deepEqual(
+    (all.store as Json[]).map((b) => [b.buildNumber, b.version]),
+    [
+      ['906', '1.7.0'],
+      ['905', '1.6.2'],
+      ['903', '1.6.1'],
+      ['1015002', '115.1'],
+      ['1015001', '115.1'],
+    ],
+  );
+  const window = (await call('GET', `/apps/${id}/builds/artifacts?sources=store&window=release`))
+    .body as Json;
+  assert.deepEqual(
+    (window.store as Json[]).map((b) => b.buildNumber),
+    ['906'],
+    'only the build newer than the release',
+  );
+  const page = window.page as Json;
+  assert.equal(page.olderHidden, 4);
+  assert.deepEqual(page.latestRelease, {
+    version: '1.6.2',
+    builtAt: (page.latestRelease as Json).builtAt,
+  });
+  // what is on the store, in the pipeline the Overview reads: 1.6.2, and nothing in flight
+  const pipeline = (await call('GET', `/apps/${id}/release/pipeline`)).body.pipeline as Json;
+  assert.equal((pipeline.latest as Json & { version: Json }).version.version, '1.6.2');
+  assert.equal((pipeline.latest as Json & { build: Json }).build.buildNumber, '906');
 });

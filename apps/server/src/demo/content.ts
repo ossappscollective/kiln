@@ -277,7 +277,7 @@ export const DEMO_APPS: DemoApp[] = [
     name: 'Demo Focus',
     identifier: 'com.demostudio.focus',
     appleId: '6740030303',
-    platforms: ['macos'],
+    platforms: ['ios', 'macos'],
     color: [244, 63, 94],
     accent: [255, 255, 255],
     glyph: 'timer',

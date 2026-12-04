@@ -327,7 +327,7 @@ export async function seedDemo(input: {
   for (const [k, id] of Object.entries(apps)) {
     const [key, platform] = k.split(':') as [string, Platform];
     // Reviews belong to the record that owns the store app (a macOS record sharing an iOS store id owns none).
-    if (platform === 'macos' && key === 'notes') continue;
+    if (platform === 'macos' && (key === 'notes' || key === 'focus')) continue;
     await soft(`reviews ${k}`, call('POST', `/apps/${id}/reviews/sync`));
   }
   log('sync');
