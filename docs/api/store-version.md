@@ -31,15 +31,25 @@ also settles an earlier unknown outcome of a create. Returns `{ preview }`:
 | Field                          | Meaning                                                                                                                                  |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `app`, `request`               | What is asked, for which record.                                                                                                         |
-| `live`                         | The newest version the store lists that cannot be edited (`null` when none).                                                             |
-| `suggested`                    | The next patch of `live` (`3.1.1` is `3.1.2`, `3.1` is `3.1.1`, `2` is `2.0.1`; `1.0` when none).                                        |
+| `live`                         | The bar: the newest version the store lists that cannot be edited and is **not older history** (`null` when none). Named `live` since 0031; see below. |
+| `suggested`                    | The next patch of `live`, moved up past a number the store already has (`3.1.1` is `3.1.2`, `3.1` is `3.1.1`, `2` is `2.0.1`; `1.0` when no version is listed). |
+| `ignored[]`                    | The versions that cannot be edited and were left out of `live`: the store made them before the live release (`115.1` beside `2.0.1`).   |
 | `versions[]`                   | `{ versionString, state, editable }` of every version of the platform.                                                                   |
 | `checks.blocking` / `warnings` | `{ code, message }`. A blocking check stops the create.                                                                                  |
 | `reviewInformation`            | What the new version would get from the previous version's App Review Information, masked ([review-information](review-information.md)). |
 | `confirmHash`                  | A SHA-256 over the app, the request and the versions as read. `null` while anything blocks.                                              |
 | `reversible`, `note`           | Always `true`; and the sentence "Creates an editable draft version... Nothing is submitted."                                             |
 
-Blocking checks: `invalid_version`, `version_exists` (the string exists in any state), `not_higher` (not higher than `live`),
+**The bar** (`versionBarOf` of `@kiln/core`, [ADR 0081](../adr/0081-version-bar.md)). `live` is the newest readable version that cannot be edited and is not older
+history. It counts the live release (the serving release the store made last, by its time) and every version that is not older than it, and a version **on
+its way** (in review, approved, processing, waiting for release) always counts. It leaves out a non-editable version, neither live nor on its way, that the
+store made **before** the live release (a time below the live release's: a replaced, removed or stale old version such as `115.1` beside `2.0.1`). The times
+are the stored ones (`app_releases.store_updated_at`, `released_at`: when it went out, else when its build was uploaded) of the same version; the states and
+the editable flags are the fresh ones of this read. When the live release or the version has no time, nothing is left out and the newest by number is the bar
+(as before). Apple's own rule is not verified by us: if it refuses a version this check allowed, the answer is `422 store_rejected` with Apple's message.
+The web asks the same function (`createVerdictOf` per build, `suggestedVersion`) over the stored releases. Google Play has none of this.
+
+Blocking checks: `invalid_version`, `version_exists` (the string exists in any state), `not_higher` (not higher than `live`, the bar above),
 `editable_version_exists` (a version in Prepare for Submission or a rejected state already exists: attach the build to it).
 Warning: `version_in_progress` (another version is in review or waiting for release; Apple may refuse).
 
@@ -81,8 +91,8 @@ of a create or a rename. Returns `{ preview }`: `app`, `request`, `version { ver
 `null`), `versions[]`, `checks { blocking[], warnings[], canRename }`, `confirmHash` (`null` while a check blocks), `reversible: true`, `note`.
 
 `checks.blocking`: `no_editable_version`, `several_editable_versions` (rename is for one), `invalid_version` (one to three dotted numbers),
-`unchanged` (it is already named so), `version_exists` (another version has the name), `not_higher` (not higher than the newest version
-that cannot be edited). The string is judged by the rule of the create, against every version except the one renamed.
+`unchanged` (it is already named so), `version_exists` (another version has the name), `not_higher` (not higher than the bar of the create).
+The string is judged by the rule of the create (the same bar), against every version except the one renamed.
 
 ### `POST /apps/{id}/store-version/rename`
 

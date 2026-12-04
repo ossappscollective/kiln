@@ -14,6 +14,7 @@ import {
   type RolloutState,
   type RolloutTarget,
   type StoreBuild,
+  StoreError,
   type StoreVersion,
   type SubmitApplyInput,
   type SubmitResult,
@@ -477,6 +478,14 @@ export class Side {
       };
     }
     const v = this.editableVersion();
+    // No version in Prepare for Submission (Demo Focus on iOS): the store answers "no editable version", as App Store Connect does, so the build step
+    // shows the create-version form (docs/adr/0031-create-app-store-version.md, docs/adr/0081-version-bar.md).
+    if (v === undefined && this.app.key === 'focus')
+      throw new StoreError(
+        'appstoreconnect',
+        'no_editable_version',
+        'App Store Connect has no version in Prepare for Submission.',
+      );
     const b = this.attached ? this.builds.find((x) => x.number === this.attached) : undefined;
     return {
       store: 'appstoreconnect',
@@ -856,7 +865,15 @@ export class DemoWorld {
       // TestFlight ("Create release 1.7.0 from TestFlight build 906", docs/adr/0080-stale-builds.md), and the store still lists two builds from
       // months ago (numbered 115.1, a higher number than the live version and older than its build): they are hidden by default.
       const quiet = app.key === 'focus' && platform === 'ios';
-      side.versions = quiet ? [vLive] : [vLive, vNext];
+      // The store also still lists the old 115.1 version (April, replaced by the newer ones): it is history, and it must not stop the create-version
+      // form from offering the version of the newest build (docs/adr/0081-version-bar.md: the bar is the live 1.6.2, not the number 115.1).
+      const vOld: Version = {
+        id: `v-${idPart}-1151`,
+        versionString: '115.1',
+        state: 'REPLACED_WITH_NEW_VERSION',
+        releaseType: 'MANUAL',
+      };
+      side.versions = quiet ? [vOld, vLive] : [vLive, vNext];
       side.release.versions = side.versions;
       side.draft.version =
         !quiet && (nextState === 'PREPARE_FOR_SUBMISSION' || nextState === 'REJECTED')

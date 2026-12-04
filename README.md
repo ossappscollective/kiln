@@ -43,7 +43,7 @@ Everything below is implemented and tested against fakes or fixtures; see [Statu
 <details open>
 <summary><b>Releases and submissions</b></summary>
 
-- Prepare a release step by step, create App Store versions, read builds and version codes ([ADR 0014](docs/adr/0014-release-management.md), [ADR 0031](docs/adr/0031-create-app-store-version.md)).
+- Prepare a release step by step, create App Store versions, read builds and version codes ([ADR 0014](docs/adr/0014-release-management.md), [ADR 0031](docs/adr/0031-create-app-store-version.md), [ADR 0080](docs/adr/0080-stale-builds.md) (what is live and what is older than the latest release), [ADR 0081](docs/adr/0081-version-bar.md) (what a new version has to be higher than)).
 - Submit a pushed draft for review, release an approved version, run staged rollouts (Google Play share, halt, resume, complete; App Store phased release) ([ADR 0010](docs/adr/0010-store-submit.md), [ADR 0008](docs/adr/0008-store-rollout-writes.md), [ADR 0029](docs/adr/0029-direct-play-release.md)).
 - Test builds from CI artifacts, TestFlight links and Google Play internal sharing ([API](docs/api/builds.md)); TestFlight feedback and crashes in one inbox ([ADR 0049](docs/adr/0049-testflight-feedback.md)).
 </details>

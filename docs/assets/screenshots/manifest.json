@@ -365,6 +365,24 @@
       "width": 2880,
       "height": 1800,
       "alt": "The test builds page of Demo Focus on iOS: only the builds newer than the latest release are listed, with a line saying how many older builds are hidden and a link to show them."
+    },
+    {
+      "name": "21-create-version-bar",
+      "title": "The next version is offered beside an old one",
+      "theme": "dark",
+      "file": "21-create-version-bar-dark.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The build step of Demo Focus on iOS with no version in Prepare for Submission: the create form offers version 1.7.0 and its button is enabled, although the store still lists an old 115.1 version, which is older history and not the bar."
+    },
+    {
+      "name": "21-create-version-bar",
+      "title": "The next version is offered beside an old one",
+      "theme": "light",
+      "file": "21-create-version-bar-light.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The build step of Demo Focus on iOS with no version in Prepare for Submission: the create form offers version 1.7.0 and its button is enabled, although the store still lists an old 115.1 version, which is older history and not the bar."
     }
   ]
 }

@@ -390,6 +390,19 @@ export const SHOTS = [
     path: (ctx) => appRoute(ctx.app(FOCUS, 'ios'), 'builds', { platform: 'ios', view: 'tests' }),
     ready: '[data-testid="older-hidden"]',
   },
+  {
+    name: '21-create-version-bar',
+    title: 'The next version is offered beside an old one',
+    alt: 'The build step of Demo Focus on iOS with no version in Prepare for Submission: the create form offers version 1.7.0 and its button is enabled, although the store still lists an old 115.1 version, which is older history and not the bar.',
+    path: (ctx) =>
+      appRoute(ctx.app(FOCUS, 'ios'), 'releases', {
+        platform: 'ios',
+        step: 'build',
+        version: '1.7.0',
+        build: '906',
+      }),
+    ready: 'form.create button[type="submit"]:not([disabled])',
+  },
 ];
 
 // ---------------------------------------------------------------------------------------------

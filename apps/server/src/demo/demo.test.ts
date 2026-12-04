@@ -892,3 +892,26 @@ test('Stale builds: Demo Focus on iOS has 1.6.2 on the store, a newer TestFlight
   assert.equal((pipeline.latest as Json & { version: Json }).version.version, '1.6.2');
   assert.equal((pipeline.latest as Json & { build: Json }).build.buildNumber, '906');
 });
+
+test('The bar: Demo Focus on iOS lists an old 115.1 version (replaced, April) and still offers the next version of the newest build (docs/adr/0081-version-bar.md)', async () => {
+  const rt = await seeded();
+  const { call } = await session(rt);
+  const id = await appOf(call, 'Demo Focus', 'ios');
+  const releases = ((await call('GET', `/apps/${id}`)).body.releases ?? []) as Json[];
+  assert.deepEqual(
+    releases.map((r) => [r.version, r.status]).sort(),
+    [
+      ['1.6.2', 'live'],
+      ['115.1', null],
+    ],
+  );
+  // The stored times are what the web and the server judge from: 115.1 was made months before the live 1.6.2
+  const at = (v: string) => Number(releases.find((r) => r.version === v)?.storeUpdatedAt);
+  assert.ok(at('115.1') < at('1.6.2'));
+  const candidates = (await call('GET', `/apps/${id}/release/candidates`)).body.candidates as Json;
+  const newest = (candidates.builds as Json[]).find((b) => b.buildNumber === '906') as Json;
+  const create = newest.create as Json;
+  assert.equal(create.version, '1.7.0');
+  assert.equal(create.creatable, true, JSON.stringify(create));
+  assert.equal(create.refusal, null);
+});

@@ -190,37 +190,38 @@ export const sortReleases = (releases: readonly ReleaseSummary[]): ReleaseSummar
   [...releases].sort(compareReleases);
 
 /**
- * The newest release, optionally of one platform, that is not left behind by what is live (an old draft is never "the latest release").
- * `null` when there is none. Order and "live" are the core owners' (`compareVersions`, `liveOf`).
+ * The releases that are LEFT BEHIND by what is live on their platform (the set `latestRelease` and the version picker leave out): an old draft
+ * (`isObsolete`), a serving release that is not THE live one (a stale 115.1 beside the live 2.0.1), and, on Apple, a version the store made
+ * BEFORE the live release whatever state it still reports (`versionBarOf` of core, the bar of a create: a replaced 115.1 has no state at all and
+ * a high number). Order and "live" are the core owners' (`liveOf`, `versionBarOf`).
+ */
+export function leftBehindOf(releases: readonly ReleaseSummary[]): Set<ReleaseSummary> {
+  const behind = new Set<ReleaseSummary>();
+  const platforms = [...new Set(releases.map((r) => r.platform))];
+  for (const platform of platforms) {
+    const same = releases.filter((r) => r.platform === platform);
+    const facts = liveOf(same, { platform });
+    const history = supports(platform, 'releaseTracks')
+      ? []
+      : versionBarOf(storeVersionsOf(same)).history;
+    for (const r of same)
+      if (isObsolete(r, facts) || facts.serving.indexOf(r) > 0 || history.indexOf(r.version) >= 0)
+        behind.add(r);
+  }
+  return behind;
+}
+
+/**
+ * The newest release, optionally of one platform, that is not left behind by what is live (`leftBehindOf`: an old draft or a stale old version
+ * is never "the latest release"). `null` when there is none.
  */
 export function latestRelease(
   releases: readonly ReleaseSummary[],
   platform?: Platform,
 ): ReleaseSummary | null {
   const pool = platform ? releases.filter((r) => r.platform === platform) : releases;
-  const live = new Map<Platform, ReturnType<typeof liveOf>>();
-  // The versions the store made BEFORE the live release (`versionBarOf` of core, the bar of a create): old history on Apple, whatever state the
-  // store still reports for it (a replaced 115.1 has no state at all, and a high number).
-  const history = new Map<Platform, readonly string[]>();
-  const behind = (r: ReleaseSummary): boolean => {
-    let facts = live.get(r.platform);
-    if (facts === undefined) {
-      const same = pool.filter((x) => x.platform === r.platform);
-      facts = liveOf(same, { platform: r.platform });
-      live.set(r.platform, facts);
-      history.set(
-        r.platform,
-        supports(r.platform, 'releaseTracks') ? [] : versionBarOf(storeVersionsOf(same)).history,
-      );
-    }
-    // A serving release that is not THE live one is history (a stale 115.1 beside the live 2.0.1): never "the latest release".
-    return (
-      isObsolete(r, facts) ||
-      facts.serving.indexOf(r) > 0 ||
-      (history.get(r.platform) ?? []).indexOf(r.version) >= 0
-    );
-  };
-  return sortReleases(pool.filter((r) => !behind(r)))[0] ?? null;
+  const behind = leftBehindOf(pool);
+  return sortReleases(pool.filter((r) => !behind.has(r)))[0] ?? null;
 }
 
 /** The newest release of each platform that has one. */

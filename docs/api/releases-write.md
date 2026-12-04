@@ -94,7 +94,7 @@ reasons[], editableVersion, newestFixed }`, the answer of `createReleaseRules` o
 web both use) for a version named like the build, from the versions Kiln synced (the create call stays the authority and refuses
 with the same codes). `refusal` is `invalid_version` (not one to three numbers), `editable_version_exists` (`editableVersion` can
 still be edited: attach the build there, or edit or remove it in App Store Connect when it is behind what is live),
-`version_exists` or `not_higher` (`newestFixed`: the newest version that cannot be edited). `in_flight` and `older_than_live` come
+`version_exists` or `not_higher` (`newestFixed`: the bar, the newest version that cannot be edited and is not older history: the live release and what is on its way, never a version the store made before the live one; [ADR 0081](../adr/0081-version-bar.md)). `in_flight` and `older_than_live` come
 from `analyzeCandidates` of core over the same versions and builds; every other verdict is the connector's and is judged first.
 A build with no version to attach to is no longer a dead end: `create` says whether the version can be made from the app.
 

@@ -58,7 +58,7 @@ const ORDERS: Record<string, string> = {
   'apps/web/src/lib/portfolio.ts':
     'compareReleases: the display order of releases; latestRelease asks liveOf and versionBarOf first, then orders what is left',
   'apps/web/src/lib/app-header.ts':
-    'the version picker order and the release that stands for a platform',
+    'the version picker order (old history after the rest, `leftBehindOf`) and the release that stands for a platform',
   'apps/web/src/lib/releases-table.ts': 'the display order of the Releases table (compareReleases)',
   'apps/web/src/lib/release.ts': 'the display order of the known versions of an app',
   'apps/web/src/lib/dashboard.ts':
