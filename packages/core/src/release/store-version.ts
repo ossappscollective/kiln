@@ -39,7 +39,10 @@ export function nextVersion(live: string | null | undefined): string {
   return `${major}.${minor}.${patch + 1}`;
 }
 
-/** The newest dotted version of a list (others are ignored), or null. */
+/**
+ * The newest dotted version of a list (others are ignored), or null. By number alone: it knows nothing of what is live or older history, so
+ * it is NOT the bar of a create (`versionBarOf`) and not the version to offer (`suggestedVersionOf`), which is what the screens use.
+ */
 export function newestDottedVersion(
   versions: readonly (string | null | undefined)[],
 ): string | null {

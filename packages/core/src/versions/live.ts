@@ -117,10 +117,32 @@ export type LiveFacts<R extends ReleaseFact = ReleaseFact> = {
   ref: LiveRef | null;
 };
 
-const since = (r: ReleaseFact): number => r.statusSince ?? 0;
+const since = (r: Pick<ReleaseFact, 'statusSince'>): number => r.statusSince ?? 0;
 
 /** The store's own time for a release (it went out, else its build was uploaded), or null. Only comparable between two releases that have one. */
-const storeTimeOf = (r: ReleaseFact): number | null => r.releasedAt ?? r.storeUpdatedAt ?? null;
+export const storeTimeOf = (r: Pick<ReleaseFact, 'releasedAt' | 'storeUpdatedAt'>): number | null =>
+  r.releasedAt ?? r.storeUpdatedAt ?? null;
+
+type MadeFact = Pick<
+  ReleaseFact,
+  'version' | 'build' | 'statusSince' | 'releasedAt' | 'storeUpdatedAt'
+>;
+
+/**
+ * Apple: which of two releases the store made LAST, as a sort order (negative: `a` first). The store's time first, only when both releases
+ * carry one and the times differ; else the version, then the build, then `statusSince` as a tie-break. The one order of "newest" for
+ * releases of an App Store record: `liveOf`, the create-version bar (`versionBarOf`) and the metadata lock read it.
+ */
+export function newestMadeFirst(a: MadeFact, b: MadeFact): number {
+  const ta = storeTimeOf(a);
+  const tb = storeTimeOf(b);
+  if (ta !== null && tb !== null && ta !== tb) return tb - ta;
+  return (
+    compareVersions(b.version, a.version) ||
+    compareBuildNumbers(b.build, a.build) ||
+    since(b) - since(a)
+  );
+}
 
 /**
  * The serving releases of one record and which one is live. `platform` decides the rule (tracks: Google Play, production only).
@@ -137,16 +159,14 @@ export function liveOf<R extends ReleaseFact>(
       if (play) {
         const byCode = (topCodeOf(b) ?? -1) - (topCodeOf(a) ?? -1);
         if (byCode !== 0) return byCode;
+        // Google Play gives no time: the version, then the build.
+        return (
+          compareVersions(b.version, a.version) ||
+          compareBuildNumbers(b.build, a.build) ||
+          since(b) - since(a)
+        );
       }
-      // Apple: the store's time first (a version number does not say which release is the newest one).
-      const ta = storeTimeOf(a);
-      const tb = storeTimeOf(b);
-      if (!play && ta !== null && tb !== null && ta !== tb) return tb - ta;
-      return (
-        compareVersions(b.version, a.version) ||
-        compareBuildNumbers(b.build, a.build) ||
-        since(b) - since(a)
-      );
+      return newestMadeFirst(a, b);
     });
   const withStatus = (s: ReleaseState) => serving.filter((r) => r.status === s);
   const newest = serving[0] ?? null;

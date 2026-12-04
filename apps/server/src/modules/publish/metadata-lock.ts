@@ -16,7 +16,7 @@ export async function metadataLock(
   app: Pick<ManagedApp, 'id' | 'platform'>,
 ): Promise<MetadataLock> {
   const rows = await sql.query(
-    'SELECT version, status FROM app_releases WHERE app_id = ? AND workspace_id = ?',
+    'SELECT version, status, store_updated_at, released_at FROM app_releases WHERE app_id = ? AND workspace_id = ?',
     [app.id, workspaceId],
   );
   return computeMetadataLock(
@@ -24,6 +24,12 @@ export async function metadataLock(
     rows.map((r) => ({
       version: String(r.version),
       status: r.status === null || r.status === undefined ? null : String(r.status),
+      storeUpdatedAt:
+        r.store_updated_at === null || r.store_updated_at === undefined
+          ? null
+          : Number(r.store_updated_at),
+      releasedAt:
+        r.released_at === null || r.released_at === undefined ? null : Number(r.released_at),
     })),
   );
 }

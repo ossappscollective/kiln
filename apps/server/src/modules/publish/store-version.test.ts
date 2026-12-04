@@ -8,9 +8,15 @@ import {
   type VersionListState,
   VersionOutcomeUnknownError,
 } from '@kiln/connectors';
+import { createReleaseRules, type ReleaseState, storeVersionsOf } from '@kiln/core';
 import { dbTest } from '@kiln/db/testing';
 import { setPolicy } from '../../services/step-up.ts';
-import type { VersionConnector, VersionConnectorInput } from './store-version.ts';
+import {
+  factsOf,
+  type KnownTime,
+  type VersionConnector,
+  type VersionConnectorInput,
+} from './store-version.ts';
 import { bootStaged, type StagedBoot } from './test-helpers.ts';
 
 /**
@@ -263,6 +269,206 @@ withBoot('a version that is in review is a warning, not a block', async (b) => {
   assert.deepEqual(codes(p.checks.warnings), ['version_in_progress']);
 });
 
+// ----- the bar: an old 115.1 in the list must not refuse 2.0.2 (docs/adr/0081-version-bar.md) ------------------------------
+
+const APRIL = Date.UTC(2026, 3, 28);
+const OCT = Date.UTC(2026, 9, 12);
+const NOV = Date.UTC(2026, 10, 5);
+const DEC = Date.UTC(2026, 11, 1);
+
+/** The releases Kiln synced, with the store's times, as the last sync wrote them (`app_releases`). */
+const syncedRelease = async (
+  b: Booted,
+  app: string,
+  r: {
+    version: string;
+    status: string | null;
+    raw: string;
+    storeUpdatedAt: number | null;
+    releasedAt?: number | null;
+  },
+) =>
+  b.t.db.execute(
+    `INSERT INTO app_releases (id, app_id, workspace_id, platform, version, track, build, status, raw_state, details_json, store_updated_at, released_at, synced_at)
+     VALUES (?, ?, ?, 'ios', ?, '', NULL, ?, ?, '{}', ?, ?, 5)`,
+    [
+      `rel-${app}-${r.version}`,
+      app,
+      b.t.workspaceId,
+      r.version,
+      r.status,
+      r.raw,
+      r.storeUpdatedAt,
+      r.releasedAt ?? null,
+    ],
+  );
+
+/** The user's app: 115.1 (April, state per case), 2.0.0 replaced, 2.0.1 live, nothing editable. */
+const lyynk = async (b: Booted, old: { raw: string; status: ReleaseState | null }) => {
+  const app = await b.t.addApp('ios');
+  b.store.ios.versions = [
+    row('v115', '115.1', old.raw),
+    row('v200', '2.0.0', 'REPLACED_WITH_NEW_VERSION'),
+    row('v201', '2.0.1', 'READY_FOR_DISTRIBUTION'),
+  ];
+  await syncedRelease(b, app, { version: '115.1', ...old, storeUpdatedAt: APRIL });
+  await syncedRelease(b, app, {
+    version: '2.0.0',
+    status: null,
+    raw: 'REPLACED_WITH_NEW_VERSION',
+    storeUpdatedAt: OCT,
+  });
+  await syncedRelease(b, app, {
+    version: '2.0.1',
+    status: 'live',
+    raw: 'READY_FOR_DISTRIBUTION',
+    storeUpdatedAt: NOV,
+  });
+  return app;
+};
+
+const OLD_115 = [
+  { raw: 'READY_FOR_SALE', status: 'live' },
+  { raw: 'READY_FOR_DISTRIBUTION', status: 'live' },
+  { raw: 'REPLACED_WITH_NEW_VERSION', status: null },
+  { raw: 'REMOVED_FROM_SALE', status: null },
+  { raw: 'DEVELOPER_REMOVED_FROM_SALE', status: null },
+] as const;
+
+for (const old of OLD_115) {
+  withBoot(
+    `115.1 (${old.raw}, April) beside the live 2.0.1: 2.0.2 is offered, the bar is 2.0.1, never 115.1`,
+    async (b) => {
+      const app = await lyynk(b, old);
+      const ask = async (versionString: string) =>
+        (await b.preview(app, { versionString })).body.preview;
+      const ok = await ask('2.0.2');
+      assert.equal(ok.live, '2.0.1');
+      assert.equal(ok.suggested, '2.0.2');
+      assert.deepEqual(ok.ignored.sort(), ['115.1', '2.0.0']);
+      assert.equal(ok.checks.canCreate, true, JSON.stringify(ok.checks));
+      assert.match(ok.confirmHash, /^[0-9a-f]{64}$/);
+      for (const [asked, code] of [
+        ['2.0.1', 'version_exists'],
+        ['2.0.0', 'version_exists'],
+        ['1.9', 'not_higher'],
+      ] as const) {
+        const p = await ask(asked);
+        assert.deepEqual(codes(p.checks.blocking), [code], asked);
+        if (code === 'not_higher') {
+          assert.match(p.checks.blocking[0].message, /higher than 2\.0\.1,/);
+          assert.doesNotMatch(p.checks.blocking[0].message, /115\.1/);
+        }
+      }
+      // 115.2 is above the bar (2.0.1): not refused by Kiln; whatever Apple thinks of it comes back with Apple's words
+      assert.equal((await ask('115.2')).checks.canCreate, true);
+      // and the create goes through the same check
+      const done = await b.previewAndCreate(app, '2.0.2');
+      assert.equal(done.create.status, 200, done.create.text);
+      assert.deepEqual(b.store.ios.creates, [{ versionString: '2.0.2' }]);
+    },
+  );
+}
+
+withBoot('a version in review, newer than live, still sets the bar (a warning too)', async (b) => {
+  const app = await lyynk(b, OLD_115[0]);
+  b.store.ios.versions.push(row('v202', '2.0.2', 'IN_REVIEW'));
+  await syncedRelease(b, app, {
+    version: '2.0.2',
+    status: 'in_review',
+    raw: 'IN_REVIEW',
+    storeUpdatedAt: DEC,
+  });
+  const p = (await b.preview(app, { versionString: '2.0.2' })).body.preview;
+  assert.equal(p.live, '2.0.2');
+  assert.deepEqual(codes(p.checks.blocking), ['version_exists']);
+  const low = (await b.preview(app, { versionString: '2.0.1.5' })).body.preview;
+  assert.deepEqual(codes(low.checks.blocking), ['invalid_version']);
+  const next = (await b.preview(app, { versionString: '2.0.3' })).body.preview;
+  assert.equal(next.checks.canCreate, true);
+  assert.equal(next.suggested, '2.0.3');
+  assert.deepEqual(codes(next.checks.warnings), ['version_in_progress']);
+  // a version that is PROCESSING counts like one in review, whatever time the stored row says (an older build)
+  b.store.ios.versions.push(row('v300', '3.0', 'PROCESSING_FOR_DISTRIBUTION'));
+  await syncedRelease(b, app, {
+    version: '3.0',
+    status: 'rolling_out',
+    raw: 'PROCESSING_FOR_DISTRIBUTION',
+    storeUpdatedAt: APRIL,
+  });
+  const processing = (await b.preview(app, { versionString: '2.5' })).body.preview;
+  assert.deepEqual(codes(processing.checks.blocking), ['not_higher']);
+  assert.equal(processing.live, '3.0');
+});
+
+withBoot('an editable draft still gives editable_version_exists', async (b) => {
+  const app = await lyynk(b, OLD_115[0]);
+  b.store.ios.versions.push(row('v202', '2.0.2', 'PREPARE_FOR_SUBMISSION'));
+  const p = (await b.preview(app, { versionString: '2.0.3' })).body.preview;
+  assert.deepEqual(codes(p.checks.blocking), ['editable_version_exists']);
+  assert.equal(p.confirmHash, null);
+});
+
+withBoot(
+  'nothing synced yet (no store time anywhere): the newest by number counts, as before, and the refusal says which',
+  async (b) => {
+    const app = await b.t.addApp('ios');
+    b.store.ios.versions = [
+      row('v115', '115.1', 'READY_FOR_SALE'),
+      row('v201', '2.0.1', 'READY_FOR_DISTRIBUTION'),
+    ];
+    const p = (await b.preview(app, { versionString: '2.0.2' })).body.preview;
+    assert.equal(p.live, '115.1');
+    assert.deepEqual(p.ignored, []);
+    assert.deepEqual(codes(p.checks.blocking), ['not_higher']);
+    assert.match(p.checks.blocking[0].message, /higher than 115\.1,/);
+  },
+);
+
+withBoot('the web fact shape and the server row shape give the same answer', async (b) => {
+  const times: KnownTime[] = [
+    { version: '115.1', at: APRIL },
+    { version: '2.0.0', at: OCT },
+    { version: '2.0.1', at: NOV },
+    { version: '2.0.2', at: DEC },
+  ];
+  const probes = ['2.0.2', '2.0.1', '2.0.0', '1.9', '115.1', '115.2', '2.0.3', '2.1', 'v2', ''];
+  const cases: { rows: StoreVersionRow[]; web: Parameters<typeof storeVersionsOf>[0] }[] = [];
+  for (const old of OLD_115) {
+    for (const extra of [null, 'IN_REVIEW', 'PREPARE_FOR_SUBMISSION'] as const) {
+      const rows = [
+        row('a', '115.1', old.raw),
+        row('b', '2.0.0', 'REPLACED_WITH_NEW_VERSION'),
+        row('c', '2.0.1', 'READY_FOR_DISTRIBUTION'),
+        ...(extra === null ? [] : [row('d', '2.0.2', extra)]),
+      ];
+      const web = [
+        { version: '115.1', status: old.status, storeUpdatedAt: APRIL },
+        { version: '2.0.0', status: null, storeUpdatedAt: OCT },
+        { version: '2.0.1', status: 'live' as const, storeUpdatedAt: NOV },
+        ...(extra === null
+          ? []
+          : [
+              {
+                version: '2.0.2',
+                status: (extra === 'IN_REVIEW' ? 'in_review' : 'draft') as ReleaseState,
+                storeUpdatedAt: DEC,
+              },
+            ]),
+      ];
+      cases.push({ rows, web });
+    }
+  }
+  for (const { rows, web } of cases) {
+    for (const probe of probes) {
+      const fromServer = createReleaseRules(probe, factsOf(rows, times));
+      const fromWeb = createReleaseRules(probe, storeVersionsOf(web));
+      assert.deepEqual(fromServer, fromWeb, `${probe} with ${rows.map((r) => r.state).join(',')}`);
+    }
+  }
+  void b;
+});
+
 // ----- create -----------------------------------------------------------------------------------------------------------
 
 withBoot(
@@ -394,6 +600,43 @@ withBoot(
     assert.equal(b.store.ios.creates.length, 1);
     assert.equal(await b.t.claim(app), undefined);
     assert.equal((await b.t.audit('store.version_create_failed'))[0]?.detail.outcome, 'failed');
+  },
+);
+
+withBoot(
+  "Apple refuses a version Kiln allowed: the preview said it could be created, and the answer is Apple's own words",
+  async (b) => {
+    const app = await lyynk(b, OLD_115[0]);
+    // FAKED text: what App Store Connect really answers for a version that is not above what it keeps is not known to us.
+    const apple =
+      'The version number you entered must be higher than the previously approved version.';
+    b.store.ios.behavior = {
+      kind: 'refuse',
+      error: new StoreError(
+        'appstoreconnect',
+        'invalid_input',
+        'Apple refused creating the version (409) (ENTITY_ERROR.ATTRIBUTE.INVALID.VERSION_STRING)',
+        409,
+        [
+          {
+            code: 'ENTITY_ERROR.ATTRIBUTE.INVALID.VERSION_STRING',
+            detail: apple,
+            pointer: '/data/attributes/versionString',
+          },
+        ],
+      ),
+    };
+    const done = await b.previewAndCreate(app, '2.0.2');
+    assert.equal(done.preview.body.preview.checks.canCreate, true, 'Kiln allowed it');
+    assert.equal(done.create.status, 422);
+    assert.equal(done.create.body.error, 'store_rejected');
+    assert.match(done.create.body.message, /Apple refused creating the version/);
+    assert.equal(done.create.body.details[0].detail, apple);
+    assert.equal(b.store.ios.creates.length, 1, 'sent once, never retried');
+    assert.equal(await b.t.claim(app), undefined);
+    assert.equal((await b.t.audit('store.version_create_failed'))[0]?.detail.outcome, 'failed');
+    // nothing in the answer claims that Kiln's own check was right
+    assert.doesNotMatch(JSON.stringify(done.create.body), /not_higher|Kiln allowed|Kiln's check/);
   },
 );
 

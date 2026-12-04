@@ -377,12 +377,8 @@ export function analyzeCandidates<R extends ReleaseFact & { id: string }>(
         sameVersionNumber(r.version, best.version),
     );
     if (prepared === undefined) {
-      // A serving release the store made BEFORE the live one is history (115.1 beside 2.0.1): it does not set the bar a new version has to clear.
-      const history = new Set<R>(liveFacts.serving.slice(1));
-      const check = createReleaseRules(
-        best.version,
-        storeVersionsOf(releases.filter((r) => !history.has(r))),
-      );
+      // The bar a new version has to clear is `versionBarOf`'s: a release the store made BEFORE the live one (115.1 beside 2.0.1) is history.
+      const check = createReleaseRules(best.version, storeVersionsOf(releases));
       plan = check.ok
         ? { kind: 'create_release', candidate: best, release: null }
         : {

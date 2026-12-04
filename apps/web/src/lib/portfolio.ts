@@ -9,8 +9,10 @@ import {
   platformMeta,
   type ReleaseEvent,
   type ReleaseState,
+  storeVersionsOf,
   supports,
   transition,
+  versionBarOf,
 } from '@kiln/core';
 import { type Api, ApiError } from './api.ts';
 import { timeAgo } from './format.ts';
@@ -197,17 +199,26 @@ export function latestRelease(
 ): ReleaseSummary | null {
   const pool = platform ? releases.filter((r) => r.platform === platform) : releases;
   const live = new Map<Platform, ReturnType<typeof liveOf>>();
+  // The versions the store made BEFORE the live release (`versionBarOf` of core, the bar of a create): old history on Apple, whatever state the
+  // store still reports for it (a replaced 115.1 has no state at all, and a high number).
+  const history = new Map<Platform, readonly string[]>();
   const behind = (r: ReleaseSummary): boolean => {
     let facts = live.get(r.platform);
     if (facts === undefined) {
-      facts = liveOf(
-        pool.filter((x) => x.platform === r.platform),
-        { platform: r.platform },
-      );
+      const same = pool.filter((x) => x.platform === r.platform);
+      facts = liveOf(same, { platform: r.platform });
       live.set(r.platform, facts);
+      history.set(
+        r.platform,
+        supports(r.platform, 'releaseTracks') ? [] : versionBarOf(storeVersionsOf(same)).history,
+      );
     }
     // A serving release that is not THE live one is history (a stale 115.1 beside the live 2.0.1): never "the latest release".
-    return isObsolete(r, facts) || facts.serving.indexOf(r) > 0;
+    return (
+      isObsolete(r, facts) ||
+      facts.serving.indexOf(r) > 0 ||
+      (history.get(r.platform) ?? []).indexOf(r.version) >= 0
+    );
   };
   return sortReleases(pool.filter((r) => !behind(r)))[0] ?? null;
 }

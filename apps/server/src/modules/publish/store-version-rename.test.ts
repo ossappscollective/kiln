@@ -227,6 +227,36 @@ withBoot('checks block what the store would refuse; the hash is withheld', async
   assert.equal(b.store.ios.renames.length, 0);
 });
 
+withBoot(
+  'the rename judges a name by the same bar as the create: an old 115.1 beside the live 2.0.1 does not refuse 2.0.2',
+  async (b) => {
+    const app = await b.t.addApp('ios');
+    const april = Date.UTC(2026, 3, 28);
+    const nov = Date.UTC(2026, 10, 5);
+    b.store.ios.versions = [
+      row('v115', '115.1', 'REPLACED_WITH_NEW_VERSION'),
+      row('v201', '2.0.1', 'READY_FOR_DISTRIBUTION'),
+      row('d1', '2.0.2', 'PREPARE_FOR_SUBMISSION'),
+    ];
+    for (const [version, status, raw, at] of [
+      ['115.1', null, 'REPLACED_WITH_NEW_VERSION', april],
+      ['2.0.1', 'live', 'READY_FOR_DISTRIBUTION', nov],
+    ] as const)
+      await b.t.db.execute(
+        `INSERT INTO app_releases (id, app_id, workspace_id, platform, version, track, build, status, raw_state, details_json, store_updated_at, synced_at)
+         VALUES (?, ?, ?, 'ios', ?, '', NULL, ?, ?, '{}', ?, 5)`,
+        [`rel-${version}`, app, b.t.workspaceId, version, status, raw, at],
+      );
+    const ask = async (versionString: string) =>
+      (await b.preview(app, { versionString })).body.preview;
+    assert.equal((await ask('2.0.3')).checks.canRename, true);
+    const low = await ask('1.9');
+    assert.deepEqual(codes(low.checks.blocking), ['not_higher']);
+    assert.match(low.checks.blocking[0].message, /higher than 2\.0\.1,/);
+    assert.doesNotMatch(low.checks.blocking[0].message, /115\.1/);
+  },
+);
+
 // ----- rename -----------------------------------------------------------------------------------------------------------
 
 withBoot(

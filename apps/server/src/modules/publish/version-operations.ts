@@ -59,8 +59,14 @@ const previewSchema = z.object({
     store: z.string(),
   }),
   request: z.object({ versionString: z.string(), releaseType: z.string().nullable() }),
-  live: z.string().nullable().describe('The newest version the store lists that cannot be edited.'),
+  live: z
+    .string()
+    .nullable()
+    .describe('The bar: the newest version that cannot be edited and is not older history.'),
   suggested: z.string().describe('The next patch of `live` (empty when it cannot be told).'),
+  ignored: z
+    .array(z.string())
+    .describe('Versions left out of `live`: the store made them before the live one.'),
   versions: z.array(
     z.object({ versionString: z.string().nullable(), state: z.string(), editable: z.boolean() }),
   ),

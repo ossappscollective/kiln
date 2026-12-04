@@ -3,7 +3,6 @@ import {
   AppStoreConnectConnector,
   appleScope,
   type CurrentVersionRelease,
-  compareNatural,
   connectorFactory,
   fetchCurrentVersionRelease,
   GooglePlayConnector,
@@ -24,6 +23,7 @@ import {
   type DateSource,
   SYNC_ERROR_MAX_CHARS as MAX_ERROR_LENGTH,
   needsStoreAppId,
+  newestMadeFirst,
   PLATFORM_META,
   PLATFORMS,
   type Platform,
@@ -1005,9 +1005,21 @@ async function readStore(
     // `linked`: the build Apple says each version uses; a version created under another name than its build's still gets the right one.
     // The version on sale now (the newest live one) may be dated by the public lookup when no phased release dates it. Only when no date of it is
     // known yet: the lookup is rate limited and a date, once found, is kept.
+    // The one the store made last (`newestMadeFirst` of core, the order of `liveOf`), not the highest number: a stale `115.1` beside the live `2.0.1`
+    // would be the one asked about, and the public lookup answers for the current version only.
+    const madeOf = (v: StoreVersion) => {
+      const linkedId = linked.get(v.storeId);
+      const used = pickBuild(linkedId ? { ...v, buildStoreId: linkedId } : v, builds);
+      return {
+        version: v.versionString,
+        build: used?.buildNumber ?? null,
+        storeUpdatedAt: used?.uploadedAt ?? null,
+        releasedAt: startedAt.get(v.storeId) ?? null,
+      };
+    };
     const onSale = versions
       .filter((v) => LIVE_STATES.indexOf(v.lifecycleState ?? null) !== -1)
-      .sort((a, b) => compareNatural(b.versionString, a.versionString))[0];
+      .sort((a, b) => newestMadeFirst(madeOf(a), madeOf(b)))[0];
     const looked =
       onSale && !startedAt.has(onSale.storeId) && !options.dated.has(onSale.versionString)
         ? await lookedUpRelease(options, app, appStoreId, {

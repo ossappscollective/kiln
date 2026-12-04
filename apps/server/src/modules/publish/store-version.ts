@@ -3,6 +3,7 @@ import {
   AppleVersionConnector,
   CREATABLE_RELEASE_TYPES,
   type CreatableReleaseType,
+  mapAppStoreState,
   type ReviewCarryResult,
   StoreError,
   type StoreVersionRow,
@@ -14,14 +15,17 @@ import {
 import {
   createReleaseRules,
   STORE_CALL_CLAIM_TTL_MS as DEFAULT_VERSION_CLAIM_TTL_MS,
-  newestNonEditableVersion,
-  nextVersion,
   type Platform,
+  type ReleaseState,
   type ReviewCarryStatus,
   type ReviewSummary,
   reviewCarryStatusOf,
+  type StoreVersionFact,
   sameVersion,
+  storeTimeOf,
+  suggestedVersionOf,
   supports,
+  versionBarOf,
 } from '@kiln/core';
 import type { Database, Sql } from '@kiln/db';
 import { coded } from '../../i18n/problem.ts';
@@ -245,23 +249,83 @@ const IN_PROGRESS_STATES = new Set([
 
 const label = (v: StoreVersionRow) => `${v.versionString ?? v.id} (${v.state || 'state unknown'})`;
 
-/** The versions the store lists, as the one rule of @kiln/core reads them (`createReleaseRules`). */
-const factsOf = (versions: readonly StoreVersionRow[]) =>
-  versions.map((v) => ({ version: v.versionString, editable: v.editable }));
+/**
+ * The state of a version row as the rule of @kiln/core reads it: the lifecycle of the raw App Store state, with every state in which a
+ * version is ON ITS WAY (`IN_PROGRESS_STATES`: in review, waiting for release, PROCESSING, export compliance) read as `approved`. The map
+ * of the connector turns PROCESSING_FOR_* into `rolling_out` (a version being released), and an unmapped state into null; for the bar a
+ * version on its way must always count, so it is not allowed to read as serving history or as no state at all.
+ */
+export const statusOfRow = (state: string): ReleaseState | null => {
+  const mapped = mapAppStoreState(state) ?? null;
+  if (IN_PROGRESS_STATES.has(state) && mapped !== 'in_review' && mapped !== 'approved')
+    return 'approved';
+  return mapped;
+};
 
-/** The newest version the store lists that cannot be edited: the one the next version has to be higher than. */
-export const liveVersionOf = (versions: readonly StoreVersionRow[]): string | null =>
-  newestNonEditableVersion(factsOf(versions));
+/** What the stored releases (`app_releases`, as of the last sync) say about WHEN the store made each version: the facts the web judges from. */
+export type KnownTime = { version: string; at: number | null };
+
+/** The store's time of each version of the app that Kiln has synced (`storeTimeOf`: release date, else the upload of its build). Not a store call. */
+export async function knownTimesOf(
+  sql: Sql,
+  workspaceId: string,
+  app: Pick<ManagedApp, 'id' | 'platform'>,
+): Promise<KnownTime[]> {
+  const rows = await sql.query(
+    'SELECT version, store_updated_at, released_at FROM app_releases WHERE app_id = ? AND workspace_id = ? AND platform = ?',
+    [app.id, workspaceId, app.platform],
+  );
+  return rows.map((r) => ({
+    version: String(r.version),
+    at: storeTimeOf({
+      storeUpdatedAt:
+        r.store_updated_at === null || r.store_updated_at === undefined
+          ? null
+          : Number(r.store_updated_at),
+      releasedAt:
+        r.released_at === null || r.released_at === undefined ? null : Number(r.released_at),
+    }),
+  }));
+}
+
+/**
+ * The versions the store lists, as the one rule of @kiln/core reads them (`createReleaseRules`, `versionBarOf`): the FRESH state and
+ * editability of the read, and the store's time from the stored release of the same version (the same facts the web asks with, see
+ * `storeVersionsOf`). A version Kiln has not synced has no time and is not judged older.
+ */
+export const factsOf = (
+  versions: readonly StoreVersionRow[],
+  known: readonly KnownTime[] = [],
+): StoreVersionFact[] =>
+  versions.map((v) => ({
+    version: v.versionString,
+    editable: v.editable,
+    status: statusOfRow(v.state),
+    at:
+      v.versionString === null
+        ? null
+        : (known.find((k) => k.at !== null && sameVersion(k.version, v.versionString))?.at ?? null),
+  }));
+
+/** The bar a new version has to be higher than: the newest version that cannot be edited and is not older history (`versionBarOf`). */
+export const liveVersionOf = (
+  versions: readonly StoreVersionRow[],
+  known: readonly KnownTime[] = [],
+): string | null => versionBarOf(factsOf(versions, known)).version;
 
 /**
  * The refusals of creating a version, from the ONE rule in @kiln/core (`createReleaseRules`, which the web asks before it offers a
  * button; this server stays the authority and words each refusal).
  */
-export function evaluateChecks(request: VersionInput, state: VersionListState): VersionChecks {
+export function evaluateChecks(
+  request: VersionInput,
+  state: VersionListState,
+  known: readonly KnownTime[] = [],
+): VersionChecks {
   const blocking: VersionCheck[] = [];
   const warnings: VersionCheck[] = [];
   const wanted = request.versionString;
-  const rules = createReleaseRules(wanted, factsOf(state.versions));
+  const rules = createReleaseRules(wanted, factsOf(state.versions, known));
   const reasons = rules.ok ? [] : rules.reasons;
   const editable = state.versions.filter((v) => v.editable);
   for (const reason of reasons) {
@@ -287,7 +351,7 @@ export function evaluateChecks(request: VersionInput, state: VersionListState): 
     } else {
       blocking.push({
         code: 'not_higher',
-        message: `The new version must be higher than ${liveVersionOf(state.versions)}, the newest version in App Store Connect that cannot be edited.`,
+        message: `The new version must be higher than ${liveVersionOf(state.versions, known)}, the newest version in App Store Connect that is live or on its way.`,
       });
     }
   }
@@ -347,10 +411,12 @@ export function ready(app: ManagedApp): Failure | null {
 export type VersionPreview = {
   app: { id: string; name: string; platform: Platform; store: string };
   request: { versionString: string; releaseType: CreatableReleaseType | null };
-  /** The newest version that cannot be edited, as the store lists it (null: none). */
+  /** The bar: the newest version that cannot be edited and is not older history (`versionBarOf`), null when none. Named `live` since 0031. */
   live: string | null;
-  /** The next patch of `live`, or '' when it cannot be told. */
+  /** The next patch of `live`, moved up past a number the store already has, or '' when it cannot be told. */
   suggested: string;
+  /** The versions the store lists that cannot be edited and were NOT counted for `live`: the store made them before the live release (115.1 beside 2.0.1). */
+  ignored: string[];
   versions: { versionString: string | null; state: string; editable: boolean }[];
   checks: VersionChecks;
   /** What will be carried over from the previous version's App Review Information (masked). Null: not looked at. */
@@ -392,15 +458,19 @@ function previewOf(
   app: ManagedApp,
   request: VersionInput,
   state: VersionListState,
-  review: ReviewCarryResult | null = null,
+  review: ReviewCarryResult | null,
+  known: readonly KnownTime[],
 ): VersionPreview {
-  const checks = evaluateChecks(request, state);
-  const live = liveVersionOf(state.versions);
+  const checks = evaluateChecks(request, state, known);
+  const facts = factsOf(state.versions, known);
+  const bar = versionBarOf(facts);
+  const live = bar.version;
   return {
     app: { id: app.id, name: app.name, platform: app.platform, store: storeFor(app.platform) },
     request: { versionString: request.versionString, releaseType: request.releaseType ?? null },
     live,
-    suggested: nextVersion(live),
+    suggested: state.versions.length === 0 ? '1.0' : suggestedVersionOf(facts),
+    ignored: bar.history,
     versions: state.versions.map((v) => ({
       versionString: v.versionString,
       state: v.state,
@@ -433,6 +503,7 @@ export async function previewVersion(
   const unsupported = ready(app);
   if (unsupported) return unsupported;
   const request = requestOf(input);
+  const known = await knownTimesOf(ctx.db, input.workspaceId, app);
   const connected = await connect(ctx, input.workspaceId, app, input.actor, VERSION_PURPOSE);
   if (!connected.ok) return connected;
   const { connection } = connected;
@@ -460,7 +531,7 @@ export async function previewVersion(
     return mapped(error, connection.secret).failure;
   }
   await clearUnknown(ctx.db, app);
-  return { ok: true, preview: previewOf(input.workspaceId, app, request, state, review) };
+  return { ok: true, preview: previewOf(input.workspaceId, app, request, state, review, known) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -587,6 +658,7 @@ export async function applyVersion(
   const unsupported = ready(app);
   if (unsupported) return unsupported;
   const request = requestOf(input);
+  const known = await knownTimesOf(db, input.workspaceId, app);
   const taken = await takeClaim(ctx, { workspaceId: input.workspaceId, app, actor: input.actor });
   if (!taken.ok) return taken;
   const claim = taken.claim;
@@ -639,7 +711,7 @@ export async function applyVersion(
     await releaseClaim(db, claim);
     // A version now exists in the store: the readiness, the images view and the notes history read the editable version.
     emitCacheEvent('release_changed', { workspaceId: input.workspaceId, appId: app.id });
-    const warnings = evaluateChecks(request, before).warnings;
+    const warnings = evaluateChecks(request, before, known).warnings;
     if (review && (review.outcome === 'failed' || review.outcome === 'no_source'))
       warnings.push(reviewWarning(review));
     return {
@@ -662,7 +734,7 @@ export async function applyVersion(
       connector.createVersion({
         request,
         guard: (current) => {
-          const checks = evaluateChecks(request, current);
+          const checks = evaluateChecks(request, current, known);
           if (!checks.canCreate) {
             blocked = checks;
             return false;
@@ -701,7 +773,7 @@ export async function applyVersion(
         'state_changed',
         'The versions in App Store Connect changed since this was previewed, so nothing was created. Review the new preview and confirm it.',
         {
-          preview: previewOf(input.workspaceId, app, request, error.current),
+          preview: previewOf(input.workspaceId, app, request, error.current, null, known),
           ...coded('publish.versionsChanged'),
         },
       );

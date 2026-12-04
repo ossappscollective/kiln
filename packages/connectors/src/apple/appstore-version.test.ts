@@ -100,6 +100,36 @@ test('readVersions lists the versions of the platform only and marks the editabl
   );
 });
 
+test('readVersions reads the time App Store Connect created each version (never a release date), and the newer state field wins', async () => {
+  const dated = (id: string, versionString: string, state: string, createdDate?: string) => ({
+    id,
+    type: 'appStoreVersions',
+    attributes: {
+      versionString,
+      platform: 'IOS',
+      appVersionState: state,
+      appStoreState: 'READY_FOR_SALE',
+      ...(createdDate === undefined ? {} : { createdDate }),
+    },
+  });
+  const { connector } = setup({
+    list: [
+      dated('v-old', '115.1', 'REPLACED_WITH_NEW_VERSION', '2026-04-28T10:00:00-07:00'),
+      dated('v-live', '2.0.1', 'READY_FOR_DISTRIBUTION', '2026-11-05T09:00:00-08:00'),
+      dated('v-none', '2.0.0', 'REMOVED_FROM_SALE'),
+    ],
+  });
+  const state = await connector.readVersions();
+  assert.deepEqual(
+    state.versions.map((v) => [v.versionString, v.state, v.createdAt]),
+    [
+      ['115.1', 'REPLACED_WITH_NEW_VERSION', Date.parse('2026-04-28T10:00:00-07:00')],
+      ['2.0.1', 'READY_FOR_DISTRIBUTION', Date.parse('2026-11-05T09:00:00-08:00')],
+      ['2.0.0', 'REMOVED_FROM_SALE', null],
+    ],
+  );
+});
+
 test('createVersion posts the documented body once, for the platform of the record', async () => {
   const { connector, calls } = setup();
   const done = await connector.createVersion({

@@ -1,5 +1,7 @@
+import type { ReleaseState } from '../release/lifecycle.ts';
+import { nextVersion } from '../release/store-version.ts';
 import { isCreatableVersion, tryCompareVersions } from './compare.ts';
-import type { ReleaseFact } from './live.ts';
+import { liveOf, type ReleaseFact, storeTimeOf } from './live.ts';
 
 /**
  * "May this version be created?": the SERVER's refusals, as one pure function the client asks BEFORE it offers a button
@@ -8,11 +10,13 @@ import type { ReleaseFact } from './live.ts';
  *  - the string is not one to three whole numbers (`invalid_version`: `2.0.1.90`, `v2.0`, `2.0-beta`),
  *  - an EDITABLE version already exists (`editable_version_exists`: attach the build to it instead; no connector can delete a version),
  *  - the version already exists in any state (`version_exists`),
- *  - it is not higher than the newest NON-EDITABLE version (`not_higher`: in review, approved, processing and live all count).
+ *  - it is not higher than the BAR (`not_higher`: the newest non-editable version that is not older history, see `versionBarOf`: in
+ *    review, approved, processing and live all count).
  * The client used to plan "Create release 2.0.1" without asking any of it, so the button led to a refusal.
  *
- * `not_higher` is judged against the newest non-editable version, which can be HIGHER than what is live (a version in review): it is not
- * the same bar as "newer than live" of the candidate model, and the candidate model now asks this function as well.
+ * `not_higher` is judged against the bar, which can be HIGHER than what is live (a version in review): it is not the same bar as "newer
+ * than live" of the candidate model, and the candidate model now asks this function as well. The bar is the ONE definition of "what a new
+ * version has to be higher than" for the server's refusal, the web's offer, the suggested next version and the rename.
  *
  * Pure. ES2017.
  */
@@ -23,8 +27,22 @@ export type CreateRefusal =
   | 'version_exists'
   | 'not_higher';
 
-/** One version the store lists, as the rule reads it. `editable`: it can still be edited, so it is the one to use. */
-export type StoreVersionFact = { version: string | null; editable: boolean };
+/**
+ * One version the store lists, as the rule reads it. `editable`: it can still be edited, so it is the one to use. `status` and `at` are what
+ * tells a version that is OLDER HISTORY from one that is live or on its way; both are optional, and without them the rule reads the version
+ * alone (as it always did).
+ */
+export type StoreVersionFact = {
+  version: string | null;
+  editable: boolean;
+  /** The normalized lifecycle of the version; null (or absent): the store state has no mapping (replaced, removed, unknown). */
+  status?: ReleaseState | null | undefined;
+  /**
+   * The store's own time for the version (`storeTimeOf`: when it went out, else when its build was uploaded). Null (or absent): the store
+   * gave none. NOT the day the version record was created: a draft is made long before its release.
+   */
+  at?: number | null | undefined;
+};
 
 export type CreateReleaseCheck =
   | { ok: true }
@@ -36,18 +54,106 @@ export type CreateReleaseCheck =
       reasons: CreateRefusal[];
       /** The editable version that is in the way (`editable_version_exists`). */
       editableVersion?: string | null;
-      /** The version the new one has to be higher than (`not_higher`). */
+      /** The bar the new version has to be higher than (`not_higher`, `versionBarOf`). */
       newestFixed?: string | null;
     };
 
-/** The newest version that cannot be edited: the bar a new version has to clear. Unreadable versions are ignored. */
-export function newestNonEditableVersion(versions: readonly StoreVersionFact[]): string | null {
-  let best: string | null = null;
-  for (const v of versions) {
-    if (v.editable || v.version === null || !isCreatableVersion(v.version)) continue;
-    if (best === null || (tryCompareVersions(v.version, best) ?? 0) > 0) best = v.version;
+/** The statuses of a version that is on its way to the store: it counts for the bar whatever its time says. */
+const ON_ITS_WAY: readonly ReleaseState[] = ['in_review', 'approved', 'propagating'];
+
+export type VersionBar = {
+  /** The version a new one has to be higher than: the newest readable non-editable version that is not older history. Null: none. */
+  version: string | null;
+  /** The release the history is judged against: the live one (the serving release the store made last). Null: nothing serves. */
+  live: string | null;
+  /** The non-editable versions the bar did NOT count, because the store made them before the live release (115.1 beside 2.0.1). */
+  history: string[];
+  /** `time`: at least one version was left out by the store's time; `version`: every non-editable version counted, the newest by number. */
+  basis: 'time' | 'version';
+};
+
+/**
+ * THE BAR a new App Store version has to clear, and the one owner of "the newest version" for a create (docs/state-model.md, "Single
+ * owners (core)"). Before: the newest non-editable version BY VERSION STRING, any state and any age, so one old `115.1` kept in the store's
+ * list (an app whose builds were once numbered 115.x and whose releases are now 2.0.x) refused `2.0.2` while the store's live version was
+ * `2.0.1` (docs/adr/0081-version-bar.md).
+ *
+ * Counts, from the non-editable versions with a readable number:
+ *  - the live release (`liveOf`: the serving release the store made last, by its time, else by number) and every version that is not older
+ *    history than it;
+ *  - a version ON ITS WAY (in review, approved, propagating) always counts, whatever its time (Apple refuses a new version that is not higher
+ *    than one in review, approved, processing or live: unverified by us, kept as the earlier author found it on a real account).
+ * Left out: a non-editable version that is neither on its way nor the live release and that the store made BEFORE the live release (its time
+ * is below the live release's). That is a superseded or removed version, or a stale row, such as `115.1`.
+ *
+ * No time on the live release, or on the version: it is not judged and counts (the newest by number, as before). `basis` says which case it
+ * was. Apple only (an App Store record, macOS too): Google Play has no such rule (version codes, no version to create).
+ */
+export function versionBarOf(versions: readonly StoreVersionFact[]): VersionBar {
+  type Tagged = ReleaseFact & { fact: StoreVersionFact };
+  const fixed = versions.filter(
+    (v) => !v.editable && v.version !== null && isCreatableVersion(v.version),
+  );
+  const liveFacts = liveOf<Tagged>(
+    fixed.map((fact) => ({
+      fact,
+      version: fact.version as string,
+      track: null,
+      build: null,
+      status: fact.status ?? null,
+      versionCodes: null,
+      storeUpdatedAt: fact.at ?? null,
+    })),
+    { platform: 'ios' },
+  );
+  const live = liveFacts.newestLive;
+  const liveAt = live === null ? null : storeTimeOf(live);
+  const kept: StoreVersionFact[] = [];
+  const history: string[] = [];
+  for (const fact of fixed) {
+    const at = fact.at ?? null;
+    const older =
+      live !== null &&
+      live.fact !== fact &&
+      liveAt !== null &&
+      at !== null &&
+      at < liveAt &&
+      (fact.status === null || fact.status === undefined || ON_ITS_WAY.indexOf(fact.status) < 0);
+    if (older) history.push(fact.version as string);
+    else kept.push(fact);
   }
-  return best;
+  let best: string | null = null;
+  for (const v of kept) {
+    const version = v.version as string;
+    if (best === null || (tryCompareVersions(version, best) ?? 0) > 0) best = version;
+  }
+  return {
+    version: best,
+    live: live === null ? null : live.version,
+    history,
+    basis: history.length > 0 ? 'time' : 'version',
+  };
+}
+
+/** The bar a new version has to be higher than (`versionBarOf`): kept under its first name, which the server and the web import. */
+export const newestNonEditableVersion = (versions: readonly StoreVersionFact[]): string | null =>
+  versionBarOf(versions).version;
+
+/**
+ * The version to offer when the person creates the next one: the next patch of the bar (2.0.1 gives 2.0.2), moved up while the store
+ * already has that number in any state. '' when no version is known at all (the person types one) or none can be read. Same bar as the
+ * refusal, so what is offered is never refused for being lower than a stale version.
+ */
+export function suggestedVersionOf(versions: readonly StoreVersionFact[]): string {
+  const known = versions.filter((v) => v.version !== null && isCreatableVersion(v.version));
+  if (known.length === 0) return '';
+  let suggestion = nextVersion(versionBarOf(versions).version);
+  for (let i = 0; i < 100 && suggestion !== ''; i++) {
+    const taken = known.some((v) => tryCompareVersions(v.version as string, suggestion) === 0);
+    if (!taken) break;
+    suggestion = nextVersion(suggestion);
+  }
+  return suggestion;
 }
 
 /**
@@ -57,7 +163,7 @@ export function newestNonEditableVersion(versions: readonly StoreVersionFact[]):
  * to OFFER the action.
  */
 export function storeVersionsOf(
-  releases: readonly Pick<ReleaseFact, 'version' | 'status'>[],
+  releases: readonly Pick<ReleaseFact, 'version' | 'status' | 'releasedAt' | 'storeUpdatedAt'>[],
 ): StoreVersionFact[] {
   return releases.map((r) => ({
     version: r.version,
@@ -66,6 +172,8 @@ export function storeVersionsOf(
       r.status === 'build_chosen' ||
       r.status === 'ready' ||
       r.status === 'rejected',
+    status: r.status,
+    at: storeTimeOf(r),
   }));
 }
 
@@ -92,7 +200,7 @@ export function createReleaseRules(
     );
     if (exists) reasons.push('version_exists');
     else {
-      newestFixed = newestNonEditableVersion(versions);
+      newestFixed = versionBarOf(versions).version;
       if (newestFixed !== null && (tryCompareVersions(version, newestFixed) ?? 1) <= 0)
         reasons.push('not_higher');
     }
