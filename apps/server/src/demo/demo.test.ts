@@ -268,7 +268,12 @@ test("the seed follows the demo's changes as watches: one with a clear reading, 
   const n = of(notes);
   const w = of(weather);
   assert.ok(n.length >= 1 && w.length >= 1, 'both apps are followed');
-  const release = n.find((x) => (x.checkpoints as Json[]).length > 0);
+  // The watch of the release itself; another watch of the app can also have readings by now (the seed is dated from today) and then has this release in its windows.
+  const release = n.find(
+    (x) =>
+      (x.checkpoints as Json[]).length > 0 &&
+      (x.subjects as Json[]).some((s) => s.kind === 'release' && s.version === '3.4.0'),
+  );
   assert.ok(release, 'Demo Notes 3.4.0 has readings');
   // Only what comes from outside Kiln landed in its windows (the website's new landing page, the announcement post: docs/adr/0078-custom-sources.md); none of Kiln's own changes.
   assert.ok(
