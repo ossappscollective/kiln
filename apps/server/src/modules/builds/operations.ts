@@ -146,6 +146,43 @@ const list = z.object({
   canDownload: z.boolean(),
   readAt: z.number().int().nullable(),
   cached: z.boolean(),
+  page: z
+    .object({
+      all: z
+        .number()
+        .int()
+        .describe('Rows of the sources asked for, before the window and the filters.'),
+      olderHidden: z
+        .number()
+        .int()
+        .describe(
+          'Rows left out by `window=release` because they are older than the latest release (0 otherwise). A build held by a release on its way is never counted here.',
+        ),
+      hiddenByFilters: z
+        .number()
+        .int()
+        .describe('Rows of the window that `hideExpired` and `hideOther` left out.'),
+      total: z
+        .number()
+        .int()
+        .describe('Rows that pass the window and the filters: what the pages run over.'),
+      offset: z.number().int(),
+      limit: z.number().int().nullable().describe('The page size asked for; null when none was.'),
+      returned: z
+        .number()
+        .int()
+        .describe('Rows in this answer (`artifacts` and `store` together).'),
+      hasMore: z.boolean().describe('More rows follow at `offset + returned`.'),
+      latestRelease: z
+        .object({ version: z.string(), builtAt: z.number().int().nullable() })
+        .nullable()
+        .describe(
+          'The release the window is relative to: what is live (the same answer as the Overview), and when the store uploaded its build; null when nothing is live.',
+        ),
+    })
+    .describe(
+      'What the answer says about the rows it did not return. Without query parameters nothing is left out (`olderHidden` and `hiddenByFilters` are 0) and every row is returned, as before.',
+    ),
 });
 
 const shareView = z.object({
@@ -235,6 +272,45 @@ export const buildsOperations: Operation[] = [
     risk: 'read',
     access: { action: 'builds.read' },
     appScope: { kind: 'param', name: 'id' },
+    query: z.object({
+      sources: z
+        .string()
+        .optional()
+        .describe(
+          'Which sources to read, comma separated: `ci` (the artifacts of the repository: GitHub is read), `store` (the builds of the last sync), `testflight` (the public-link groups: App Store Connect is read). Default: all three. `sources=store` reads neither GitHub nor App Store Connect.',
+        ),
+      window: z
+        .enum(['release', 'all'])
+        .optional()
+        .describe(
+          '`release` leaves out the builds and files older than the latest release (`page.olderHidden` says how many; by the store time and the build number, never by the version string; a build held by a release on its way stays). Default `all`.',
+        ),
+      hideExpired: z
+        .enum(['1', '0'])
+        .optional()
+        .describe('`1` leaves out expired builds and files.'),
+      hideOther: z
+        .enum(['1', '0'])
+        .optional()
+        .describe(
+          '`1` leaves out test reports, logs and other artifacts that do not look like a build.',
+        ),
+      limit: z
+        .number()
+        .int()
+        .min(0)
+        .max(500)
+        .optional()
+        .describe(
+          'Rows to return (artifacts and store builds together, newest first). `0` returns the counts only. Default: all, at most 500.',
+        ),
+      offset: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe('Rows to skip, in the same newest first order (a row with no time goes last).'),
+    }),
     partial: true,
     responses: { '200': { description: 'The builds.', schema: list } },
   },

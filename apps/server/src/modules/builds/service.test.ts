@@ -761,3 +761,219 @@ dbTest(
     assert.equal(t.calls.length, 0, 'no store call without an Apple id');
   },
 );
+
+// ---------------------------------------------------------------------------------------------
+// The window and the page (docs/adr/0080-stale-builds.md): what is older than the latest release, and the rows by page.
+
+const APR = T0 - 220 * DAY;
+const NOV = T0 - 40 * DAY;
+const DEC = T0 - 5 * 60 * 60_000;
+
+/** The Lyynk app: 2.0.1 is live (its build uploaded in November), the store lists an April build 115.1, and 2.0.2 sits in TestFlight. */
+async function bootWindow(db: Parameters<typeof bootCi>[0]) {
+  const t = await boot(db);
+  const appId = await t.seedApp(
+    'ios',
+    [
+      { version: '115.1', build: '1015001', status: 'live', uploadedAt: APR },
+      { version: '2.0.1', build: '1017001', status: 'live', uploadedAt: NOV },
+    ],
+    { identifier: 'com.lyynk.app' },
+  );
+  const build = (n: string, version: string, at: number, expired = 0) =>
+    db.execute(
+      `INSERT INTO app_builds (app_id, platform, build_number, workspace_id, store_id, version, processing_state, raw_state, expired, uploaded_at, first_seen_at, last_seen_at)
+       VALUES (?, 'ios', ?, ?, ?, ?, 'processed', 'VALID', ?, ?, 1, 1)`,
+      [appId, n, t.workspaceId, `b-${n}`, version, expired, at],
+    );
+  await build('1015001', '115.1', APR, 1);
+  await build('1015002', '115.1', APR + DAY, 1);
+  await build('1017001', '2.0.1', NOV);
+  await build('1017018', '2.0.2', DEC);
+  await build('1017019', '2.0.2', DEC + 60_000);
+  return {
+    ...t,
+    appId,
+    get: (query = '') => t.call(t.owner, 'GET', `/apps/${appId}/builds/artifacts${query}`),
+  };
+}
+
+dbTest(
+  'builds: without a query nothing changes: every row, no window, the counts say so',
+  async (db) => {
+    const t = await bootWindow(db);
+    const res = await t.get();
+    assert.equal(res.status, 200);
+    assert.equal(res.body.store.length, 5);
+    assert.deepEqual(res.body.page, {
+      all: 5,
+      olderHidden: 0,
+      hiddenByFilters: 0,
+      total: 5,
+      offset: 0,
+      limit: null,
+      returned: 5,
+      hasMore: false,
+      latestRelease: { version: '2.0.1', builtAt: NOV },
+    });
+  },
+);
+
+dbTest(
+  'builds: window=release leaves out the builds older than the latest release (April 115.1 is one, whatever its number says)',
+  async (db) => {
+    const t = await bootWindow(db);
+    const res = await t.get('?window=release');
+    assert.deepEqual(
+      res.body.store.map((b: { buildNumber: string }) => b.buildNumber),
+      ['1017019', '1017018'],
+    );
+    assert.equal(res.body.page.olderHidden, 3, 'the two April builds and the live build itself');
+    assert.equal(res.body.page.all, 5);
+    assert.equal(res.body.page.total, 2);
+    assert.equal(res.body.page.latestRelease.version, '2.0.1');
+  },
+);
+
+dbTest(
+  'builds: a build held by a release on its way is never older, whatever its time',
+  async (db) => {
+    const t = await bootWindow(db);
+    await db.execute(
+      `INSERT INTO app_releases (id, app_id, workspace_id, platform, version, track, build, status, raw_state, details_json, store_updated_at, synced_at)
+     VALUES ('rel-draft', ?, ?, 'ios', '2.0.3', '', '1015002', 'draft', 'PREPARE_FOR_SUBMISSION', '{}', ?, 5)`,
+      [t.appId, t.workspaceId, APR + DAY],
+    );
+    const res = await t.get('?window=release');
+    assert.ok(res.body.store.some((b: { buildNumber: string }) => b.buildNumber === '1015002'));
+    assert.equal(res.body.page.olderHidden, 2);
+  },
+);
+
+dbTest(
+  'builds: pages follow one stable order, newest first, and add up to the whole list',
+  async (db) => {
+    const t = await bootWindow(db);
+    const all = (await t.get()).body.store.map((b: { buildNumber: string }) => b.buildNumber);
+    assert.deepEqual(all, ['1017019', '1017018', '1017001', '1015002', '1015001']);
+    const first = await t.get('?limit=2');
+    const second = await t.get('?limit=2&offset=2');
+    const third = await t.get('?limit=2&offset=4');
+    const numbers = (r: { body: { store: { buildNumber: string }[] } }) =>
+      r.body.store.map((b) => b.buildNumber);
+    assert.deepEqual([...numbers(first), ...numbers(second), ...numbers(third)], all);
+    assert.equal(first.body.page.hasMore, true);
+    assert.equal(first.body.page.total, 5);
+    assert.equal(first.body.page.returned, 2);
+    assert.equal(third.body.page.hasMore, false);
+    assert.equal(third.body.page.returned, 1);
+    assert.equal((await t.get('?offset=99')).body.page.returned, 0);
+    const counts = await t.get('?limit=0&window=release');
+    assert.equal(counts.body.store.length, 0);
+    assert.equal(counts.body.page.total, 2);
+    assert.equal(counts.body.page.olderHidden, 3);
+  },
+);
+
+dbTest(
+  'builds: the filters run on the server and the counts stay true ("N hidden by the filters")',
+  async (db) => {
+    const t = await bootWindow(db);
+    const res = await t.get('?hideExpired=1');
+    assert.equal(res.body.page.hiddenByFilters, 2);
+    assert.equal(res.body.page.total, 3);
+    assert.equal(res.body.page.all, 5);
+    const both = await t.get('?window=release&hideExpired=1&limit=1');
+    assert.equal(both.body.page.olderHidden, 3);
+    assert.equal(
+      both.body.page.hiddenByFilters,
+      0,
+      'the expired ones were already older: counted once',
+    );
+    assert.equal(both.body.page.total, 2);
+  },
+);
+
+dbTest(
+  'builds: CI files are windowed and paged with the store rows; reports are a filter',
+  async (db) => {
+    const t = await bootWindow(db);
+    t.fake.artifacts = [
+      art('1', 'ios-build', { createdAt: DEC - 1 }),
+      art('2', 'ios-build', { createdAt: APR }),
+      art('3', 'test-report', { createdAt: DEC - 2 }),
+    ];
+    const res = await t.get('?window=release&hideOther=1');
+    assert.deepEqual(
+      res.body.artifacts.map((a: { id: string }) => a.id),
+      ['1'],
+    );
+    assert.equal(
+      res.body.page.olderHidden,
+      4,
+      'two April builds, the live build and the April file',
+    );
+    assert.equal(res.body.page.hiddenByFilters, 1, 'the report');
+    const paged = await t.get('?limit=3');
+    assert.equal(paged.body.artifacts.length + paged.body.store.length, 3);
+    assert.equal(paged.body.page.total, 8);
+  },
+);
+
+dbTest('builds: sources=store reads neither GitHub nor App Store Connect', async (db) => {
+  const t = await bootWindow(db);
+  t.fake.artifacts = [art('1', 'ios-build')];
+  const res = await t.get('?sources=store&window=release&limit=5');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.artifacts.length, 0);
+  assert.equal(res.body.problem, null);
+  assert.equal(res.body.testflight, null);
+  assert.equal(t.fake.count('listArtifacts'), 0, 'no GitHub call');
+  assert.equal(res.body.store.length, 2);
+});
+
+dbTest('builds: a parameter that is not understood is a 400 that names it', async (db) => {
+  const t = await bootWindow(db);
+  for (const q of [
+    '?limit=-1',
+    '?limit=501',
+    '?limit=x',
+    '?offset=-3',
+    '?window=old',
+    '?sources=ci,nope',
+    '?hideExpired=yes',
+  ]) {
+    const res = await t.get(q);
+    assert.equal(res.status, 400, q);
+    assert.equal(res.body.error, 'invalid_request');
+  }
+  assert.equal((await t.get('?sources=ci,store')).status, 200);
+});
+
+dbTest(
+  'builds: Google Play: a version code not above production is older; a code on a testing track above it is not',
+  async (db) => {
+    const t = await boot(db);
+    const appId = await t.seedApp(
+      'android',
+      [
+        { version: '1.9.0', build: '190', track: 'production', codes: ['190'], status: 'live' },
+        { version: '2.0.0', build: '200', track: 'internal', codes: ['200'], status: 'live' },
+      ],
+      { identifier: 'com.acme.play' },
+    );
+    for (const code of ['180', '190', '200']) {
+      await db.execute(
+        `INSERT INTO app_builds (app_id, platform, build_number, workspace_id, store_id, version, processing_state, raw_state, expired, uploaded_at, first_seen_at, last_seen_at)
+       VALUES (?, 'android', ?, ?, NULL, NULL, 'processed', NULL, NULL, NULL, 1, 1)`,
+        [appId, code, t.workspaceId],
+      );
+    }
+    const res = await t.call(t.owner, 'GET', `/apps/${appId}/builds/artifacts?window=release`);
+    assert.deepEqual(
+      res.body.store.map((b: { buildNumber: string }) => b.buildNumber),
+      ['200'],
+    );
+    assert.equal(res.body.page.olderHidden, 2);
+  },
+);

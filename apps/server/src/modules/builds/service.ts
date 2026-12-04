@@ -16,6 +16,7 @@ import {
   can,
   compareBuildNumbers,
   BUILD_LINK_TTL_MS as LINK_TTL_MS,
+  liveOf,
   type Platform,
   supports,
 } from '@kiln/core';
@@ -24,6 +25,7 @@ import { memberRole } from '../../services/accounts.ts';
 import {
   defaultStoreConnectorFactory,
   getApp,
+  listAppReleases,
   type ManagedApp,
   type StoreConnectorFactory,
 } from '../../services/apps.ts';
@@ -42,6 +44,13 @@ import {
   type ArtifactOrigin,
   loadArtifactMeta,
 } from './artifact-meta-store.ts';
+import {
+  type BuildsPage,
+  type BuildsQuery,
+  type BuildsSource,
+  defaultBuildsQuery,
+  shapeBuilds,
+} from './window.ts';
 
 export { LINK_TTL_MS };
 
@@ -338,6 +347,8 @@ export type BuildsList = {
   maxDownloadBytes: number;
   readAt: number | null;
   cached: boolean;
+  /** What the answer says about the rows it did not return (the window and the page of `BuildsQuery`). */
+  page: BuildsPage;
 };
 
 type RepoArtifacts = { at: number; artifacts: CiArtifact[]; truncated: boolean; etag?: string };
@@ -777,11 +788,47 @@ function flightInfo(groups: TestFlightGroup[], at: number, cached: boolean): Tes
   };
 }
 
+/**
+ * The builds of an app, the window and the page of `input.query` applied (none: everything, as always). The release the window is
+ * relative to is `liveOf` of the app's releases (the same answer as the Overview's "On the store"); a build held by a release that is on its
+ * way is never counted as older.
+ */
 export async function listBuildArtifacts(
+  ctx: BuildsContext,
+  input: { workspaceId: string; appId: string; query?: BuildsQuery },
+  actor: Actor,
+): Promise<{ ok: true; list: BuildsList } | BuildsFailure | Failure> {
+  const query = input.query ?? defaultBuildsQuery();
+  const done = await readBuildsList(ctx, input, actor, query.sources);
+  if (!done.ok) return done;
+  const releases = await listAppReleases(ctx.db, input.workspaceId, input.appId);
+  const live = liveOf(releases, { platform: done.list.app.platform });
+  const inFlight = new Set<string>();
+  for (const r of releases) {
+    // Not serving and with a state: a version being prepared, in review, approved, rejected, or a release in a testing track.
+    if (r.status === null || live.serving.includes(r)) continue;
+    for (const code of r.versionCodes ?? []) inFlight.add(code);
+    if (r.build !== null && r.versionCodes === null) inFlight.add(r.build);
+  }
+  const shaped = shapeBuilds({
+    artifacts: done.list.artifacts,
+    store: done.list.store,
+    live,
+    inFlight,
+    query,
+  });
+  return {
+    ok: true,
+    list: { ...done.list, artifacts: shaped.artifacts, store: shaped.store, page: shaped.page },
+  };
+}
+
+async function readBuildsList(
   ctx: BuildsContext,
   input: { workspaceId: string; appId: string },
   actor: Actor,
-): Promise<{ ok: true; list: BuildsList } | BuildsFailure | Failure> {
+  sources: readonly BuildsSource[],
+): Promise<{ ok: true; list: Omit<BuildsList, 'page'> } | BuildsFailure | Failure> {
   const app = await getApp(ctx.db, input.workspaceId, input.appId);
   if (!app) return fail(404, 'not_found');
   const repository = app.repositoryId
@@ -790,7 +837,7 @@ export async function listBuildArtifacts(
   let store = await storeBuilds(ctx, input.workspaceId, app);
   // TestFlight links: only for an Apple app that has builds from a sync. A failure is a fixed reason, never an error of the list.
   let testflight: TestFlightInfo | null = null;
-  if (supports(app.platform, 'betaTesting') && store.length > 0) {
+  if (sources.includes('testflight') && supports(app.platform, 'betaTesting') && store.length > 0) {
     const flight = await readTestFlight(ctx, input.workspaceId, app, actor);
     testflight = flight.info;
     if (!flight.info.problem) {
@@ -814,6 +861,21 @@ export async function listBuildArtifacts(
     downloadEnabled: ctx.builds.downloadEnabled,
     maxDownloadBytes: ctx.builds.maxDownloadBytes,
   };
+  if (!sources.includes('ci')) {
+    // Not asked for: GitHub is not read, and nothing is said about it.
+    return {
+      ok: true,
+      list: {
+        ...base,
+        artifacts: [],
+        hiddenArtifacts: 0,
+        truncated: false,
+        problem: null,
+        readAt: null,
+        cached: false,
+      },
+    };
+  }
   if (!repository || repository.localOnly) {
     return {
       ok: true,
