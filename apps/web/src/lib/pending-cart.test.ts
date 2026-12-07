@@ -123,6 +123,13 @@ test('select all, tri-state and prune after a refresh', () => {
   assert.equal(prune(rows.slice(0, 2), all).size, 2);
 });
 
+test('prune returns the same set when nothing is dropped (the drawer assigns it in an effect that reads it)', () => {
+  const all = selectAll(rows);
+  assert.equal(prune(rows, all), all);
+  assert.equal(prune(rows, noSelection), noSelection);
+  assert.notEqual(prune(rows.slice(0, 2), all), all);
+});
+
 test('counts say how many, which stores and what each kind does', () => {
   const sel = new Set([
     ...toggle(rows, noSelection, rowKey('a', 'listing:1')),
