@@ -49,6 +49,7 @@ import {
   stageAssets,
   stageText,
 } from '../publish/staged-changes.ts';
+import { targetOfApp } from './app-target.ts';
 import { type AssetSyncContext, buildAssetDiff } from './asset-diff.ts';
 import type { AssetView } from './asset-index.ts';
 import { isCommitSha, openAssets } from './asset-repo.ts';
@@ -63,7 +64,6 @@ import {
 } from './drift.ts';
 import { mergedListing } from './sources.ts';
 import { getStoreListing, storeTextsOf } from './store-view.ts';
-import { listListingTargets } from './targets.ts';
 
 /**
  * "Store assets changed in the repository" while a release is prepared (docs/adr/0063-release-asset-proposal.md, docs/api/release-asset-proposal.md).
@@ -290,14 +290,13 @@ async function readTextsAt(
   },
 ): Promise<{ ok: true; read: TextRead } | Failure> {
   const { repo } = ctx.assets;
-  const targets = await listListingTargets(repo.db, input.workspaceId, input.repository.id);
-  const mine = targets.find((t) => t.appId === input.app.id);
+  const mine = await targetOfApp(repo.db, input.workspaceId, input.repository.id, input.app);
   const read = await readRepositoryListing(
     repo,
     input.workspaceId,
     { ...input.repository, defaultBranch: input.ref },
     input.connector,
-    mine ? { target: mine.id } : undefined,
+    mine.selection,
   );
   if (!read.ok) return read;
   const listing = mergedListing(read.listings);

@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import type { StoreImageRecord } from '@kiln/connectors';
 import { dbTest } from '@kiln/db/testing';
-import { weatherApp } from '../../../../../packages/connectors/src/fastlane.fixtures.ts';
+import {
+  CARD_APP,
+  SCAN_APP,
+  scannerMonorepo,
+  weatherApp,
+} from '../../../../../packages/connectors/src/fastlane.fixtures.ts';
 import type { Exchange } from '../../services/safe-fetch.ts';
 import { bootStaged, IPHONE_65, png, type StagedBoot } from '../publish/test-helpers.ts';
 import { resetProposalSummaryCache } from './asset-proposal-summary.ts';
@@ -103,6 +108,7 @@ async function boot(
     store?: Record<string, string>;
     releases?: 'previous' | 'none' | 'locked';
     deadlineMs?: number;
+    identifier?: string;
   } = {},
 ) {
   clearStoreImageCaches();
@@ -119,7 +125,11 @@ async function boot(
     },
   });
   versioned(t, options.trees ?? { [B0]: metadata(), [B1]: metadata(), [HEAD]: metadata() });
-  const app = await t.addApp('ios');
+  const app = await t.addApp(
+    'ios',
+    undefined,
+    options.identifier ? { identifier: options.identifier } : {},
+  );
   t.readStores.ios.listing = iosListing({
     'en-US': {
       name: 'Pocket Notes',
@@ -767,5 +777,38 @@ dbTest(
     );
     const asked = await b.stage({ itemIds: ['text:fr-FR:description'], addLanguages: ['fr-FR'] });
     assert.equal(asked.body.results[0].status, 'staged');
+  },
+);
+
+/** A repository of two apps, one folder each (`fastlane/metadata/<app id>/ios`): the description of each app is its own. */
+const twoApps = (scanner: string, cards: string): Files => ({
+  ...scannerMonorepo(),
+  [`fastlane/metadata/${SCAN_APP}/ios/en-US/description.txt`]: `${scanner}\n`,
+  [`fastlane/metadata/${CARD_APP}/ios/en-US/description.txt`]: `${cards}\n`,
+});
+
+dbTest(
+  'in a repository of two apps the proposal reads the folder of this app, not the first folder in the alphabet',
+  async (db) => {
+    const b = await boot(db, {
+      identifier: SCAN_APP,
+      trees: {
+        [B0]: twoApps('Scanner old', 'Cards old'),
+        [B1]: twoApps('Scanner new', 'Cards new'),
+        [HEAD]: twoApps('Scanner new', 'Cards new'),
+      },
+      store: { description: 'Scanner old' },
+    });
+    // The scan stores the folders found; the app's identifier names one of them.
+    assert.equal(
+      (await b.t.call(b.t.owner, 'POST', `/repositories/${b.t.repositoryId}/scan`)).status,
+      200,
+    );
+    const res = await b.get();
+    assert.equal(res.status, 200, res.text);
+    const description = res.body.proposal.changes.find(
+      (c: { id: string }) => c.id === 'text:en-US:description',
+    );
+    assert.equal(description.after, 'Scanner new', 'the text of the other app is never proposed');
   },
 );
