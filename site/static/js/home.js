@@ -1,6 +1,9 @@
 // Loaded on the home page.
 import { initDownload } from './download.js';
-import { initGallery } from './gallery.js';
+import { initReveal } from './reveal.js';
+import { initShowcase } from './showcase.js';
 
+initReveal();
+initShowcase();
 initDownload();
-initGallery();
+document.documentElement.classList.add('ready');

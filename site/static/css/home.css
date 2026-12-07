@@ -34,14 +34,49 @@
 .mock-chart .legend { display: flex; justify-content: space-between; margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--faint); }
 .mock-caption { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--faint); text-align: center; }
 
-/* Screenshots section (only built when docs/assets/screenshots/manifest.json exists). */
-.shot-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-6); grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
-.shot-card { margin: 0; }
-.shot-link { display: block; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-card); background: var(--surface); cursor: zoom-in; }
-.shot-link:hover { border-color: var(--accent); }
-.shot-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* ---------- screenshot showcase: one frame, tabs, crossfade ---------- */
+.section-head.center { margin-inline: auto; text-align: center; }
+.showcase { position: relative; overflow: clip; }
+.frame { position: relative; max-width: 68rem; margin-inline: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-lg); }
+.frame::before { content: ""; position: absolute; inset: 8% 4% -4%; z-index: -1; border-radius: var(--radius-xl); background: var(--brand-gradient-full); filter: blur(64px); opacity: 0.28; pointer-events: none; }
+.frame::after { content: ""; position: absolute; inset-inline: 10%; bottom: -2rem; height: 2rem; z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 38%, transparent), transparent); filter: blur(10px); pointer-events: none; }
+.frame-bar { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface-hover); border-radius: var(--radius-xl) var(--radius-xl) 0 0; min-height: 3.25rem; }
+.dots { display: flex; gap: 6px; flex: none; }
+.dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
+.frame-tabs { display: flex; gap: var(--space-1); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
+.frame-tabs::-webkit-scrollbar { display: none; }
+.tab { position: relative; flex: none; padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-full); background: transparent; color: var(--muted); font: var(--weight-medium) var(--text-base)/1 var(--font-sans); cursor: pointer; white-space: nowrap; transition: color var(--duration-base) var(--ease), background-color var(--duration-base) var(--ease); }
+.tab:hover { color: var(--ink); background: var(--surface-active); }
+.tab[aria-selected="true"] { color: var(--ink); background: var(--accent-bg); font-weight: var(--weight-semibold); }
+.tab::after { content: ""; position: absolute; inset-inline: var(--space-4); bottom: 3px; height: 2px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+.has-tour .tab[aria-selected="true"]::after { animation: tab-fill var(--tour, 6s) linear forwards paused; }
+.is-touring .tab[aria-selected="true"]::after { animation-play-state: running; }
+@keyframes tab-fill { to { transform: scaleX(1); } }
+.pause-btn { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-full); background: var(--surface); color: var(--muted); font: var(--weight-medium) var(--text-sm)/1.6 var(--font-sans); cursor: pointer; }
+.pause-btn:hover { color: var(--ink); border-color: var(--line-hover); }
+.pause-btn[hidden] { display: none; }
+.pause-ico { width: 0.7rem; height: 0.7rem; background: linear-gradient(90deg, currentColor 0 36%, transparent 36% 64%, currentColor 64%); border-radius: 1px; }
+.pause-btn.is-paused .pause-ico { background: currentColor; clip-path: polygon(10% 0, 100% 50%, 10% 100%); border-radius: 0; }
+@media (max-width: 40rem) { .pause-btn [data-label] { display: none; } .pause-btn { padding: var(--space-2); } .dots { display: none; } }
+
+.shots { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-8); padding: var(--space-4); }
+@media (min-width: 52rem) { html:not(.js) .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.shot figure { margin: 0; }
+.shot-link { position: relative; display: block; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; cursor: zoom-in; background: var(--surface-sunken); }
+.shot-link:focus-visible { outline: var(--ring); outline-offset: 3px; }
 .shot-link picture, .shot-link img { display: block; width: 100%; height: auto; }
-.shot-card figcaption { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--muted); text-align: center; }
+.shot-link::after { content: "Enlarge"; position: absolute; inset-block-start: var(--space-3); inset-inline-end: var(--space-3); padding: 2px var(--space-3); border-radius: var(--radius-full); background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); font: var(--weight-semibold) var(--text-xs)/1.8 var(--font-sans); box-shadow: var(--shadow-sm); opacity: 0; transform: translateY(-4px); transition: opacity var(--duration-slow) var(--ease), transform var(--duration-slow) var(--ease); pointer-events: none; }
+.shot-link:hover::after, .shot-link:focus-visible::after { opacity: 1; transform: none; }
+.shot figcaption { margin-top: var(--space-3); color: var(--muted); font-size: var(--text-base); text-align: center; text-wrap: balance; }
+/* with a script: the shots are stacked in one cell and cross-fade; only the shown one and the next one are laid out */
+html.js .is-tabs .shots { padding: 0; gap: 0; border-radius: 0 0 var(--radius-xl) var(--radius-xl); overflow: hidden; }
+html.js .is-tabs .shot { grid-area: 1 / 1; display: none; opacity: 0; transition: opacity 420ms var(--ease); }
+html.js .is-tabs .shot.arming, html.js .is-tabs .shot.leaving, html.js .is-tabs .shot.on { display: block; }
+html.js .is-tabs .shot.on { opacity: 1; }
+html.js .is-tabs .shot.leaving { pointer-events: none; }
+html.js .is-tabs .shot-link { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
+html.js .is-tabs .shot figcaption { margin: 0; padding: var(--space-4) var(--space-4) var(--space-5); min-height: calc(var(--space-4) + var(--space-5) + 4.5em); }
+@media (min-width: 40rem) { html.js .is-tabs .shot figcaption { min-height: calc(var(--space-4) + var(--space-5) + 1.5em); } }
 .shot-dialog { width: min(96vw, 90rem); max-height: 94vh; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); }
 .shot-dialog::backdrop { background: var(--scrim); }
 .shot-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0 0 var(--space-3); }
