@@ -474,6 +474,25 @@ test('scope: Android never shows the iOS candidate; Both names the platform; And
   assert.match(`${both.headline} ${both.reason}`, /2\.00\.1/);
 });
 
+test('Android with a release in internal testing and nothing else waiting: Promote leads and Start release is the other button', () => {
+  const f = cleanIos({
+    records: [ANDROID],
+    releases: { [ANDROID.id]: [internalTesting()] },
+  });
+  const s = deriveAppState(f, 'android');
+  assert.equal(s.primaryAction.action, 'promote');
+  assert.equal(s.primaryAction.enabled, true);
+  assert.deepEqual(
+    s.secondaryActions.map((a) => a.action),
+    ['start_release'],
+  );
+  assert.match(s.headline, /can go to production/);
+  assert.match(s.reason, /version code 167/);
+  // A viewer has no right to promote: the card keeps its own words and offers nothing it cannot do.
+  const viewer = deriveAppState({ ...f, role: 'viewer' }, 'android');
+  assert.notEqual(viewer.primaryAction.action, 'promote');
+});
+
 test('the viewer cannot create a release: the offer is there, off, with the reason', () => {
   const s = deriveAppState(cleanIos({ role: 'viewer' }), 'ios');
   assert.equal(s.primaryAction.action, 'create_release');
