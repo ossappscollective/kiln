@@ -14,7 +14,7 @@
   components/ci/RunningNow.svelte. The run "Start release" starts shows in that same list.
 -->
 <script lang="ts">
-  import { playLiveUnconfirmed } from '../../lib/play-live.ts';
+  import { playLiveUnconfirmed, testingTrackOf } from '../../lib/play-live.ts';
   import { t } from '../../lib/i18n/t.ts';
   import { can, isProductionTrack, platformLabel, type Role } from '@kiln/core';
   import { untrack } from 'svelte';
@@ -289,7 +289,7 @@ import DashboardWatches from '../lifecycle/DashboardWatches.svelte';
           <div>
             {#if inFlight}
               <dt>{t('app:dash.version', { version: inFlight.version })}</dt>
-              <dd><ReleaseStatus status={inFlight.status} rawState={inFlight.rawState} rolloutFraction={inFlight.rolloutFraction} sentForReviewAt={inFlight.sentForReviewAt} unconfirmed={playLiveUnconfirmed(inFlight)} /></dd>
+              <dd><ReleaseStatus status={inFlight.status} rawState={inFlight.rawState} rolloutFraction={inFlight.rolloutFraction} sentForReviewAt={inFlight.sentForReviewAt} unconfirmed={playLiveUnconfirmed(inFlight)} testingTrack={testingTrackOf(inFlight)} /></dd>
             {:else if candidate}
               <dt>{t('state:candidate.ready')}</dt>
               <dd>{#if candidate.offer.enabled && candidate.offer.href}<a href={candidate.offer.href} data-testid="tile-candidate">{candidate.offer.label}</a>{:else}<span class="muted" title={candidate.offer.disabledReason ?? undefined}>{candidate.offer.label}</span>{/if}</dd>
@@ -337,7 +337,7 @@ import DashboardWatches from '../lifecycle/DashboardWatches.svelte';
               {#if latest}
                 <strong>{latest.version}</strong>
                 {#if latest.track && !isProductionTrack(latest.track)}<span class="muted">{trackLabel(latest.track)}</span>{/if}
-                <ReleaseStatus status={latest.status} rawState={latest.rawState} rolloutFraction={latest.rolloutFraction} sentForReviewAt={latest.sentForReviewAt} />
+                <ReleaseStatus status={latest.status} rawState={latest.rawState} rolloutFraction={latest.rolloutFraction} sentForReviewAt={latest.sentForReviewAt} testingTrack={testingTrackOf(latest)} />
                 <a href={appAddress(app.id, 'releases', null, latest.version)} aria-label={t('app:dash.planAndDetailsFor', { version: latest.version })}>{t('app:dash.planAndDetails')}</a>
               {:else}
                 <span class="muted">{app.lastSyncedAt === null ? t('app:status.notSynced') : t('app:dash.noReleasesReported')}</span>

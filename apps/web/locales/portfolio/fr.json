@@ -402,6 +402,7 @@
   "status.halted.label": "Interrompu",
   "status.inReview.description": "En attente de l’examen par le store.",
   "status.inReview.label": "En cours d’examen",
+  "status.inTrack.description": "Les testeurs peuvent l’obtenir. Elle n’est pas en production.",
   "status.live.description": "Disponible pour les utilisateurs.",
   "status.live.label": "En ligne",
   "status.propagating.description": "Publiée, mais pas encore visible dans le store.",
