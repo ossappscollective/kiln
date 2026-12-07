@@ -9,6 +9,8 @@ import type { DemoWorld } from './world.ts';
  *   subjects are read on demand when a person opens a day and are never stored.
  * - **Social posts**, a source that is pushed in: the posts below, as a Zapier recipe holding a `marks.ingest` token would push them.
  * - **Blog**, an RSS feed at `blog.demo-studio.example` served by the fixture below (`createFeedNet`).
+ * - **Followers**, a numeric line (docs/adr/0083-custom-series.md) pushed in: a follower count each day for 89 days with a few days missing (a gap is a gap, not a zero), as a
+ *   recipe holding a `marks.ingest` token would push it. It climbs slowly, with a small step on the day the announcement went out.
  *
  * Days are counted back from the demo's "now" (`world.seededAt`); the newest release of Demo Notes (3.4.0) went live 20 days before it, so the announcement and the
  * website's landing page sit on that day and show as an overlap in the release's watch. Nothing here is real data.
@@ -121,6 +123,25 @@ export const DEMO_SOCIAL_POSTS: {
     externalId: 'bsky-3ksale',
   },
 ];
+
+/** The days with no number in the demo's follower line (counted back from the demo's now): the recipe did not run, so the chart shows gaps and never zeros. */
+const FOLLOWER_GAPS: ReadonlySet<number> = new Set([71, 70, 69, 52, 38, 37, 17, 6]);
+
+/**
+ * The follower count of the demo, one number a day from 89 days back to yesterday, deterministic (no random): a slow climb with a small weekly wobble and a step of 140 on the
+ * day of the announcement (20 days back). `days` counts back from the demo's now, like the posts.
+ */
+export function demoFollowerPoints(): { days: number; value: number }[] {
+  const out: { days: number; value: number }[] = [];
+  for (let days = 89; days >= 1; days -= 1) {
+    if (FOLLOWER_GAPS.has(days)) continue;
+    const climb = Math.round((89 - days) * 6.5);
+    const wobble = Math.round(18 * Math.sin((days * 2 * Math.PI) / 7));
+    const step = days <= 20 ? 140 : 0;
+    out.push({ days, value: 1840 + climb + wobble + step });
+  }
+  return out;
+}
 
 const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 

@@ -316,13 +316,19 @@ test("the seed follows the demo's changes as watches: one with a clear reading, 
   assert.doesNotMatch(JSON.stringify(all), /caused/i);
 });
 
-test('the seed adds three outside sources to Demo Notes: a website followed through git, posts pushed in and a feed, with no commit text stored', async () => {
+test('the seed adds three outside sources of marks to Demo Notes (a website followed through git, posts pushed in and a feed, with no commit text stored) and one line of follower numbers', async () => {
   const rt = await seeded();
   const { call } = await session(rt);
   const notes = await appOf(call, 'Demo Notes', 'ios');
   const sources = (await call('GET', `/apps/${notes}/custom-sources`)).body.sources as Json[];
-  const by = (type: string) => sources.find((x) => x.type === type) as Json;
-  assert.deepEqual(sources.map((x) => x.type).sort(), ['feed', 'git_path', 'ingest']);
+  const by = (type: string) => sources.find((x) => x.type === type && x.shape === 'marks') as Json;
+  assert.deepEqual(sources.map((x) => x.type).sort(), ['feed', 'git_path', 'ingest', 'ingest']);
+  const followers = sources.find((x) => x.shape === 'series') as Json;
+  assert.equal(followers.name, 'Followers');
+  assert.equal(followers.unit, 'followers');
+  assert.equal(followers.watch, false, 'a line has no watch');
+  assert.equal(followers.marks.total, 0);
+  assert.equal(followers.points, 81, 'one number a day for 89 days, with eight days missing');
   for (const source of sources) assert.equal(source.lastErrorCode, null, String(source.name));
   assert.equal(by('git_path').marks.live, 6, 'the commits that changed docs-site/');
   assert.equal(by('ingest').marks.live, 5);
@@ -350,7 +356,30 @@ test('the seed adds three outside sources to Demo Notes: a website followed thro
   const lanes = new Set(
     (life.events as Json[]).filter((e) => e.kind === 'custom').map((e) => e.custom.sourceId),
   );
-  assert.equal(lanes.size, 3);
+  assert.equal(lanes.size, 3, 'the line of numbers is not an event and has no lane');
+  // The line is its own array of the Lifecycle read, on the same days as the vitals, with real gaps (never zeros) and no event.
+  const lines = life.customSeries as Json[];
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].id, `cs:${followers.id}`);
+  assert.equal(lines[0].outside, true);
+  assert.equal(lines[0].points.length, (life.series as Json[])[0].points.length);
+  assert.deepEqual(
+    lines[0].points.map((p: Json) => p.day),
+    (life.series as Json[])[0].points.map((p: Json) => p.date),
+  );
+  assert.ok(
+    lines[0].points.some((p: Json) => p.value === null),
+    'a day the recipe did not run is a gap',
+  );
+  assert.ok(
+    lines[0].points.every((p: Json) => p.value === null || p.value > 1000),
+    'no zero',
+  );
+  assert.ok(
+    (life.series as Json[]).every((v) => !String(v.id).startsWith('cs:')),
+    'a line is never one of the vitals',
+  );
+  assert.ok((life.events as Json[]).every((e) => !String(e.id).includes(String(followers.id))));
   // The social posts are watched (the switch is on for pushed marks); the website and the blog are not.
   const watched = ((await call('GET', '/watches?limit=100')).body.watches as Json[]).flatMap((w) =>
     (w.subjects as Json[]).filter((x) => x.kind === 'custom'),

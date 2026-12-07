@@ -10,7 +10,7 @@ import type { RepoContext } from '../services/repositories.ts';
 import { seedAlertRules, seedAlerts } from './alerts.ts';
 import { DEMO_WORKSPACE_NAME } from './config.ts';
 import { COMPETITORS, DEMO_APPS, type DemoApp, KEYWORDS, type Platform } from './content.ts';
-import { DEMO_FEED_URL, DEMO_SOCIAL_POSTS } from './custom.ts';
+import { DEMO_FEED_URL, DEMO_SOCIAL_POSTS, demoFollowerPoints } from './custom.ts';
 import { REPO } from './repo.ts';
 import { DEMO_USERS } from './routes.ts';
 import { DEMO_TRACKER_GLITCHTIP, DEMO_TRACKER_SENTRY, DEMO_TRACKER_TOKEN } from './tracker.ts';
@@ -482,6 +482,28 @@ export async function seedDemo(input: {
       const done = await syncSource(ctx, { workspaceId, sourceId: id });
       if (!done.ok) warnings.push(`custom source read: ${done.code}`);
     }
+    // The follower line (docs/adr/0083-custom-series.md): a pushed numeric series, drawn next to the vitals and labelled outside Kiln. It has no watch and no event.
+    const followers = await soft(
+      'custom series followers',
+      call('POST', base, {
+        name: 'Followers',
+        type: 'ingest',
+        shape: 'series',
+        unit: 'followers',
+        colour: 'c1',
+      }),
+    );
+    const followersId = followers?.source?.id as string | undefined;
+    if (followersId)
+      await soft(
+        'custom series points',
+        call('POST', `${base}/${followersId}/points`, {
+          points: demoFollowerPoints().map((p) => ({
+            day: new Date(T - p.days * DAY).toISOString().slice(0, 10),
+            value: p.value,
+          })),
+        }),
+      );
     const socialId = social?.source?.id as string | undefined;
     if (socialId)
       for (const post of DEMO_SOCIAL_POSTS)
