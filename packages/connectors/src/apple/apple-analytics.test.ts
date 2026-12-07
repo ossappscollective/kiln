@@ -404,3 +404,55 @@ test('subscriptions: SUBSCRIPTION and SUBSCRIPTION_EVENT use version 1_3, SUMMAR
   await connector.fetchSalesReport({ vendorNumber: '85012345', date: '2026-11-10' });
   assert.equal(fake.calls[fake.calls.length - 1]?.url.searchParams.get('filter[version]'), '1_0');
 });
+
+test('subscription reports: Apple’s HTTP 400 about the vendor number is "no report" (a number that fails here would fail the sales read too); any other 400 stays a refused request', async () => {
+  const { fake, connector } = setup();
+  const bad = (date: string, parameter: string, detail: string) =>
+    fake.on('GET', (url) => url.pathname === '/v1/salesReports' && url.search.includes(date), {
+      status: 400,
+      json: {
+        errors: [
+          {
+            code: 'PARAMETER_ERROR.INVALID',
+            title: 'A parameter has an invalid value',
+            detail,
+            source: { parameter },
+          },
+        ],
+      },
+    });
+  bad('2026-11-10', 'filter[vendorNumber]', 'Invalid vendor number specified. Try again.');
+  bad('2026-11-12', 'filter[version]', 'The version parameter you have specified is invalid.');
+  for (const kind of ['subscription', 'subscription_event'] as const)
+    assert.equal(
+      await connector.fetchSubscriptionReport({
+        kind,
+        vendorNumber: '85012345',
+        date: '2026-11-10',
+      }),
+      null,
+      kind,
+    );
+  const other = await captured(() =>
+    connector.fetchSubscriptionReport({
+      kind: 'subscription',
+      vendorNumber: '85012345',
+      date: '2026-11-12',
+    }),
+  );
+  assert.equal((other as StoreError).kind, 'unexpected');
+  // The sales read keeps its meaning: the same answer there is a setup problem.
+  const sales = await captured(() =>
+    connector.fetchSalesReport({ vendorNumber: '85012345', date: '2026-11-10' }),
+  );
+  assert.equal((sales as AnalyticsError).code, 'vendor_number_invalid');
+  // A number that is not even digits never leaves, for both.
+  const garbage = await captured(() =>
+    connector.fetchSubscriptionReport({
+      kind: 'subscription',
+      vendorNumber: 'abc',
+      date: '2026-11-10',
+    }),
+  );
+  assert.equal((garbage as AnalyticsError).code, 'vendor_number_invalid');
+});

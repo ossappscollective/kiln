@@ -361,6 +361,7 @@ export class AppleAnalyticsConnector implements AppleAnalyticsPort {
       input.kind === 'subscription' ? 'SUBSCRIPTION' : 'SUBSCRIPTION_EVENT',
       '1_3',
       'the Sales and Trends subscription report',
+      true,
     );
   }
 
@@ -369,6 +370,7 @@ export class AppleAnalyticsConnector implements AppleAnalyticsPort {
     reportType: string,
     version: string,
     what: string,
+    refusedVendorIsNoReport = false,
   ): Promise<string | null> {
     if (!/^[0-9]{5,12}$/.test(input.vendorNumber))
       throw new AnalyticsError('vendor_number_invalid');
@@ -408,8 +410,14 @@ export class AppleAnalyticsConnector implements AppleAnalyticsPort {
         )
         .join(' ')
         .toLowerCase();
-      if (said.includes('vendor'))
+      if (said.includes('vendor')) {
+        // The subscription reports answer "Invalid vendor number specified" (HTTP 400, source filter[vendorNumber]) for a vendor number that is fine for
+        // SALES when there is nothing to report (reported on Apple's forums, thread 759163, where a 404 was expected; seen here: sales of the same
+        // vendor number are read daily while the subscription reports of an app with no subscriptions are refused). A number that is really wrong
+        // already fails the SALES read of the same credential, so for these reports the refusal is "no report", not a setup problem.
+        if (refusedVendorIsNoReport) return null;
         throw new AnalyticsError('vendor_number_invalid', undefined, 400);
+      }
       if (said.includes('reportdate') || said.includes('report date')) return null;
     }
     throw this.#mapError(this.#toStoreReply(reply), `reading ${what}`);
