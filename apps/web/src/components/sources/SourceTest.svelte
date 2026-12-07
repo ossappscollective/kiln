@@ -1,7 +1,7 @@
 <!--
-  SourceTest: the Test button of a git or feed source (docs/api/custom-sources.md, `POST .../custom-sources/test`): a dry run that reads the source now and shows what a first read would
+  SourceTest: the Test button of a git, feed or JSON address source (docs/api/custom-sources.md, `POST .../custom-sources/test`): a dry run that reads the source now and shows what a first read would
   store (how many marks, the newest few days with their titles, whether a cap cut it, where git was read from). Nothing is stored. A commit subject shown here was read now and is
-  not kept. A read that failed says why in a sentence, from the code the server sends. Titles and links are text from outside: drawn as text, a link only when it is http(s).
+  not kept. A JSON address gives one number: the test says which (with the unit of the form) and that a real read stores it as today's. A read that failed says why in a sentence, from the code the server sends. Titles and links are text from outside: drawn as text, a link only when it is http(s).
   Props: api, workspaceId, appId, form (the source form to test).
 -->
 <script lang="ts">
@@ -29,7 +29,7 @@
   const signature = $derived(JSON.stringify(testBody(form)));
   const stale = $derived(result !== null && testedFor !== signature);
   const ready = $derived(testReady(form));
-  const view = $derived(result ? testView(result) : null);
+  const view = $derived(result ? testView(result, form.unit.trim() === '' ? null : form.unit.trim()) : null);
 
   async function run() {
     if (busy || !ready) return;

@@ -14,7 +14,7 @@
     patchBody,
     serverProblems,
     type SourceForm,
-    typeText,
+    kindText,
   } from '../../lib/custom-sources/custom-sources.ts';
   import { t } from '../../lib/i18n/t.ts';
   import { toast } from '../../lib/toast.svelte.ts';
@@ -91,7 +91,7 @@
   }
 </script>
 
-<Modal bind:open size="lg" title={t('sources:edit.title')} description={t('sources:edit.description', { type: typeText(source.type) })} dismissible={!saving}>
+<Modal bind:open size="lg" title={t('sources:edit.title')} description={t('sources:edit.description', { type: kindText(source.type, source.shape) })} dismissible={!saving}>
   <form
     id="{uid}-form"
     class="stack"
@@ -102,7 +102,7 @@
     }}
   >
     {#if problem}<Alert tone="error">{problem}</Alert>{/if}
-    <SourceFields bind:form problems={shown} {api} {workspaceId} {appId} {repositories} {appRepositoryId} />
+    <SourceFields bind:form problems={shown} {api} {workspaceId} {appId} {repositories} {appRepositoryId} typeLocked />
     {#if configChanged}<Alert tone="info">{t('sources:edit.configChanged')}</Alert>{/if}
   </form>
   {#snippet footer()}

@@ -1,10 +1,11 @@
 <!--
-  SourceFields: the fields of a custom source (docs/adr/0078-custom-sources.md), shared by the add wizard and the edit dialog. What it reads from (a git source: the repository, the
+  SourceFields: the fields of a custom source (docs/adr/0078-custom-sources.md), shared by the add wizard and the edit dialog. A line of numbers (docs/adr/0083-custom-series.md) has its own
+  fields (SeriesFields: name, unit, where the numbers come from) and only a colour to look at: no lane, no watch, no days read again. What it reads from (a git source: the repository, the
   folders, a branch and, as the fallback for a repository where commits cannot be told apart by folder, a filter on the commit subject; a feed: an https address; a pushed-in
   source: nothing), a Test button for the two polled types (a dry run: nothing is stored), and how it looks and acts (lane label, colour, the watch switch and its default, the
   days read again). Everything typed here is sent to the server, which checks it again; a problem is a sentence, never a code.
   Props: form (bindable), problems (by field), api, workspaceId, appId, repositories (the workspace's, or null when they cannot be read), appRepositoryId (the app's own, or null),
-  typeLocked (edit: the type never changes).
+  typeLocked (edit: the type never changes; a line of numbers then does not offer the way in again).
 -->
 <script lang="ts">
   import { CUSTOM_COLOURS, CUSTOM_LIMITS, CUSTOM_WINDOW_DAYS } from '@kiln/core';
@@ -25,6 +26,7 @@
   import Button from '../ui/Button.svelte';
   import Disclosure from '../ui/Disclosure.svelte';
   import TextField from '../ui/TextField.svelte';
+  import SeriesFields from './SeriesFields.svelte';
   import SourceTest from './SourceTest.svelte';
 
   let {
@@ -35,6 +37,7 @@
     appId,
     repositories,
     appRepositoryId,
+    typeLocked = false,
   }: {
     form: SourceForm;
     problems: FormProblems;
@@ -43,6 +46,7 @@
     appId: string;
     repositories: RepositorySummary[] | null;
     appRepositoryId: string | null;
+    typeLocked?: boolean | undefined;
   } = $props();
 
   const uid = $props.id();
@@ -58,9 +62,15 @@
 </script>
 
 <div class="stack">
-  <TextField label={t('sources:field.name')} bind:value={form.name} maxlength={CUSTOM_LIMITS.name} required autocomplete="off" placeholder={t('sources:field.namePlaceholder')} error={problems.name} hint={t('sources:field.nameHint')} />
+  {#if form.shape === 'series'}
+    <SeriesFields bind:form {problems} {typeLocked} />
+  {:else}
+    <TextField label={t('sources:field.name')} bind:value={form.name} maxlength={CUSTOM_LIMITS.name} required autocomplete="off" placeholder={t('sources:field.namePlaceholder')} error={problems.name} hint={t('sources:field.nameHint')} />
+  {/if}
 
-  {#if form.type === 'git_path'}
+  {#if form.shape === 'series'}
+    <!-- Everything a line of numbers reads from is in SeriesFields, above. -->
+  {:else if form.type === 'git_path'}
     <fieldset class="group">
       <legend>{t('sources:git.legend')}</legend>
       <p class="hint lead">{t('sources:git.intro')}</p>
@@ -131,7 +141,9 @@
 
   <Disclosure summary={t('sources:look.summary')}>
     <div class="stack">
-      <TextField label={t('sources:look.lane')} bind:value={form.lane} maxlength={CUSTOM_LIMITS.name} autocomplete="off" placeholder={form.name} hint={t('sources:look.laneHint')} error={problems.lane} />
+      {#if form.shape !== 'series'}
+        <TextField label={t('sources:look.lane')} bind:value={form.lane} maxlength={CUSTOM_LIMITS.name} autocomplete="off" placeholder={form.name} hint={t('sources:look.laneHint')} error={problems.lane} />
+      {/if}
 
       <fieldset class="group tight">
         <legend>{t('sources:look.colour')}</legend>
@@ -148,18 +160,20 @@
             </label>
           {/each}
         </div>
-        <p class="hint">{t('sources:look.colourHint')}</p>
+        <p class="hint">{form.shape === 'series' ? t('sources:series.colourHint') : t('sources:look.colourHint')}</p>
       </fieldset>
 
-      <div class="field">
-        <label class="check" for="{uid}-watch">
-          <input id="{uid}-watch" type="checkbox" bind:checked={form.watch} aria-describedby="{uid}-watch-hint" />
-          {t('sources:watch.label')}
-        </label>
-        <p class="hint" id="{uid}-watch-hint">{watchDefaultText(form.type)} {t('sources:watch.explain')}</p>
-      </div>
+      {#if form.shape !== 'series'}
+        <div class="field">
+          <label class="check" for="{uid}-watch">
+            <input id="{uid}-watch" type="checkbox" bind:checked={form.watch} aria-describedby="{uid}-watch-hint" />
+            {t('sources:watch.label')}
+          </label>
+          <p class="hint" id="{uid}-watch-hint">{watchDefaultText(form.type)} {t('sources:watch.explain')}</p>
+        </div>
+      {/if}
 
-      {#if form.type !== 'ingest'}
+      {#if form.shape !== 'series' && form.type !== 'ingest'}
         <div class="field">
           <label for="{uid}-window">{t('sources:window.label')}</label>
           <input id="{uid}-window" type="number" min="0" max="30" step="1" inputmode="numeric" bind:value={form.windowDays} aria-describedby="{uid}-window-hint" aria-invalid={problems.windowDays ? 'true' : undefined} />

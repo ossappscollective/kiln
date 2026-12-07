@@ -3,7 +3,8 @@
   read, the days read again, the next read), why the last read failed as a sentence of ours, a notice when the first read was cut by a cap, and, for a person who may write: Edit, Disable or
   Enable, Refresh now (a forced read from the start, the only way past the trailing window) and Delete. A pushed-in source that holds marks cannot be deleted by accident: the server refuses
   (`has_marks`) and the dialog then says the marks are lost for good and offers to disable the source instead (which hides it). Its marks are one press away (MarksManager); a pushed-in source
-  also shows how to feed it. The name, lane and every mark are text from outside: drawn as text.
+  also shows how to feed it. A line of numbers (docs/adr/0083-custom-series.md) shows its days with a number and its newest number instead of marks and watches, and its numbers (PointsManager)
+  instead of its marks; deleting one that holds numbers is refused the same way (`has_points`). The name, lane, unit and every mark are text from outside: drawn as text.
   Props: api, workspaceId, app, source, canWrite, repositories, today (UTC day), now, onchanged.
 -->
 <script lang="ts">
@@ -12,10 +13,13 @@
     colourVar,
     type CustomSourceApi,
     isHasMarks,
+    isHasPoints,
+    isSeries,
+    kindIcon,
+    kindText,
+    latestText,
     sourceColour,
     sourceStatus,
-    typeIcons,
-    typeText,
     watchText,
   } from '../../lib/custom-sources/custom-sources.ts';
   import { t } from '../../lib/i18n/t.ts';
@@ -29,6 +33,7 @@
   import Modal from '../ui/Modal.svelte';
   import IngestHowTo from './IngestHowTo.svelte';
   import MarksManager from './MarksManager.svelte';
+  import PointsManager from './PointsManager.svelte';
   import SourceEditDialog from './SourceEditDialog.svelte';
 
   let {
@@ -57,6 +62,7 @@
   } = $props();
 
   const status = $derived(sourceStatus(source, now));
+  const series = $derived(isSeries(source));
   const colour = $derived(colourVar(sourceColour(source.colour, order)));
   let busy = $state('');
   let editOpen = $state(false);
@@ -85,7 +91,7 @@
     run(
       'toggle',
       () => api.updateCustomSource(workspaceId, app.id, source.id, { enabled: !source.enabled }),
-      source.enabled ? t('sources:action.disabled') : t('sources:action.enabled'),
+      source.enabled ? (series ? t('sources:action.disabledSeries') : t('sources:action.disabled')) : t('sources:action.enabled'),
     );
   const refresh = () =>
     run('refresh', () => api.refreshCustomSource(workspaceId, app.id, source.id), t('sources:action.refreshQueued'));
@@ -106,9 +112,9 @@
       toast.success(t('sources:action.deleted'));
       onchanged();
     } catch (e) {
-      if (e instanceof ApiError && isHasMarks(e)) {
-        const marks = Number(e.body.marks);
-        lossCount = Number.isFinite(marks) ? marks : source.marks.total;
+      if (e instanceof ApiError && (isHasMarks(e) || isHasPoints(e))) {
+        const held = Number(isHasPoints(e) ? e.body.points : e.body.marks);
+        lossCount = Number.isFinite(held) ? held : series ? source.points : source.marks.total;
       } else deleteProblem = e instanceof ApiError ? e.message : t('sources:action.failed');
     } finally {
       busy = '';
@@ -121,7 +127,7 @@
     try {
       await api.updateCustomSource(workspaceId, app.id, source.id, { enabled: false });
       deleteOpen = false;
-      toast.success(t('sources:action.disabled'));
+      toast.success(series ? t('sources:action.disabledSeries') : t('sources:action.disabled'));
       onchanged();
     } catch (e) {
       deleteProblem = e instanceof ApiError ? e.message : t('sources:action.failed');
@@ -134,19 +140,23 @@
 <article class="source" class:off={!source.enabled} aria-label={source.name} data-testid="source-{source.id}">
   <header class="head">
     <i class="key" style="--c: {colour}" aria-hidden="true"></i>
-    <h4 class="name"><Icon name={typeIcons[source.type]} size="sm" /> <span>{source.name}</span></h4>
+    <h4 class="name"><Icon name={kindIcon(source.type, source.shape)} size="sm" /> <span>{source.name}</span></h4>
     <Badge tone={badgeTone}>{status.label}</Badge>
-    <span class="muted type">{typeText(source.type)}</span>
+    <span class="muted type">{kindText(source.type, source.shape)}</span>
   </header>
 
   <ul class="facts">
     {#each status.facts as fact (fact)}<li>{fact}</li>{/each}
-    <li>{watchText(source.watch)}</li>
-    {#if source.lane}<li>{t('sources:status.lane', { lane: source.lane })}</li>{/if}
+    {#if series}
+      <li>{latestText(source, today)}</li>
+    {:else}
+      <li>{watchText(source.watch)}</li>
+    {/if}
+    {#if source.lane && !series}<li>{t('sources:status.lane', { lane: source.lane })}</li>{/if}
   </ul>
 
   {#if status.error}<Alert tone="warn" title={t('sources:status.errorTitle')}>{status.error} {t('sources:status.errorHint')}</Alert>{/if}
-  {#if status.cut}<Alert tone="info">{status.cut} {t('sources:status.cutHint')}</Alert>{/if}
+  {#if status.cut}<Alert tone="info">{status.cut} {series ? t('sources:status.cutHintSeries') : t('sources:status.cutHint')}</Alert>{/if}
 
   {#if canWrite}
     <div class="row actions no-print">
@@ -158,19 +168,25 @@
       <Button size="sm" variant="danger" icon="trash" onclick={askDelete}>{t('sources:action.delete')}</Button>
     </div>
     {#if source.polled}
-      <p class="hint">{t('sources:action.refreshHint', { count: source.windowDays })}</p>
+      <p class="hint">{series ? t('sources:action.refreshHintSeries') : t('sources:action.refreshHint', { count: source.windowDays })}</p>
     {/if}
-    {#if !source.enabled}<p class="hint">{t('sources:action.disabledHint')}</p>{/if}
+    {#if !source.enabled}<p class="hint">{series ? t('sources:action.disabledHintSeries') : t('sources:action.disabledHint')}</p>{/if}
   {/if}
 
   {#if source.type === 'ingest'}
     <Disclosure summary={t('sources:ingest.summary')}>
-      <IngestHowTo {workspaceId} appId={app.id} sourceId={source.id} {today} />
+      <IngestHowTo {workspaceId} appId={app.id} sourceId={source.id} shape={source.shape} {today} />
     </Disclosure>
   {/if}
-  <Disclosure summary={t('sources:marks.summary', { count: source.marks.total })}>
-    <MarksManager {api} {workspaceId} appId={app.id} {source} {canWrite} {today} {onchanged} />
-  </Disclosure>
+  {#if series}
+    <Disclosure summary={t('sources:points.summary', { count: source.points })}>
+      <PointsManager {api} {workspaceId} appId={app.id} {source} {canWrite} {today} {onchanged} />
+    </Disclosure>
+  {:else}
+    <Disclosure summary={t('sources:marks.summary', { count: source.marks.total })}>
+      <MarksManager {api} {workspaceId} appId={app.id} {source} {canWrite} {today} {onchanged} />
+    </Disclosure>
+  {/if}
 </article>
 
 {#if canWrite}
@@ -179,8 +195,12 @@
   <Modal bind:open={deleteOpen} size="sm" title={t('sources:delete.title', { name: source.name })} dismissible={busy !== 'delete'}>
     <div class="stack">
       {#if lossCount !== null}
-        <Alert tone="warn" title={t('sources:delete.lossTitle')}>{t('sources:delete.lossBody', { count: lossCount })}</Alert>
-        <p class="muted">{t('sources:delete.disableHint')}</p>
+        <Alert tone="warn" title={series ? t('sources:delete.lossPointsTitle') : t('sources:delete.lossTitle')}>{series ? t('sources:delete.lossPointsBody', { count: lossCount }) : t('sources:delete.lossBody', { count: lossCount })}</Alert>
+        <p class="muted">{series ? t('sources:delete.disableHintSeries') : t('sources:delete.disableHint')}</p>
+      {:else if series && source.points === 0}
+        <p>{t('sources:delete.emptySeriesBody')}</p>
+      {:else if series}
+        <p>{t('sources:delete.pointsBody', { count: source.points })}</p>
       {:else if source.type === 'ingest' && source.marks.total === 0}
         <p>{t('sources:delete.emptyBody')}</p>
       {:else if source.type === 'ingest'}
@@ -194,7 +214,7 @@
       <Button variant="ghost" onclick={() => (deleteOpen = false)} disabled={busy === 'delete'}>{t('common:action.cancel')}</Button>
       {#if lossCount !== null}
         <Button variant="secondary" loading={busy === 'delete'} onclick={disableInstead}>{t('sources:delete.disableInstead')}</Button>
-        <Button variant="danger-solid" icon="trash" loading={busy === 'delete'} onclick={() => remove(true)}>{t('sources:delete.confirmLoss')}</Button>
+        <Button variant="danger-solid" icon="trash" loading={busy === 'delete'} onclick={() => remove(true)}>{series ? t('sources:delete.confirmLossPoints') : t('sources:delete.confirmLoss')}</Button>
       {:else}
         <Button variant="danger-solid" icon="trash" loading={busy === 'delete'} onclick={() => remove(false)}>{t('sources:action.delete')}</Button>
       {/if}

@@ -1,17 +1,22 @@
 <!--
-  CsvImport: import marks from a CSV file into a pushed-in source (docs/api/custom-sources.md, `POST .../marks/import`). Choose a file or paste the text; "Check" is a dry run that stores nothing and
-  shows how many rows are new, how many are duplicates (a row whose id the source already holds) and each rejected line with its sentence; "Import" then stores the good rows. A bad row never
-  stops the others. The header names the columns (a title, and a day or a moment; a link, a kind and an id are optional).
+  CsvImport: import marks from a CSV file into a pushed-in source (docs/api/custom-sources.md, `POST .../marks/import`), or numbers into a line (`POST .../points/csv`, docs/adr/0083-custom-series.md).
+  Choose a file or paste the text; "Check" is a dry run that stores nothing and shows how many rows are new, how many are duplicates (a row whose id the source already holds; for numbers: how many
+  days already have a number and would be replaced) and each rejected line with its sentence; "Import" then stores the good rows. A bad row never stops the others. The header names the columns (marks:
+  a title, and a day or a moment; a link, a kind and an id are optional; numbers: a day and a value).
   Props: api, workspaceId, appId, source, open (bindable), onimported.
 -->
 <script lang="ts">
   import { CUSTOM_LIMITS } from '@kiln/core';
   import { ApiError, type Api } from '../../lib/api.ts';
   import {
-    type CustomImportApi,
+    type CustomImportOutcome,
     type CustomSourceApi,
+    csvCopy,
+    csvImportedText,
     csvTooLarge,
-    importView,
+    importHasEffect,
+    importViewOf,
+    isSeries,
   } from '../../lib/custom-sources/custom-sources.ts';
   import { t } from '../../lib/i18n/t.ts';
   import { toast } from '../../lib/toast.svelte.ts';
@@ -32,8 +37,10 @@
   let text = $state('');
   let busy = $state(false);
   let problem = $state('');
-  let checked = $state<{ for: string; result: CustomImportApi } | null>(null);
-  let done = $state<CustomImportApi | null>(null);
+  let checked = $state<{ for: string; result: CustomImportOutcome } | null>(null);
+  let done = $state<CustomImportOutcome | null>(null);
+  const series = $derived(isSeries(source));
+  const copy = $derived(csvCopy(source.shape, source.name));
 
   $effect(() => {
     if (!open) return;
@@ -45,7 +52,7 @@
 
   // The check belongs to the text it read: another text needs another check before it is imported.
   const current = $derived(checked && checked.for === text ? checked.result : null);
-  const view = $derived(done ? importView(done) : current ? importView(current) : null);
+  const view = $derived(done ? importViewOf(done) : current ? importViewOf(current) : null);
   const tooLarge = $derived(csvTooLarge(text));
 
   async function pick(event: Event) {
@@ -66,11 +73,13 @@
     busy = true;
     problem = '';
     try {
-      const result = await api.importCustomMarks(workspaceId, appId, source.id, text, dryRun);
+      const result = series
+        ? await api.importCustomPoints(workspaceId, appId, source.id, text, dryRun)
+        : await api.importCustomMarks(workspaceId, appId, source.id, text, dryRun);
       if (dryRun) checked = { for: text, result };
       else {
         done = result;
-        toast.success(t('sources:csv.imported', { count: result.added }));
+        toast.success(csvImportedText(source.shape, result.added));
         onimported();
       }
     } catch (e) {
@@ -81,17 +90,17 @@
   }
 </script>
 
-<Modal bind:open size="lg" title={t('sources:csv.title')} description={t('sources:csv.description', { source: source.name })} dismissible={!busy}>
+<Modal bind:open size="lg" title={copy.title} description={copy.description} dismissible={!busy}>
   <div class="stack">
     {#if problem}<Alert tone="error">{problem}</Alert>{/if}
-    <p class="muted small">{t('sources:csv.format')}</p>
+    <p class="muted small">{copy.format}</p>
     <div class="field">
       <label for="{uid}-file">{t('sources:csv.file')}</label>
       <input id="{uid}-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onchange={pick} disabled={busy} />
     </div>
     <div class="field">
       <label for="{uid}-text">{t('sources:csv.text')}</label>
-      <textarea id="{uid}-text" rows="8" spellcheck="false" bind:value={text} placeholder={t('sources:csv.placeholder')} disabled={busy}></textarea>
+      <textarea id="{uid}-text" rows="8" spellcheck="false" bind:value={text} placeholder={copy.placeholder} disabled={busy}></textarea>
       <p class="hint">{t('sources:csv.limits', { rows: CUSTOM_LIMITS.csvRows, kib: CUSTOM_LIMITS.csvBytes / 1024 })}</p>
       {#if tooLarge}<p class="field-error">{t('sources:csv.tooLarge')}</p>{/if}
     </div>
@@ -115,7 +124,7 @@
     <Button variant="ghost" onclick={() => (open = false)} disabled={busy}>{done ? t('common:action.close') : t('common:action.cancel')}</Button>
     {#if !done}
       <Button variant="secondary" loading={busy} disabled={text.trim() === '' || tooLarge} onclick={() => run(true)}>{t('sources:csv.check')}</Button>
-      <Button variant="primary" loading={busy} disabled={!current || current.added === 0 || busy} onclick={() => run(false)}>{t('sources:csv.import')}</Button>
+      <Button variant="primary" loading={busy} disabled={!current || !importHasEffect(current) || busy} onclick={() => run(false)}>{t('sources:csv.import')}</Button>
     {/if}
   {/snippet}
 </Modal>

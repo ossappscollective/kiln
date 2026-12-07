@@ -1,11 +1,13 @@
 <!--
-  SourceWizard: add a custom source to an app (docs/api/custom-sources.md, `POST .../custom-sources`, needs `sources.write`). Step 1 chooses the type: a website followed through git history,
-  marks pushed in by a tool (Zapier, n8n, IFTTT) or typed by hand, or an RSS or Atom feed. Step 2 fills in what it reads from, with a Test that shows what a first read would store without
-  storing anything. A pushed-in source then shows step 3: how to feed it (the address, a call to paste, and the narrow token to give the tool). A source that is read starts reading as soon as
-  it exists. Props: api, workspaceId, app (the record), repositories, today (UTC day), open (bindable), oncreated (reload the list).
+  SourceWizard: add a custom source to an app (docs/api/custom-sources.md, `POST .../custom-sources`, needs `sources.write`). Step 1 chooses what it adds: "Dated events" (marks) or "Numbers over
+  time" (a line, docs/adr/0083-custom-series.md). Dated events then choose the type: a website followed through git history, marks pushed in by a tool (Zapier, n8n, IFTTT) or typed by hand, or
+  an RSS or Atom feed. Numbers go straight to the details, where the way in is chosen (the person pushes the numbers by webhook, or Kiln reads a JSON address). The details fill in what it reads
+  from, with a Test that shows what a first read would store without storing anything. A pushed-in source then shows the last step: how to feed it (the address, a call to paste, and the narrow
+  token to give the tool). A source that is read starts reading as soon as it exists.
+  Props: api, workspaceId, app (the record), repositories, today (UTC day), open (bindable), oncreated (reload the list), initialShape? (`series`: start at the numbers, as the Lifecycle page does).
 -->
 <script lang="ts">
-  import { type CustomSourceType } from '@kiln/core';
+  import type { CustomShape, CustomSourceType } from '@kiln/core';
   import { ApiError, type Api } from '../../lib/api.ts';
   import {
     createBody,
@@ -13,6 +15,8 @@
     emptyForm,
     formProblems,
     type FormProblems,
+    kindIcon,
+    kindText,
     serverProblems,
     SOURCE_TYPES,
     type SourceForm,
@@ -38,6 +42,7 @@
     today,
     open = $bindable(false),
     oncreated,
+    initialShape = undefined,
   }: {
     api: Api;
     workspaceId: string;
@@ -46,10 +51,11 @@
     today: string;
     open?: boolean | undefined;
     oncreated: () => void;
+    initialShape?: CustomShape | undefined;
   } = $props();
 
   const uid = $props.id();
-  let step = $state<'type' | 'details' | 'feed'>('type');
+  let step = $state<'shape' | 'type' | 'details' | 'feed'>('shape');
   let form = $state<SourceForm>(emptyForm('git_path'));
   let saving = $state(false);
   let problem = $state('');
@@ -59,8 +65,13 @@
 
   $effect(() => {
     if (!open) return;
-    step = 'type';
-    form = emptyForm('git_path');
+    if (initialShape === 'series') {
+      form = emptyForm('ingest', 'series');
+      step = 'details';
+    } else {
+      form = emptyForm('git_path');
+      step = 'shape';
+    }
     problem = '';
     fromServer = {};
     showProblems = false;
@@ -70,9 +81,22 @@
   const problems = $derived({ ...formProblems(form), ...fromServer });
   const shown = $derived(showProblems ? problems : {});
 
+  function chooseShape(shape: CustomShape) {
+    if (shape === 'series') {
+      form = emptyForm('ingest', 'series');
+      step = 'details';
+    } else step = 'type';
+  }
+
   function choose(type: CustomSourceType) {
     form = emptyForm(type);
     step = 'details';
+  }
+
+  /** Back from the details: to the choice of a type (marks) or of a shape (numbers); a wizard that started at the numbers has nothing before them. */
+  const canGoBack = $derived(!(form.shape === 'series' && initialShape === 'series'));
+  function back() {
+    step = form.shape === 'series' ? 'shape' : 'type';
   }
 
   async function create() {
@@ -99,8 +123,29 @@
   }
 </script>
 
-<Modal bind:open size="lg" title={step === 'feed' ? t('sources:wizard.feedTitle') : t('sources:wizard.title')} description={step === 'type' ? t('sources:wizard.chooseDescription') : step === 'details' ? typeHint(form.type) : undefined} dismissible={!saving}>
-  {#if step === 'type'}
+<Modal bind:open size="lg" title={step === 'feed' ? t('sources:wizard.feedTitle') : t('sources:wizard.title')} description={step === 'shape' ? t('sources:wizard.shapeDescription') : step === 'type' ? t('sources:wizard.chooseDescription') : step === 'details' ? (form.shape === 'series' ? t('sources:wizard.seriesDescription') : typeHint(form.type)) : undefined} dismissible={!saving}>
+  {#if step === 'shape'}
+    <ul class="types">
+      <li>
+        <button type="button" class="bare type" onclick={() => chooseShape('series')}>
+          <span class="icon"><Icon name="activity" /></span>
+          <span class="text">
+            <strong>{t('sources:wizard.shapeSeries')}</strong>
+            <span class="muted">{t('sources:wizard.shapeSeriesHint')}</span>
+          </span>
+        </button>
+      </li>
+      <li>
+        <button type="button" class="bare type" onclick={() => chooseShape('marks')}>
+          <span class="icon"><Icon name="external-link" /></span>
+          <span class="text">
+            <strong>{t('sources:wizard.shapeMarks')}</strong>
+            <span class="muted">{t('sources:wizard.shapeMarksHint')}</span>
+          </span>
+        </button>
+      </li>
+    </ul>
+  {:else if step === 'type'}
     <ul class="types">
       {#each SOURCE_TYPES as type (type)}
         <li>
@@ -124,21 +169,28 @@
         void create();
       }}
     >
-      <p class="eyebrow"><Icon name={typeIcons[form.type]} size="sm" /> {typeText(form.type)}</p>
+      <p class="eyebrow"><Icon name={kindIcon(form.type, form.shape)} size="sm" /> {form.shape === 'series' ? t('sources:wizard.shapeSeries') : typeText(form.type)}</p>
       {#if problem}<Alert tone="error">{problem}</Alert>{/if}
       <SourceFields bind:form problems={shown} {api} {workspaceId} appId={app.id} {repositories} appRepositoryId={app.repositoryId ?? null} />
     </form>
   {:else if created}
     <div class="stack">
-      <Alert tone="ok">{t('sources:wizard.feedReady', { name: created.name })}</Alert>
-      <IngestHowTo {workspaceId} appId={app.id} sourceId={created.id} {today} />
+      <Alert tone="ok">{created.shape === 'series' ? t('sources:wizard.feedReadySeries', { name: created.name }) : t('sources:wizard.feedReady', { name: created.name })}</Alert>
+      <IngestHowTo {workspaceId} appId={app.id} sourceId={created.id} shape={created.shape} {today} />
+      {#if created.shape === 'series'}<p class="muted small">{t('sources:wizard.seriesMore')}</p>{/if}
     </div>
   {/if}
   {#snippet footer()}
-    {#if step === 'type'}
+    {#if step === 'shape'}
       <Button variant="ghost" onclick={() => (open = false)}>{t('common:action.cancel')}</Button>
+    {:else if step === 'type'}
+      <Button variant="ghost" onclick={() => (step = 'shape')}>{t('sources:wizard.back')}</Button>
     {:else if step === 'details'}
-      <Button variant="ghost" onclick={() => (step = 'type')} disabled={saving}>{t('sources:wizard.back')}</Button>
+      {#if canGoBack}
+        <Button variant="ghost" onclick={back} disabled={saving}>{t('sources:wizard.back')}</Button>
+      {:else}
+        <Button variant="ghost" onclick={() => (open = false)} disabled={saving}>{t('common:action.cancel')}</Button>
+      {/if}
       <Button variant="primary" type="submit" form="{uid}-form" loading={saving}>{t('sources:wizard.create')}</Button>
     {:else}
       <Button variant="primary" onclick={() => (open = false)}>{t('sources:wizard.done')}</Button>
@@ -189,6 +241,11 @@
     display: grid;
     gap: var(--space-1);
     min-width: 0;
+    font-size: var(--text-sm);
+  }
+
+  .small {
+    margin: 0;
     font-size: var(--text-sm);
   }
 

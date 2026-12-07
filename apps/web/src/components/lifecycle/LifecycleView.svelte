@@ -8,6 +8,9 @@
   one chip per vital (one colour per vital in both layouts), the chart with its lane, the event drawer, and the kinds of event on or off (followed competitors' changes start off).
   Marks from outside Kiln (docs/adr/0078-custom-sources.md: a website followed through git, posts pushed in, a feed) are NOT mixed into the lane of Kiln's own events: each source has its own
   lane under the chart and its own chip (name and count, on to start with) next to the kinds of event. A person who may write can add a mark by hand ("Add an outside event").
+  A line of numbers from outside Kiln (docs/adr/0083-custom-series.md: a follower count, pushed in or read from a JSON address) is NOT a vital either: it is its own dotted line on the same
+  scale, with a chip of its own (on to start with, because it was added on purpose) next to the vitals, a small panel in the stacked layout, a column in the table and a line in the list
+  below saying it comes from outside Kiln and when its newest number is. It is context only: no before and after, no watch. A person who may write can add one ("Add a number line").
   Under it: what each vital is made of with its source, lag and limits, and the data as a table. A vital with no data is said so, never drawn
   as a zero. Reads stored data only; nothing is written to a store (a note is Kiln's own data, needs `aso.write`).
   The range, window, layout and scale live in the address (`?range=`, `?window=`, `?layout=`, `?scale=`), so a link keeps them.
@@ -40,7 +43,6 @@
     metricDetail,
     missingLine,
     noteLines,
-    pageState,
     eventDayText,
     parseParams,
     seriesSummary,
@@ -48,11 +50,11 @@
     sourceLanes,
     sourceLegend,
     sourceLine,
-    tableData,
     withLifecycleRange,
     withParams,
     worseMark,
   } from '../../lib/lifecycle/lifecycle.ts';
+  import { outsideAbout, outsideDates, outsideIds, outsideNotes, pageStateWith, tableWithOutside } from '../../lib/lifecycle/outside-series.ts';
   import { eventForSuspects, suspectsParam } from '../../lib/suspects/suspects.ts';
   import { kindIcons, kindLabelKeys } from '../../lib/timeline/timeline.ts';
   import type { AppSummary } from '../../lib/types.ts';
@@ -69,6 +71,7 @@
   import LifecycleChart from './LifecycleChart.svelte';
   import LifecycleTable from './LifecycleTable.svelte';
   import AddMarkDialog from '../sources/AddMarkDialog.svelte';
+  import SourceWizard from '../sources/SourceWizard.svelte';
   import Seg from './Seg.svelte';
   import WatchStrip from './WatchStrip.svelte';
 
@@ -220,6 +223,21 @@
   let showTable = $state(false);
   let noteOpen = $state(false);
   let markOpen = $state(false);
+  let seriesOpen = $state(false);
+
+  // The lines from outside Kiln that are switched off (every line starts on: it was added on purpose). They are never part of `ids`/`shown`: those are the vitals, and the last vital
+  // cannot be switched off; an outside line can always be.
+  let outsideOff = $state<ReadonlySet<string>>(new Set());
+  const outsideShown = $derived(new Set(outsideIds(data ?? {}).filter((id) => !outsideOff.has(id))));
+  const sourceOrder = $derived(sourceList ? sourceList.map((s) => s.id) : null);
+  const outsideList = $derived(data ? outsideAbout(data, sourceOrder, today) : []);
+  const outsideSaid = $derived(data ? outsideNotes(data, { shown: outsideShown, order: sourceOrder, scale: params.layout === 'one' ? params.scale : null }) : []);
+  function toggleOutside(id: string) {
+    const next = new Set(outsideOff);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    outsideOff = next;
+  }
 
   const ids = $derived((data?.series ?? []).map((s) => s.id));
   const shown = $derived(new Set(ids.filter((id) => !off.has(id))));
@@ -243,16 +261,16 @@
     sourcesOff = next;
   }
 
-  const dates = $derived(data ? datesOf(data) : []);
+  const dates = $derived(data ? outsideDates(data) : []);
   const counts = $derived(data ? kindCounts(data.events) : []);
   const kindsOn = $derived(new Set(counts.map((c) => c.kind).filter((kind) => !kindsOff.has(kind))));
   const markers = $derived(data ? markersFor(data.events, dates, kindsOn) : []);
-  const legend = $derived(data ? sourceLegend(data.events, sourceList ? sourceList.map((s) => s.id) : null) : []);
+  const legend = $derived(data ? sourceLegend(data.events, sourceOrder) : []);
   const lanes = $derived(data ? sourceLanes(data.events, dates, legend, sourcesOff) : []);
   const selected = $derived(data?.events.find((e) => e.id === selectedId && eventOn(e, kindsOn, sourcesOff)) ?? null);
-  const pageStatus = $derived(data ? pageState(data) : 'empty');
+  const pageStatus = $derived(data ? pageStateWith(data) : 'empty');
   const lagging = $derived(data ? laggingSeries(data) : []);
-  const table = $derived(data ? tableData(data, shown) : { headers: [], rows: [] });
+  const table = $derived(data ? tableWithOutside(data, shown, outsideShown) : { headers: [], rows: [] });
   const anyWorse = $derived((data?.series ?? []).some((s) => s.worse !== null));
   const recent = $derived((data?.events ?? []).slice().reverse().slice(0, 8));
 
@@ -266,9 +284,11 @@
   ]);
   const windowItems = $derived(WINDOWS.map((w) => ({ id: String(w), label: t('lifecycle:window.days', { days: w }) })));
   const footnote = $derived(
-    params.layout === 'stacked'
-      ? t('lifecycle:footnote.stacked')
-      : `${params.scale === 'sigma' ? t('lifecycle:footnote.sigma') : t('lifecycle:footnote.index')}${average ? ` ${t('lifecycle:footnote.average')}` : ''} ${t('lifecycle:footnote.real')}`,
+    `${
+      params.layout === 'stacked'
+        ? t('lifecycle:footnote.stacked')
+        : `${params.scale === 'sigma' ? t('lifecycle:footnote.sigma') : t('lifecycle:footnote.index')}${average ? ` ${t('lifecycle:footnote.average')}` : ''} ${t('lifecycle:footnote.real')}`
+    }${outsideShown.size > 0 ? ` ${t('lifecycle:footnote.outside')}` : ''}`,
   );
 </script>
 
@@ -279,6 +299,7 @@
     <span class="spacer"></span>
     {#if canWrite}<Button variant="secondary" size="sm" icon="plus" onclick={() => (noteOpen = true)}>{t('timeline:add.open')}</Button>{/if}
     {#if canSources}<Button variant="secondary" size="sm" icon="external-link" onclick={() => (markOpen = true)}>{t('sources:lifecycle.add')}</Button>{/if}
+    {#if canSources}<Button variant="secondary" size="sm" icon="activity" onclick={() => (seriesOpen = true)}>{t('sources:lifecycle.addSeries')}</Button>{/if}
     <UpdatedLine {api} {workspaceId} {role} apps={[app]} kinds={['app', 'reviews', 'analytics']} {refreshKey} />
   </div>
 
@@ -329,11 +350,25 @@
               </button>
             {/each}
           </div>
+          {#if outsideList.length > 0}
+            <div class="chips" role="group" aria-label={t('lifecycle:outside.label')} data-testid="lifecycle-outside">
+              {#each outsideList as o (o.id)}
+                <button type="button" class="bare chip" aria-pressed={outsideShown.has(o.id)} title={t('lifecycle:outside.chipTitle', { name: o.name })} onclick={() => toggleOutside(o.id)}>
+                  <i class="key dotted" style="--c: {o.color}"></i><span class="srcname">{o.name}</span> <span class="muted">{t('sources:outside')}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
         </div>
+        {#if outsideSaid.length > 0}
+          <ul class="said" data-testid="lifecycle-outside-notes">
+            {#each outsideSaid as line (line)}<li>{line}</li>{/each}
+          </ul>
+        {/if}
 
         <div class="body">
           <div class="plot">
-            <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {markers} {selected} win={params.window} {split} {lanes} onselect={(e) => (selectedId = e ? e.id : null)} />
+            <LifecycleChart api={data} layout={params.layout} scale={params.scale} {average} {shown} {outsideShown} order={sourceOrder} {markers} {selected} win={params.window} {split} {lanes} onselect={(e) => (selectedId = e ? e.id : null)} />
           </div>
           <EventDrawer event={selected} api={data} {workspaceId} client={api} win={params.window} kinds={kindsOn} {sourcesOff} suspectsVital={suspectsFor} watches={watchList?.watches ?? []} canDismiss={canWrite} {canRevert} onwatchchanged={() => void loadWatches()} onselect={(e) => (selectedId = e.id)} onclear={() => (selectedId = null)} />
         </div>
@@ -413,7 +448,17 @@
               <span class="visually-hidden">{seriesSummary(s)}</span>
             </li>
           {/each}
+          {#each outsideList as o (o.id)}
+            <li data-testid="lifecycle-outside-about">
+              <span class="head"><i class="key dotted" style="--c: {o.color}"></i><strong>{o.name}</strong></span>
+              <span class="muted small">{o.origin}</span>
+              <span class="muted small">{o.days}</span>
+              <span class="muted small">{o.latest}</span>
+              <span class="visually-hidden">{o.summary}</span>
+            </li>
+          {/each}
         </ul>
+        {#if outsideList.length > 0}<p class="muted small outside-note">{t('lifecycle:about.outside')}</p>{/if}
       </section>
 
       <div>
@@ -428,6 +473,7 @@
 
 <NoteDialog {api} {workspaceId} members={[app]} {today} bind:open={noteOpen} onsaved={() => void load()} />
 {#if canSources}
+  <SourceWizard {api} {workspaceId} {app} repositories={null} {today} initialShape="series" bind:open={seriesOpen} oncreated={() => { void load(); void loadSources(); }} />
   <AddMarkDialog {api} {workspaceId} {app} sources={sourceList} {today} bind:open={markOpen} onsaved={() => { void load(); void loadSources(); void loadWatches(); }} />
 {/if}
 
@@ -514,6 +560,29 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* A line from outside Kiln is dotted in the chart: its key is a row of dots. */
+  .key.dotted {
+    width: 16px;
+    height: 4px;
+    background: radial-gradient(circle, var(--c) 1.6px, transparent 1.8px) 0 50% / 5px 4px repeat-x;
+    border-radius: 0;
+  }
+
+  .said {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-4);
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--muted);
+    list-style: none;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .outside-note {
+    margin-top: var(--space-3);
   }
 
   .key.dashed {
