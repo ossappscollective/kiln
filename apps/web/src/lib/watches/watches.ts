@@ -326,6 +326,29 @@ export function stripOrder(list: readonly WatchApi[]): WatchApi[] {
   ];
 }
 
+/**
+ * The strip's rows split in two: the watches with something to read (a checkpoint is read, or the watch is finished) and those that only
+ * wait (no reading yet: "waiting for data until 10 Dec"). The waiting ones say nothing a person can use, so the strip folds them into one line.
+ */
+export function stripSplit(list: readonly WatchApi[]): { read: WatchApi[]; waiting: WatchApi[] } {
+  const ordered = stripOrder(list);
+  return {
+    read: ordered.filter((w) => w.checkpoints.length > 0 || w.status === 'finished'),
+    waiting: ordered.filter((w) => w.checkpoints.length === 0 && w.status !== 'finished'),
+  };
+}
+
+/** The one line for the watches that only wait: "3 changes wait for the store's data, the first reading is on 10 Dec". */
+export function waitingText(waiting: readonly Pick<WatchApi, 'next'>[]): string {
+  const first = waiting
+    .map((w) => w.next?.waitingUntil ?? '')
+    .filter((d) => d !== '')
+    .sort()[0];
+  return first
+    ? t('watches:strip.waitingUntil', { count: waiting.length, date: formatDay(first) })
+    : t('watches:strip.waiting', { count: waiting.length });
+}
+
 /** The watch whose subjects include an event of the Lifecycle page (a person selected it), or null. */
 export function watchForEvent(list: readonly WatchApi[], eventId: string): WatchApi | null {
   return list.find((w) => w.subjects.some((s) => s.key === eventId)) ?? null;

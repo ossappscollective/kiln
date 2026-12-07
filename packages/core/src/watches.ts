@@ -224,9 +224,21 @@ export function planWatches(input: PlanInput): WatchPlan {
   const oldest = addDays(today, -WATCH_BACKFILL_DAYS);
   const oldestWaiting = addDays(today, -WATCH_WAITING_RECORD_DAYS);
 
+  // 0. A watch that has read nothing and whose every subject is no event any more (a release Kiln stopped calling one, a note a person
+  // deleted) follows nothing: it goes. One that has read a checkpoint stays, it is history.
+  const gone = new Set<string>();
+  for (const w of existing) {
+    if (w.evaluated > 0 || w.subjectKeys.length === 0 || w.subjectKeys.some((k) => byKey.has(k)))
+      continue;
+    gone.add(w.id);
+    plan.remove.push(w.id);
+    if (w.liveDay !== null && watchOfDay.get(w.liveDay) === w.id) watchOfDay.delete(w.liveDay);
+    for (const k of w.subjectKeys) held.delete(k);
+  }
+
   // 1. Watches that follow the corrected or learned store day of their subjects (before new ones, so a day they leave is free).
   for (const w of existing) {
-    if (w.evaluated > 0) continue;
+    if (w.evaluated > 0 || gone.has(w.id)) continue;
     const days = new Set<string | null>();
     let known = 0;
     for (const k of w.subjectKeys) {

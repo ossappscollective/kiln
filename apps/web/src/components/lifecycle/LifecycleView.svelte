@@ -293,10 +293,6 @@
   {:else if failed}
     <Alert tone="error" title={t('lifecycle:error.title')}>{failed}</Alert>
   {:else if data}
-    {#if watchList}
-      <WatchStrip watches={watchList.watches} enabled={watchList.enabled} onopen={openWatch} activeId={selected ? (watchForEvent(watchList.watches, selected.id)?.id ?? null) : null} />
-      {#if watchOutOfRange}<Alert tone="info">{t('watches:strip.outOfRange')}</Alert>{/if}
-    {/if}
     {#if pageStatus === 'empty'}
       <EmptyState icon="activity" title={t('lifecycle:empty.title')} description={t('lifecycle:empty.description')}>
       </EmptyState>
@@ -368,6 +364,12 @@
           {#if anyWorse}<p class="muted small">{t('lifecycle:worse.legend')}</p>{/if}
         </div>
       </section>
+
+      <!-- Under the chart, not above it: the chart is what the page is for, the strip a follow-up of its events (a drawer opens the same watch). -->
+      {#if watchList}
+        <WatchStrip watches={watchList.watches} enabled={watchList.enabled} onopen={openWatch} activeId={selected ? (watchForEvent(watchList.watches, selected.id)?.id ?? null) : null} />
+        {#if watchOutOfRange}<Alert tone="info">{t('watches:strip.outOfRange')}</Alert>{/if}
+      {/if}
 
       {#if data.tracker}
         {@const tr = data.tracker}

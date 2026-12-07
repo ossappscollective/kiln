@@ -20,8 +20,10 @@ import {
   spokenVerdict,
   statusText,
   stripOrder,
+  stripSplit,
   subjectText,
   verdictText,
+  waitingText,
   type WatchApi,
   type WatchCheckpointApi,
   type WatchMetricApi,
@@ -260,6 +262,34 @@ test('the strip: followed changes first (the one read soonest first), then finis
     stripOrder(list).map((w) => w.id),
     ['soon', 'later', 'waits', 'done-new', 'done-old'],
   );
+});
+
+test('the strip folds the watches that only wait into one line: those with a reading or finished stay rows', () => {
+  const read = watch({ id: 'read', next: { days: 14, waitingUntil: '2026-12-10' } });
+  const list = [
+    watch({ id: 'w2', checkpoints: [], next: { days: 7, waitingUntil: '2026-12-11' } }),
+    read,
+    watch({ id: 'w1', checkpoints: [], next: { days: 7, waitingUntil: '2026-12-10' } }),
+    watch({ id: 'done', status: 'finished', checkpoints: [], liveDay: '2026-10-01', next: null }),
+  ];
+  const split = stripSplit(list);
+  assert.deepEqual(
+    split.read.map((w) => w.id),
+    ['read', 'done'],
+  );
+  assert.deepEqual(
+    split.waiting.map((w) => w.id),
+    ['w1', 'w2'],
+  );
+  assert.match(
+    waitingText(split.waiting),
+    /^2 changes are waiting for the store's data, first reading .*10/,
+  );
+  assert.equal(
+    waitingText([watch({ checkpoints: [], next: null })]),
+    "1 change is waiting for the store's data",
+  );
+  assert.deepEqual(stripSplit([]), { read: [], waiting: [] });
 });
 
 test('opening a watch: the change to select, the address, and the parameter of the link', () => {

@@ -4,7 +4,7 @@
   numbers, never a cause: the chips say Better, Worse, No clear change or Not enough data, the vitals under them say higher or lower, and another change in the same
   days is flagged "Overlapped". A watch still waiting for the store's data says until when.
   Behaviour: with `onopen` each row is a button that opens that change in the drawer of the Lifecycle page; without it each row is a link to the Lifecycle page with the
-  watch open (`?watch=<id>`). It draws NOTHING when there is nothing to show and watches are on (a quiet page stays quiet); with watches off and none stored it says so once.
+  watch open (`?watch=<id>`). A change that only waits for the store's data (no checkpoint read yet) is folded into one line ("3 changes are waiting for the store's data") that opens the rows; with none read the strip is that line alone, not a card. It draws NOTHING when there is nothing to show and watches are on (a quiet page stays quiet); with watches off and none stored it says so once.
   Props: watches (every watch of the app records in scope), enabled (the workspace switch), limit? (rows; the dashboard shows three), onopen?, apps? (names, when several records).
 -->
 <script lang="ts">
@@ -20,7 +20,8 @@
     overallText,
     overallTone,
     statusText,
-    stripOrder,
+    stripSplit,
+    waitingText,
     watchHref,
     watchTitle,
   } from '../../lib/watches/watches.ts';
@@ -48,12 +49,48 @@
     showPlatform?: boolean | undefined;
   } = $props();
 
-  const ordered = $derived(stripOrder(watches));
-  const shown = $derived(limit === undefined ? ordered : ordered.slice(0, limit));
-  const rest = $derived(ordered.length - shown.length);
+  const split = $derived(stripSplit(watches));
+  const ordered = $derived([...split.read, ...split.waiting]);
+  const shown = $derived(limit === undefined ? split.read : split.read.slice(0, limit));
+  const waiting = $derived(limit === undefined ? split.waiting : split.waiting.slice(0, Math.max(0, limit - shown.length)));
+  const rest = $derived(ordered.length - shown.length - waiting.length);
 </script>
 
-{#if ordered.length > 0}
+{#snippet item(w: WatchApi)}
+  {@const last = latestCheckpoint(w)}
+  {@const title = watchTitle(w)}
+  <li class:active={activeId === w.id}>
+    {#snippet row()}
+      <span class="what">
+        <strong class="title">{title}</strong>
+        <span class="meta muted">{[showPlatform ? platformLabel(w.platform) : '', liveText(w), w.checkpoints.length > 0 ? statusText(w) : ''].filter((x) => x !== '').join(' · ')}</span>
+      </span>
+      <span class="chips" title={checkpointsLine(w)}>
+        {#each w.checkpoints as c (c.days)}
+          <Badge tone={overallTone(c.overall, c.mixed)}><span class="visually-hidden">{checkpointLabel(c)}: </span><span aria-hidden="true">{t('watches:checkpoint.short', { days: c.days })}</span> {overallText(c.overall)}</Badge>
+        {/each}
+        {#if w.checkpoints.length === 0}<Badge tone="neutral">{statusText(w)}</Badge>{/if}
+        {#if last?.overlapped}<Badge tone="warn" icon="alert-triangle">{t('watches:overlap.badge')}</Badge>{/if}
+      </span>
+    {/snippet}
+    {#if onopen}
+      <button type="button" class="bare row" aria-pressed={activeId === w.id} aria-label={t('watches:strip.open', { title })} onclick={() => onopen?.(w)}>{@render row()}</button>
+    {:else}
+      <a class="row" href={watchHref(w.appId, w.id)} aria-label={t('watches:strip.open', { title })}>{@render row()}</a>
+    {/if}
+  </li>
+{/snippet}
+
+{#snippet fold()}
+  <details class="waiting" data-testid="watch-strip-waiting" open={waiting.some((w) => w.id === activeId)}>
+    <summary>{waitingText(split.waiting)}</summary>
+    <ul class="rows">
+      {#each waiting as w (w.id)}{@render item(w)}{/each}
+    </ul>
+  </details>
+{/snippet}
+
+{#if shown.length > 0}
   <section class="strip card" aria-label={t('watches:strip.title')} data-testid="watch-strip">
     <div class="head">
       <h2>{t('watches:strip.title')}</h2>
@@ -61,31 +98,17 @@
       {#if lifecycleAppId}<a href="{appAddress(lifecycleAppId, 'lifecycle', null)}">{t('watches:strip.link')}<Icon name="chevron-right" size={14} /></a>{/if}
     </div>
     <ul class="rows">
-      {#each shown as w (w.id)}
-        {@const last = latestCheckpoint(w)}
-        {@const title = watchTitle(w)}
-        <li class:active={activeId === w.id}>
-          {#snippet row()}
-            <span class="what">
-              <strong class="title">{title}</strong>
-              <span class="meta muted">{[showPlatform ? platformLabel(w.platform) : '', liveText(w), w.checkpoints.length > 0 ? statusText(w) : ''].filter((x) => x !== '').join(' · ')}</span>
-            </span>
-            <span class="chips" title={checkpointsLine(w)}>
-              {#each w.checkpoints as c (c.days)}
-                <Badge tone={overallTone(c.overall, c.mixed)}><span class="visually-hidden">{checkpointLabel(c)}: </span><span aria-hidden="true">{t('watches:checkpoint.short', { days: c.days })}</span> {overallText(c.overall)}</Badge>
-              {/each}
-              {#if w.checkpoints.length === 0}<Badge tone="neutral">{statusText(w)}</Badge>{/if}
-              {#if last?.overlapped}<Badge tone="warn" icon="alert-triangle">{t('watches:overlap.badge')}</Badge>{/if}
-            </span>
-          {/snippet}
-          {#if onopen}
-            <button type="button" class="bare row" aria-pressed={activeId === w.id} aria-label={t('watches:strip.open', { title })} onclick={() => onopen?.(w)}>{@render row()}</button>
-          {:else}
-            <a class="row" href={watchHref(w.appId, w.id)} aria-label={t('watches:strip.open', { title })}>{@render row()}</a>
-          {/if}
-        </li>
-      {/each}
+      {#each shown as w (w.id)}{@render item(w)}{/each}
     </ul>
+    {#if split.waiting.length > 0}{@render fold()}{/if}
+    {#if rest > 0}
+      <p class="muted more">{#if lifecycleAppId}<a href={appAddress(lifecycleAppId, 'lifecycle', null)}>{t('watches:strip.more', { count: rest })}</a>{:else}{t('watches:strip.more', { count: rest })}{/if}</p>
+    {/if}
+  </section>
+{:else if split.waiting.length > 0}
+  <!-- Nothing read yet: one quiet line, the rows a click away. The strip is a card only when it has a reading to show. -->
+  <section class="quiet" aria-label={t('watches:strip.title')} data-testid="watch-strip">
+    {@render fold()}
     {#if rest > 0}
       <p class="muted more">{#if lifecycleAppId}<a href={appAddress(lifecycleAppId, 'lifecycle', null)}>{t('watches:strip.more', { count: rest })}</a>{:else}{t('watches:strip.more', { count: rest })}{/if}</p>
     {/if}
@@ -184,6 +207,17 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);
+  }
+
+  .waiting summary {
+    padding: var(--space-1) 0;
+    font-size: var(--text-sm);
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .quiet {
+    padding: 0 var(--space-1);
   }
 
   .more,

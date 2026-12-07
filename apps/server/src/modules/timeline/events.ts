@@ -3,11 +3,13 @@ import {
   dateToDay,
   isIsoDate,
   isManualEventKind,
+  isProductionTrack,
   TIMELINE_MAX_EVENTS_PER_APP as MAX_EVENTS_PER_APP,
   type ManualEventKind,
   manualEventKinds,
   TIMELINE_NOTE_MAX_CHARS as NOTE_MAX,
   SECTION_LOCALE,
+  supports,
   type TimelineEvent,
   type TimelineEventKind,
 } from '@kiln/core';
@@ -82,8 +84,17 @@ export async function kilnEvents(
   // Versions that came out (or began a staged rollout), dated by `releaseDay`: the store's own release date when it gave one, else the date of
   // the linked git tag, else the day the tool first saw them in that state (`dateSource` says which; the last is approximate).
   // Through `listAppReleases`: a Google Play release sent from here in the last days is "in review" (the one overlay), not out yet.
+  // A release in a Google Play testing track is no event: its testers have it, the store's audience does not, so the numbers around its
+  // day measure nothing and a watch on it would read noise. Production is what reaches people (`testingTrackOf` of the web app, one rule).
   const releases = (await listAppReleases(sql, workspaceId, app.id))
     .filter((r) => r.status === 'live' || r.status === 'rolling_out')
+    .filter(
+      (r) =>
+        !supports(r.platform, 'releaseTracks') ||
+        r.track === null ||
+        r.track === '' ||
+        isProductionTrack(r.track),
+    )
     .sort((a, b) => b.syncedAt - a.syncedAt)
     .slice(0, KIND_LIMIT);
   for (const r of releases) {
