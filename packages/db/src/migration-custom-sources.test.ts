@@ -61,6 +61,7 @@ dbTest(
       'sync_state',
       'truncated',
       'type',
+      'unit', // migration 81
       'updated_at',
       'watch',
       'window_days',

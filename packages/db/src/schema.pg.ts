@@ -1,5 +1,6 @@
 import {
   bigint,
+  doublePrecision,
   index,
   integer,
   pgTable,
@@ -3570,7 +3571,7 @@ export const watchCheckpointMetrics = pgTable(
 
 /**
  * A source of outside events for an app's Lifecycle (migration 79, docs/adr/0078-custom-sources.md): a git path (a website followed through history), an ingest
- * (marks pushed in) or a feed (RSS or Atom). `config` is JSON without secrets. `shape` is `marks` now, `series` is reserved (phase L7). `windowDays` is the trailing
+ * (marks pushed in) or a feed (RSS or Atom). `config` is JSON without secrets. `shape` is `marks` or `series` (a numeric line, phase L7: its values are `custom_points`). `windowDays` is the trailing
  * window: only that many days back are read again on a sync.
  */
 export const customSources = pgTable(
@@ -3594,6 +3595,8 @@ export const customSources = pgTable(
     lastErrorCode: text('last_error_code'),
     truncated: integer('truncated').notNull().default(0),
     syncState: text('sync_state'),
+    /** The short unit of a series (migration 81). */
+    unit: text('unit'),
     createdBy: text('created_by'),
     createdAt: epochMs('created_at').notNull(),
     updatedAt: epochMs('updated_at').notNull(),
@@ -3633,5 +3636,29 @@ export const customMarks = pgTable(
     uniqueIndex('custom_marks_source_ref_idx').on(t.sourceId, t.ref),
     index('custom_marks_source_day_idx').on(t.sourceId, t.day),
     index('custom_marks_app_day_idx').on(t.workspaceId, t.appId, t.day),
+  ],
+);
+
+/** One value a day of a series source (migration 81, docs/adr/0083-custom-series.md). A day with no row is a gap, not zero; `via` is `ingest`, `manual`, `csv` or `poll`. */
+export const customPoints = pgTable(
+  'custom_points',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => customSources.id),
+    day: text('day').notNull(),
+    value: doublePrecision('value').notNull(),
+    via: text('via').notNull(),
+    createdAt: epochMs('created_at').notNull(),
+    updatedAt: epochMs('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('custom_points_source_day_idx').on(t.sourceId, t.day),
+    index('custom_points_app_idx').on(t.workspaceId, t.appId),
   ],
 );
