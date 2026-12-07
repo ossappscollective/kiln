@@ -140,6 +140,7 @@ const typeKeys: Record<CustomSourceType, string> = {
   git_path: k('sources:type.gitPath'),
   ingest: k('sources:type.ingest'),
   feed: k('sources:type.feed'),
+  json_url: k('sources:type.jsonUrl'),
 };
 export const typeText = (type: CustomSourceType): string => t(typeKeys[type]);
 
@@ -147,6 +148,7 @@ const typeHintKeys: Record<CustomSourceType, string> = {
   git_path: k('sources:type.gitPathHint'),
   ingest: k('sources:type.ingestHint'),
   feed: k('sources:type.feedHint'),
+  json_url: k('sources:type.jsonUrlHint'),
 };
 export const typeHint = (type: CustomSourceType): string => t(typeHintKeys[type]);
 
@@ -155,6 +157,7 @@ export const typeIcons: Record<CustomSourceType, IconName> = {
   git_path: 'git-commit',
   ingest: 'external-link',
   feed: 'globe',
+  json_url: 'globe',
 };
 
 /** The name of the CSS variable (styles/theme.css `--src1` to `--src6`) of a colour token. */
@@ -212,6 +215,14 @@ const errorKeys: Record<string, string> = {
   feed_too_large: k('sources:error.feedTooLarge'),
   feed_not_a_feed: k('sources:error.feedNotAFeed'),
   feed_redirect: k('sources:error.feedRedirect'),
+  json_blocked: k('sources:error.jsonBlocked'),
+  json_unreachable: k('sources:error.jsonUnreachable'),
+  json_status: k('sources:error.jsonStatus'),
+  json_too_large: k('sources:error.jsonTooLarge'),
+  json_not_json: k('sources:error.jsonNotJson'),
+  json_redirect: k('sources:error.jsonRedirect'),
+  json_path_missing: k('sources:error.jsonPathMissing'),
+  json_not_a_number: k('sources:error.jsonNotANumber'),
   rate_limited: k('sources:error.rateLimited'),
   timeout: k('sources:error.timeout'),
   unexpected: k('sources:error.unexpected'),

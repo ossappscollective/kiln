@@ -118,6 +118,14 @@ const errorKeys: Record<string, string> = {
   feed_too_large: k('sources:error.feedTooLarge'),
   feed_not_a_feed: k('sources:error.feedNotAFeed'),
   feed_redirect: k('sources:error.feedRedirect'),
+  json_blocked: k('sources:error.jsonBlocked'),
+  json_unreachable: k('sources:error.jsonUnreachable'),
+  json_status: k('sources:error.jsonStatus'),
+  json_too_large: k('sources:error.jsonTooLarge'),
+  json_not_json: k('sources:error.jsonNotJson'),
+  json_redirect: k('sources:error.jsonRedirect'),
+  json_path_missing: k('sources:error.jsonPathMissing'),
+  json_not_a_number: k('sources:error.jsonNotANumber'),
 };
 
 /** Why a run failed, in words: a code the panel knows, else the analytics vocabulary, else a plain "failed". */
