@@ -226,6 +226,39 @@ dbTest(
 );
 
 dbTest(
+  'pending: a pushed draft whose version went live in the store is no longer a draft waiting for a submit',
+  async (db) => {
+    const t = await boot(db);
+    const app = await stageIos(t);
+    assert.equal((await t.previewAndPush(app)).push.status, 200);
+    const items = async () =>
+      (
+        (await t.call(t.owner, 'GET', `/apps/${app}/pending`)).body.pending.platforms[0]?.items as
+          | { kind: string }[]
+          | undefined
+      )?.map((i) => i.kind) ?? [];
+    assert.deepEqual(await items(), ['pushed_draft']);
+    const record = (
+      await db.query('SELECT version_string FROM store_draft_pushes WHERE app_id = ?', [app])
+    )[0];
+    const version = String(record?.version_string);
+    assert.notEqual(version, 'null', 'the push names the version it wrote to');
+    const row = (id: string, status: string) =>
+      db.execute(
+        "INSERT INTO app_releases (id, app_id, workspace_id, platform, version, track, status, raw_state, status_since, synced_at) VALUES (?, ?, ?, 'ios', ?, '', ?, 'RAW', 5, 5)",
+        [id, app, t.workspaceId, version, status],
+      );
+    // Still a draft in the store: it waits for a submit.
+    await row('r-draft', 'draft');
+    assert.deepEqual(await items(), ['pushed_draft']);
+    // Submitted and released in App Store Connect itself, so no submit of Kiln deleted the record.
+    await db.execute('DELETE FROM app_releases WHERE id = ?', ['r-draft']);
+    await row('r-live', 'live');
+    assert.deepEqual(await items(), []);
+  },
+);
+
+dbTest(
   'pending: a pushed draft waits for a submit and an approved version for a release; a version in review only informs',
   async (db) => {
     const t = await boot(db);
@@ -240,8 +273,8 @@ dbTest(
         "INSERT INTO app_releases (id, app_id, workspace_id, platform, version, track, status, raw_state, status_since, synced_at) VALUES (?, ?, ?, 'ios', ?, '', ?, 'RAW', 5, 5)",
         [id, app, t.workspaceId, version, status],
       );
-    await insert('r-1', '2.1', 'approved');
-    await insert('r-2', '2.2', 'in_review');
+    await insert('r-1', '3.1', 'approved');
+    await insert('r-2', '3.2', 'in_review');
     const after = (await t.call(t.owner, 'GET', `/apps/${app}/pending`)).body.pending;
     const byKind = Object.fromEntries((after.platforms[0].items as any[]).map((i) => [i.kind, i]));
     assert.deepEqual(Object.keys(byKind).sort(), ['approved', 'in_review', 'pushed_draft']);
@@ -298,16 +331,16 @@ dbTest(
         "INSERT INTO app_releases (id, app_id, workspace_id, platform, version, track, status, raw_state, status_since, synced_at) VALUES (?, ?, ?, 'ios', ?, ?, ?, 'RAW', 5, 5)",
         [id, app, t.workspaceId, version, track, status],
       );
-    await insert('r-1', '2.1', 'approved');
-    await insert('r-2', '2.2', 'in_review');
+    await insert('r-1', '3.1', 'approved');
+    await insert('r-2', '3.2', 'in_review');
     const approved = (await detail('release:r-1', 'approved')).body.detail.release;
-    assert.deepEqual(approved, { version: '2.1', track: null, status: 'approved', since: 5 });
+    assert.deepEqual(approved, { version: '3.1', track: null, status: 'approved', since: 5 });
     assert.equal(
       (await detail('release:r-2', 'in_review')).body.detail.release.status,
       'in_review',
     );
     await db.execute(
-      "INSERT INTO release_plans (id, workspace_id, app_id, version, created_by, created_at, updated_at) VALUES ('plan-1', ?, ?, '2.1', 'u', 1, 1)",
+      "INSERT INTO release_plans (id, workspace_id, app_id, version, created_by, created_at, updated_at) VALUES ('plan-1', ?, ?, '3.1', 'u', 1, 1)",
       [t.workspaceId, app],
     );
     await db.execute(
@@ -316,7 +349,7 @@ dbTest(
     );
     const step = await detail('rollout:step-1', 'rollout_step');
     assert.deepEqual(step.body.detail.rolloutStep, {
-      planVersion: '2.1',
+      planVersion: '3.1',
       percent: 25,
       plannedAt: 7,
     });
