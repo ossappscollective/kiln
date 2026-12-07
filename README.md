@@ -173,7 +173,7 @@ flowchart LR
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/02-app-overview-dark.png"><img alt="App overview with the app tint, next step and navigation" src="docs/assets/screenshots/02-app-overview-light.png" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/04-store-listing-dark.png"><img alt="Store listing text tab with the locales table" src="docs/assets/screenshots/04-store-listing-light.png" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/06-pending-changes-dark.png"><img alt="Pending changes with one row expanded to a diff" src="docs/assets/screenshots/06-pending-changes-light.png" width="420"></picture>    | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/08-reviews-inbox-dark.png"><img alt="Reviews inbox filtered to one app" src="docs/assets/screenshots/08-reviews-inbox-light.png" width="420"></picture>             |
 
-They are generated from the demo, so they are reproducible. The full set (13 shots, dark and light) goes to [`docs/assets/screenshots/`](docs/assets/screenshots/) with a `manifest.json` that the website reads:
+They are generated from the demo, so they are reproducible. The full set (13 shots, dark and light) goes to [`docs/assets/screenshots/`](docs/assets/screenshots/) with a `manifest.json`. The website does not ship these large PNGs: `site/tools/optimize-screenshots.py` turns eight of them into small WebP files for the home page ([docs/website.md](docs/website.md)).
 
 ```sh
 pnpm demo:reset                                                          # terminal 1: seeded demo on http://localhost:8788

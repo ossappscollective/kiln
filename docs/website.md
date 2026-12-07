@@ -10,9 +10,10 @@ The site at <https://ossappscollective.github.io/kiln/> is built from the `site/
 | `site/lib/`               | The Markdown renderer, link rewriting, search index, page templates and `config.mjs` (site settings and the list of docs pages). |
 | `site/pages/home.html`    | The body of the home page. `{{name}}` placeholders are filled by the build, and an unknown name fails the build.                 |
 | `site/content/`           | Docs pages written for the site (getting started, self-hosting, configuration, FAQ, API overview).                               |
-| `site/static/`            | Copied to `dist` as is: `css/`, `js/` and `assets/` (logo, favicon, social image).                                               |
+| `site/static/`            | Copied to `dist` as is: `css/`, `js/` and `assets/` (logo, favicon, social image, and `assets/shots/`, the optimised screenshots). |
 | `site/test/`              | Tests, run with `node --test`.                                                                                                   |
 | `site/tools/render-og.py` | Renders `assets/og.png` (needs Python with Pillow and numpy).                                                                    |
+| `site/tools/optimize-screenshots.py` | Writes `static/assets/shots/*.webp` and its `manifest.json` from the PNGs in `docs/assets/screenshots` (needs Pillow with WebP). |
 
 ## Build and test
 
@@ -37,7 +38,7 @@ A page can be marked `optional: true`: it is skipped when the file does not exis
 
 ## Look and feel
 
-`site/static/css/tokens.css` is a copy of the colour, type and spacing tokens of the app (`apps/web/src/styles/theme.css`), light and dark. A test fails when a solid colour differs from the app's, and another checks WCAG contrast (4.5:1 for text, 3:1 for interface parts) for the pairs the site uses, in both themes. The theme toggle stores its choice in `localStorage` (and works when storage is blocked). Animation is switched off under `prefers-reduced-motion`.
+`site/static/css/tokens.css` is a copy of the colour, type and spacing tokens of the app (`apps/web/src/styles/theme.css`), light and dark. A test fails when a solid colour differs from the app's, and another checks WCAG contrast (4.5:1 for text, 3:1 for interface parts) for the pairs the site uses, in both themes. The theme toggle stores its choice in `localStorage` (and works when storage is blocked). Motion follows the rules under [The home page](#the-home-page).
 
 ## Publish with GitHub Pages
 
@@ -53,8 +54,35 @@ A page can be marked `optional: true`: it is skipped when the file does not exis
 
 ## What is not verified
 
-The site was built and tested without network access and without a browser. Not checked: how it renders in real browsers, a Lighthouse run, the Pages deployment itself, and the live GitHub releases lookup (its fallback is static links to the releases page).
+The home page was looked at in headless Chromium (Playwright) at 1280, 820 and 390 px wide, in light and dark, with and without reduced motion, and its tabs, dialog and pause buttons were driven by script. Not checked: other browsers (Safari and Firefox in particular), a real pointer and real scrolling by hand (the stage follows the chapter near the middle of the window; it was checked by scrolling with a script, not by a person), a Lighthouse run, the Pages deployment itself, and the live GitHub releases lookup (its fallback is static links to the releases page).
 
-## Screenshots section
+## The home page
 
-The home page shows a Screenshots gallery only when `docs/assets/screenshots/manifest.json` exists at build time. The manifest and the PNGs come from `pnpm screenshots` (see `scripts/screenshots/README.md`). The build copies the PNGs it names into `dist/assets/screens/`, writes a `<picture>` per shot (dark and light, lazy loaded, with the sizes from the manifest) and enlarges a picture in a native `<dialog>` (`site/static/js/gallery.js`). An entry whose PNG is missing or whose file name is not a plain `.png` name is skipped with a warning; a manifest that is not valid JSON fails the build. Without a manifest the section, its script work and its links are absent. `site/lib/screenshots.mjs` holds the code and `site/test/screenshots.test.mjs` tests both cases.
+`site/pages/home.html` is plain HTML with `{{name}}` placeholders; `site/static/css/home.css` (hero, motion primitives, showcase, bento, closing band) and `site/static/css/stage.css` (the feature stage and its illustrations) style it, and `site/static/js/home.js` starts a few small modules: `hero.js`, `stage.js`, `showcase.js`, `bento.js`, `reveal.js` and the shared `motion.js`. Nothing is installed or bundled. The budget is under 60 KB gzipped for the page's HTML, CSS and scripts together (a test measures it, now about 48 KB), and no image is loaded eagerly.
+
+### Motion rules
+
+- Motion exists only when `<html>` has the class `anim`. The inline script in `<head>` (`site/lib/render.mjs`) adds it unless the visitor asks for `prefers-reduced-motion: reduce` or the address has `?static` (a way to see every finished state, handy for screenshots). It takes `anim` away again after 4 seconds if the page script has not added `ready`, so a script that fails never leaves content in a start state.
+- Hidden or start states (`[data-reveal]:not(.in)`, `--step: 0`) are written only under `html.anim`. Without a script, or without motion, the page is a plain document and every illustration shows its finished state. A test enforces this.
+- Only `transform`, `opacity`, `stroke-dashoffset` and `clip-path` are animated, plus colour changes. Loops start only while on screen (IntersectionObserver) and stop when the tab is hidden. Space is reserved (aspect ratios, grid cells, fixed caption rows), so nothing shifts.
+- Every looping thing has a visible pause button (the hero, the stage, each illustration in the stacked layout, the screenshot tour). Under reduced motion there are no loops and no buttons.
+
+### How an illustration works
+
+An illustration (`.viz`) has one custom property, `--step`, that `motion.js` counts from 0 to `data-steps`, one step per `data-interval` ms, holding the last step for `data-hold` ms before it starts again. Each piece of the drawing is a `.vz` element with `style="--at:3"` (the step it appears at) and optionally `--until` (the step it goes away at). The CSS (top of `home.css`) turns that into `--in`, `--out` and `--p` between 0 and 1, and a helper class maps it: `fade` (opacity), `rise` and `slide` (opacity and a move), `pop` (opacity and scale), `sweepx` (a bar growing from the left), `draw` (an SVG path with `pathLength="1"` drawing itself), `type` (a clip-path reveal in steps), `reveal-x`. `--delay` and `--dur` stagger and slow a piece. Because the default is `--step: 99`, the finished state is what every piece looks like at the end; design it first, then choose the order.
+
+### The feature stage
+
+`#features` is a list of `article.chapter` elements, each holding its text (`.chapter-body`) and its `figure.viz[data-viz]`. On a window that is at least 64rem wide and 38rem tall (the same query is in `stage.css` and `stage.js`), `stage.js` moves the figures into the sticky `[data-stage-slides]` on the right and shows the one of the chapter nearest the middle of the window, crossfaded; the chapter gets the class `on`. Elsewhere, and without a script, each figure stays under its text and plays while it is on screen. The script also builds the row of jump buttons (`aria-current` marks the chapter in view) and the pause button.
+
+To add a chapter: copy an `article.chapter` in `home.html`, give it a `data-name` and `data-icon` (a symbol of the sprite at the top of the file), a heading with an id and `aria-labelledby`, one or two honest sentences, a `.pills` item for anything that is off by default, and a `Read more` link to its design record or doc page. Build the figure from `.vz` pieces (a `role="img"` card with a long `aria-label`, drawn parts inside an `aria-hidden` body, a `viz-note` saying the data is made up), put its CSS in `stage.css`, and run `pnpm site:test`: the tests check the structure, that the linked files exist and that colour pairs reach WCAG contrast. Colours must be tokens; add any new text or graphic pair to the lists in `site/test/contrast.test.mjs`.
+
+### The screenshot showcase
+
+The section exists only when `site/static/assets/shots/manifest.json` exists at build time. `site/tools/optimize-screenshots.py` writes it: it picks eight shots from `docs/assets/screenshots` (the list `SHOTS` in the tool: all apps, prepare a release, store listing, pending changes, reviews, Lifecycle, outside events, custom sources), crops the tall full-page ones to a 16:10 window, scales to 1600 px wide and saves light and dark WebP (about 1.2 MB for all sixteen, none over 100 KB). Run it after `pnpm screenshots` and commit the result:
+
+```sh
+python3 site/tools/optimize-screenshots.py
+```
+
+The build copies only the files the manifest names into `dist/assets/shots/`, and writes one frame with a tab strip, a `<picture>` per shot (dark and light, lazy, with `width` and `height`) and a native `<dialog>` to enlarge one (`site/static/js/showcase.js`). Only the shown shot and the next one are laid out, so lazy loading fetches nothing else. A tour goes through the tabs while the frame is on screen; it stops when a visitor picks a tab, can be paused, and does not exist under reduced motion. An entry whose file is missing or whose name is not a plain `.webp` name is skipped with a warning; a manifest that is not valid JSON fails the build. Without a manifest the section and its links are absent. `site/lib/screenshots.mjs` holds the code and `site/test/screenshots.test.mjs` tests it, including the committed set (size, width, both themes).

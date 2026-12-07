@@ -107,7 +107,7 @@
 
 <section class="trust" aria-label="At a glance">
   <div class="wrap">
-    <ul>
+    <ul data-stagger>
       <li><svg width="24" height="24" aria-hidden="true"><use href="#i-scale"/></svg><span>Apache-2.0<small>Free and open source</small></span></li>
       <li><svg width="24" height="24" aria-hidden="true"><use href="#i-server"/></svg><span>Self-hosted<small>Your machine or your server</small></span></li>
       <li><svg width="24" height="24" aria-hidden="true"><use href="#i-key"/></svg><span>Your keys stay yours<small>Encrypted vault, AES-256-GCM</small></span></li>
@@ -407,13 +407,35 @@
 </section>
 
 {{showcase}}
+<section class="section" id="more" aria-labelledby="more-title">
+  <div class="wrap">
+    <div class="section-head center" data-reveal>
+      <span class="eyebrow">And around it</span>
+      <h2 id="more-title">The rest of the workshop</h2>
+      <p>Smaller pieces that make the big ones work in a team, in CI and in your own tools.</p>
+    </div>
+    <ul class="bento" data-stagger data-bento>
+      <li class="b-wide"><a href="{{root}}docs/demo/"><span class="ico"><svg width="24" height="24" aria-hidden="true"><use href="#i-monitor"/></svg></span><h3>Demo mode</h3><p>The whole app on simulated stores, seeded with an app per platform. Nothing leaves your machine, so you can click through every screen before you connect a key.</p><span class="b-demo" aria-hidden="true"><i></i>Demo workspace: simulated stores, nothing leaves your machine</span></a></li>
+      <li><a href="{{root}}docs/mcp/"><span class="ico"><svg width="24" height="24" aria-hidden="true"><use href="#i-spark"/></svg></span><h3>MCP</h3><p>Let Claude or Cursor read a workspace and preview store actions, never apply them. Off by default.</p></a></li>
+      <li><a href="{{root}}docs/openapi/"><span class="ico"><svg width="24" height="24" aria-hidden="true"><use href="#i-flow"/></svg></span><h3>OpenAPI and tokens</h3><p>An OpenAPI description, API tokens limited to the apps and actions you choose, and signed webhooks.</p></a></li>
+      <li><a href="{{root}}docs/chat-integrations/"><span class="ico"><svg width="24" height="24" aria-hidden="true"><use href="#i-chat"/></svg></span><h3>Slack and Teams</h3><p>Alerts and release news where your team already talks.</p></a></li>
+      <li><a href="{{adr}}/0014-release-management.md" rel="noopener"><span class="ico"><svg width="24" height="24" aria-hidden="true"><use href="#i-bell"/></svg></span><h3>Release plans</h3><p>Plan the next release with a date and reminders, so nobody finds out on release day.</p></a></li>
+      <li class="b-wide"><a href="{{adr}}/0033-eas-integration.md" rel="noopener"><span class="ico"><svg width="24" height="24" aria-hidden="true"><use href="#i-layers"/></svg></span><h3>Expo and EAS</h3><p>Follow EAS builds, submissions and over-the-air updates in the same place as the store versions. Install a build from a QR code or with Orbit.</p><span class="b-chips" aria-hidden="true"><b>Build</b><b>Submit</b><b>Update</b></span></a></li>
+      <li><a href="{{repoUrl}}/blob/main/docs/api/ci.md" rel="noopener"><span class="ico"><svg width="24" height="24" aria-hidden="true"><use href="#i-git"/></svg></span><h3>CI workflows</h3><p>Start a GitHub Actions workflow and see which run produced which store build. Your CI builds and signs; Kiln orchestrates.</p></a></li>
+      <li><a href="{{adr}}/0075-error-tracker.md" rel="noopener"><span class="ico"><svg width="24" height="24" aria-hidden="true"><use href="#i-bolt"/></svg></span><h3>Error tracker</h3><p>Sentry, GlitchTip or Bugsink next to the store's crash numbers on the Lifecycle page.</p></a></li>
+      <li><a href="{{root}}docs/security/"><span class="ico"><svg width="24" height="24" aria-hidden="true"><use href="#i-shield"/></svg></span><h3>Roles and audit</h3><p>Owner, admin, member and viewer, approvals for change sets, and an audit log of every write.</p></a></li>
+      <li><a href="{{root}}docs/self-hosting/"><span class="ico"><svg width="24" height="24" aria-hidden="true"><use href="#i-server"/></svg></span><h3>Desktop app and Docker</h3><p>One person on a laptop or a team on a server, with SQLite or Postgres. The same code either way.</p></a></li>
+    </ul>
+  </div>
+</section>
+
 <section class="section alt" id="how-it-works" aria-labelledby="how-title">
   <div class="wrap">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="eyebrow">How it works</span>
       <h2 id="how-title">Three steps, and you stay in control of the last one</h2>
     </div>
-    <ol class="steps">
+    <ol class="steps" data-stagger data-line>
       <li><h3>Connect your stores</h3><p>Add an App Store Connect API key and a Google Play service account. Each in-app guide shows the exact role the key needs, and "test connection" checks it. The keys go into the encrypted vault.</p></li>
       <li><h3>Sync</h3><p>Kiln reads your apps, versions and listings. Reviews and numbers are read too, on the schedule you set. A sync never writes to a store, and keywords and competitors come from public store data.</p></li>
       <li><h3>Stage and publish</h3><p>Prepare changes, collect them in the pending cart, review the diff, and confirm. Nothing reaches a store before that last step, and a person confirms it.</p></li>
@@ -423,33 +445,33 @@
 
 <section class="section" id="security" aria-labelledby="security-title">
   <div class="wrap">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="eyebrow">Security and privacy</span>
       <h2 id="security-title">Built for keys that can publish your apps</h2>
       <p>A store key can change what millions of people install. Kiln treats it that way.</p>
     </div>
-    <div class="security-grid">
-      <div><h3>An encrypted vault</h3><p>Credentials are encrypted at rest with AES-256-GCM, never returned by the API and never logged. The master key lives in your environment, not in ours.</p></div>
-      <div><h3>Nothing is sent early</h3><p>Changes are staged first. Each kind of store write has its own switch, off by default, and a preview before it is applied.</p></div>
-      <div><h3>Roles and an audit log</h3><p>Four roles, tokens limited to the apps and actions you choose, and an audit log that records every write with who made it.</p></div>
-      <div><h3>Step-up for hard actions</h3><p>Publishing, submitting, rollouts and price changes can require a fresh passkey, password or authenticator code. Price changes also need a typed phrase.</p></div>
-      <div><h3>AI is opt-in</h3><p>Off until you set a provider and key. You see what each task sends, choose per app which reviews may be sent, and reviews are redacted first. Small local models work too.</p></div>
-      <div><h3>No telemetry, no trackers</h3><p>Kiln sends no usage data, and this site sets no cookies, loads no third-party scripts, fonts or analytics.</p></div>
+    <div class="security-grid" data-stagger>
+      <div><span class="ico sm"><svg width="20" height="20" aria-hidden="true"><use href="#i-key"/></svg></span><h3>An encrypted vault</h3><p>Credentials are encrypted at rest with AES-256-GCM, never returned by the API and never logged. The master key lives in your environment, not in ours.</p></div>
+      <div><span class="ico sm"><svg width="20" height="20" aria-hidden="true"><use href="#i-send"/></svg></span><h3>Nothing is sent early</h3><p>Changes are staged first. Each kind of store write has its own switch, off by default, and a preview before it is applied.</p></div>
+      <div><span class="ico sm"><svg width="20" height="20" aria-hidden="true"><use href="#i-shield"/></svg></span><h3>Roles and an audit log</h3><p>Four roles, tokens limited to the apps and actions you choose, and an audit log that records every write with who made it.</p></div>
+      <div><span class="ico sm"><svg width="20" height="20" aria-hidden="true"><use href="#i-lock"/></svg></span><h3>Step-up for hard actions</h3><p>Publishing, submitting, rollouts and price changes can require a fresh passkey, password or authenticator code. Price changes also need a typed phrase.</p></div>
+      <div><span class="ico sm"><svg width="20" height="20" aria-hidden="true"><use href="#i-spark"/></svg></span><h3>AI is opt-in</h3><p>Off until you set a provider and key. You see what each task sends, choose per app which reviews may be sent, and reviews are redacted first. Small local models work too.</p></div>
+      <div><span class="ico sm"><svg width="20" height="20" aria-hidden="true"><use href="#i-eye-off"/></svg></span><h3>No telemetry, no trackers</h3><p>Kiln sends no usage data, and this site sets no cookies, loads no third-party scripts, fonts or analytics.</p></div>
     </div>
-    <p style="margin-top:var(--space-6)"><a href="{{root}}docs/security/">Read the security policy</a> and the <a href="{{root}}docs/deployment/">deployment notes</a>.</p>
+    <p class="after-grid"><a href="{{root}}docs/security/">Read the security policy</a> and the <a href="{{root}}docs/deployment/">deployment notes</a>.</p>
   </div>
 </section>
 
 <section class="section alt" id="download" aria-labelledby="download-title" data-api="{{githubApi}}">
   <div class="wrap">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="eyebrow">Download</span>
       <h2 id="download-title">Get Kiln for your desktop, or run it as a container</h2>
       <p>Desktop installers are attached to each GitHub release. Release notes say whether an installer is signed, and a <code>SHA256SUMS</code> file lets you verify it.</p>
     </div>
     <p class="dl-meta">Latest version: <strong data-release-version>see the releases page</strong> <span data-release-date></span>
       <a data-release-notes href="{{releasesUrl}}" rel="noopener">Release notes</a></p>
-    <div class="dl-grid">
+    <div class="dl-grid" data-stagger>
       <div class="dl-card" data-target="macos-arm64"><h3>macOS, Apple Silicon</h3><p>M1 and later. Disk image (.dmg).</p><a class="btn primary" href="{{releasesUrl}}" rel="noopener">View latest release</a></div>
       <div class="dl-card" data-target="macos-x64"><h3>macOS, Intel</h3><p>Disk image (.dmg) for Intel Macs.</p><a class="btn" href="{{releasesUrl}}" rel="noopener">View latest release</a></div>
       <div class="dl-card" data-target="windows-x64"><h3>Windows</h3><p>64-bit installer.</p><a class="btn" href="{{releasesUrl}}" rel="noopener">View latest release</a></div>
@@ -463,12 +485,12 @@
 
 <section class="section" id="self-host" aria-labelledby="self-host-title">
   <div class="wrap">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="eyebrow">Self-host</span>
       <h2 id="self-host-title">Run it on your own machine</h2>
       <p>Kiln needs one secret, <code>KILN_MASTER_KEY</code>, which encrypts your store credentials. Keep a copy: losing it means entering every credential again.</p>
     </div>
-    <div class="two-col">
+    <div class="two-col" data-stagger>
       <div class="panel">
         <h3>One container, SQLite</h3>
         <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable code block must be reachable by keyboard -->
@@ -482,18 +504,18 @@
         <p class="note">This is the repository's <code>docker-compose.yml</code>, with the image in place of the local build. In the repository, <code>cp .env.example .env</code>, set the key, and run <code>docker compose up --build</code>. The ports bind to 127.0.0.1 unless you set <code>KILN_BIND</code>.</p>
       </div>
     </div>
-    <p style="margin-top:var(--space-6)"><a href="{{root}}docs/self-hosting/">Self-hosting guide</a>, <a href="{{root}}docs/configuration/">configuration</a> and <a href="{{root}}docs/credentials/">how to get your store credentials</a>.</p>
+    <p class="after-grid"><a href="{{root}}docs/self-hosting/">Self-hosting guide</a>, <a href="{{root}}docs/configuration/">configuration</a> and <a href="{{root}}docs/credentials/">how to get your store credentials</a>.</p>
   </div>
 </section>
 
 <section class="section alt" id="docs" aria-labelledby="docs-title">
   <div class="wrap">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="eyebrow">Docs</span>
       <h2 id="docs-title">Read the manual before you trust the tool</h2>
       <p>The documentation is rendered from the Markdown in the repository, with search. Honest notes about what is verified and what is not are part of it.</p>
     </div>
-    <ul class="doc-links">
+    <ul class="doc-links" data-stagger>
       <li><a href="{{root}}docs/getting-started/"><div class="card"><h3>Getting started</h3><p>Run it, create the owner account, connect a store.</p></div></a></li>
       <li><a href="{{root}}docs/self-hosting/"><div class="card"><h3>Self-hosting</h3><p>Docker, TLS in front, and where your data lives.</p></div></a></li>
       <li><a href="{{root}}docs/credentials/"><div class="card"><h3>Store credentials</h3><p>App Store Connect, Google Play, Expo, RevenueCat and more.</p></div></a></li>
@@ -501,5 +523,18 @@
       <li><a href="{{root}}docs/faq/"><div class="card"><h3>FAQ</h3><p>What is verified, what is off by default, and why.</p></div></a></li>
       <li><a href="{{root}}docs/"><div class="card"><h3>All documentation</h3><p>Every guide, with search. Press <kbd>/</kbd>.</p></div></a></li>
     </ul>
+  </div>
+</section>
+
+<section class="cta" aria-labelledby="cta-title">
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="wrap" data-reveal>
+    <h2 id="cta-title">See what moved after your last release</h2>
+    <p>Run Kiln on simulated stores in a minute, or on your own keys when you are ready. Free under Apache-2.0, and nothing is written to a store until you switch it on.</p>
+    <div class="cta-row">
+      <a class="btn primary" href="{{root}}docs/demo/">Try the demo</a>
+      <a class="btn" href="#download">Download</a>
+      <a class="btn" href="{{repoUrl}}" rel="noopener">Star on GitHub</a>
+    </div>
   </div>
 </section>

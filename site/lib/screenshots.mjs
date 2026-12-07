@@ -83,7 +83,7 @@ export function showcaseSection(data, root) {
       return `        <li class="shot" data-shot-slide data-title="${esc(g.title)}"><figure><a class="shot-link" href="${root}assets/shots/${light.file}" data-shot aria-label="Enlarge: ${esc(g.title)}">${pictureHtml(g, root)}</a><figcaption>${esc(g.caption || g.title)}</figcaption></figure></li>`;
     })
     .join('\n');
-  return `<section class="section showcase" id="screenshots" aria-labelledby="screenshots-title" data-showcase>
+  return `<section class="section alt showcase" id="screenshots" aria-labelledby="screenshots-title" data-showcase>
   <div class="wrap">
     <div class="section-head center" data-reveal>
       <span class="eyebrow">The app</span>

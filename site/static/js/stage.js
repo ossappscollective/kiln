@@ -18,6 +18,7 @@ export function initStage() {
   const motion = animOn();
   const players = motion ? figs.map((f) => createPlayer(f, { steps: Number(f.dataset.steps), interval: Number(f.dataset.interval) || 1000, hold: Number(f.dataset.hold) || 3000 })) : [];
 
+  const visible = new Set();
   let paused = false;
   let active = 0;
   let wide = false;
@@ -52,8 +53,6 @@ export function initStage() {
       players[i].update({ visible: on, paused });
     });
   }
-  const visible = new Set();
-
   function setActive(i, { scroll = false } = {}) {
     if (i === active && !scroll) return;
     const prev = active;

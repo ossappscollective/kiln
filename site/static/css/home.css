@@ -111,10 +111,9 @@ html.anim .aurora i:nth-child(3) { animation: aurora-c 22s ease-in-out infinite 
 .mock-toast svg { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mock-toast.vz { transform: translate3d(calc(var(--px, 0) * 14px), calc(var(--py, 0) * 10px), 0) scale(calc(0.8 + 0.2 * var(--in))); }
 @media (max-width: 40rem) { .mock-toast { display: none; } }
-.mock-caption { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-5); font-size: var(--text-sm); color: var(--faint); text-align: center; }
+.mock-caption { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-8); font-size: var(--text-sm); color: var(--faint); text-align: center; }
 
 /* ---------- screenshot showcase: one frame, tabs, crossfade ---------- */
-.section-head.center { margin-inline: auto; text-align: center; }
 .showcase { position: relative; overflow: clip; }
 .frame { position: relative; max-width: 68rem; margin-inline: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-lg); }
 .frame::before { content: ""; position: absolute; inset: 8% 4% -4%; z-index: -1; border-radius: var(--radius-xl); background: var(--brand-gradient-full); filter: blur(64px); opacity: 0.28; pointer-events: none; }
@@ -149,10 +148,10 @@ html.anim .aurora i:nth-child(3) { animation: aurora-c 22s ease-in-out infinite 
 .shot figcaption { margin-top: var(--space-3); color: var(--muted); font-size: var(--text-base); text-align: center; text-wrap: balance; }
 /* with a script: the shots are stacked in one cell and cross-fade; only the shown one and the next one are laid out */
 html.js .is-tabs .shots { padding: 0; gap: 0; border-radius: 0 0 var(--radius-xl) var(--radius-xl); overflow: hidden; }
-html.js .is-tabs .shot { grid-area: 1 / 1; display: none; opacity: 0; transition: opacity 420ms var(--ease); }
+html.js .is-tabs .shot { grid-area: 1 / 1; display: none; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 420ms var(--ease), visibility 0s linear 420ms; }
 html.js .is-tabs .shot.arming, html.js .is-tabs .shot.leaving, html.js .is-tabs .shot.on { display: block; }
-html.js .is-tabs .shot.on { opacity: 1; }
-html.js .is-tabs .shot.leaving { pointer-events: none; }
+html.js .is-tabs .shot.on { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+html.js .is-tabs .shot.leaving { visibility: visible; }
 html.js .is-tabs .shot-link { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
 html.js .is-tabs .shot figcaption { margin: 0; padding: var(--space-4) var(--space-4) var(--space-5); min-height: calc(var(--space-4) + var(--space-5) + 4.5em); }
 @media (min-width: 40rem) { html.js .is-tabs .shot figcaption { min-height: calc(var(--space-4) + var(--space-5) + 1.5em); } }
@@ -165,3 +164,57 @@ html.js .is-tabs .shot figcaption { margin: 0; padding: var(--space-4) var(--spa
 /* ---------- scroll reveal (only while motion is on) ---------- */
 html.anim [data-reveal] { transition: opacity 0.8s var(--ease) calc(var(--i, 0) * 90ms), transform 0.9s var(--ease) calc(var(--i, 0) * 90ms); }
 html.anim [data-reveal]:not(.in) { opacity: 0; transform: translateY(1.5rem); }
+
+/* ---------- trust strip: the icons draw themselves when the strip comes into view ---------- */
+.trust { background: var(--surface); }
+.trust li { padding: var(--space-2) 0; }
+.trust svg { width: 1.6rem; height: 1.6rem; stroke-dasharray: 100; stroke-dashoffset: 0; }
+html.anim .trust li:not(.in) svg { stroke-dashoffset: 100; }
+html.anim .trust li svg { transition: stroke-dashoffset 1.4s cubic-bezier(0.45, 0, 0.2, 1) calc(var(--i, 0) * 120ms + 200ms); }
+
+/* ---------- bento: the small features ---------- */
+.bento { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); grid-auto-flow: dense; }
+@media (min-width: 40rem) { .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bento .b-wide { grid-column: span 2; } }
+@media (min-width: 64rem) { .bento { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.bento li { position: relative; display: flex; }
+.bento a { position: relative; display: flex; flex-direction: column; width: 100%; padding: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: inherit; text-decoration: none; box-shadow: var(--shadow-xs); overflow: hidden; transition: transform var(--duration-slow) var(--ease), box-shadow var(--duration-slow) var(--ease), border-color var(--duration-slow) var(--ease); }
+.bento a::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(18rem circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--accent) 14%, transparent), transparent 65%); transition: opacity var(--duration-slow) var(--ease); }
+.bento a:hover, .bento a:focus-visible { transform: translateY(-3px); box-shadow: var(--shadow-card); border-color: var(--line-hover); }
+.bento a:hover::before, .bento a:focus-visible::before { opacity: 1; }
+.bento h3 { position: relative; font-size: var(--text-lg); margin-bottom: var(--space-2); color: var(--ink); }
+.bento h3::after { content: "→"; margin-inline-start: var(--space-2); color: var(--accent); display: inline-block; opacity: 0; transform: translateX(-6px); transition: opacity var(--duration-slow) var(--ease), transform var(--duration-slow) var(--ease); }
+.bento a:hover h3::after, .bento a:focus-visible h3::after { opacity: 1; transform: none; }
+.bento p { position: relative; margin: 0; color: var(--muted); font-size: var(--text-base); }
+.bento .ico { position: relative; }
+.b-demo { position: relative; display: block; margin-top: var(--space-5); padding: var(--space-2) var(--space-4); border: 1px dashed var(--warn-line); border-radius: var(--radius-md); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.b-demo i { display: inline-block; width: 0.5rem; height: 0.5rem; margin-inline-end: var(--space-2); border-radius: 50%; background: var(--warn); }
+.b-chips { position: relative; display: flex; gap: var(--space-2); margin-top: var(--space-5); }
+.b-chips b { padding: var(--space-1) var(--space-3); border-radius: var(--radius-full); background: var(--accent-bg); color: var(--chip-ink); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.b-chips b + b::before { content: ""; }
+
+/* ---------- how it works: a line joins the three steps and draws itself ---------- */
+.steps { position: relative; }
+@media (min-width: 52rem) {
+  .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .steps::before { content: ""; position: absolute; inset-inline: 12%; top: calc(var(--space-6) + 1.125rem); height: 2px; border-radius: 2px; background: var(--primary-gradient); transform-origin: left; z-index: 0; opacity: 0.55; }
+  html.anim .steps:not(.in)::before { transform: scaleX(0); }
+  .steps::before { transition: transform 1.4s cubic-bezier(0.45, 0, 0.2, 1) 0.3s; }
+  .steps li { z-index: 1; }
+}
+
+/* ---------- security: an icon per card ---------- */
+.ico.sm { width: 2.25rem; height: 2.25rem; margin-bottom: var(--space-3); border-radius: var(--radius-sm); }
+.ico.sm svg { width: 1.15rem; height: 1.15rem; }
+.security-grid > div { transition: transform var(--duration-slow) var(--ease), box-shadow var(--duration-slow) var(--ease); }
+
+/* ---------- the closing band ---------- */
+.cta { position: relative; overflow: clip; isolation: isolate; text-align: center; padding-block: clamp(4rem, 9vw, 7rem); border-top: 1px solid var(--line); background: var(--surface-sunken); }
+.cta h2 { font-size: clamp(1.9rem, 1.2rem + 3vw, 3rem); letter-spacing: -0.03em; margin: 0 auto var(--space-4); max-width: 22ch; }
+.cta p { max-width: 36rem; margin: 0 auto var(--space-8); color: var(--muted); font-size: var(--text-lg); }
+.cta .aurora i:nth-child(1) { inset-block-start: auto; inset-block-end: -10rem; }
+.cta .aurora i:nth-child(2) { inset-block-start: auto; inset-block-end: -8rem; }
+.cta .aurora i:nth-child(3) { inset-block-start: auto; inset-block-end: -4rem; }
+.cta { --glow-a: 0.28; --glow-b: 0.24; --glow-c: 0.12; }
+
+.after-grid { margin: var(--space-8) 0 0; text-align: center; }
+.dl-meta, #download .note { justify-content: center; text-align: center; }

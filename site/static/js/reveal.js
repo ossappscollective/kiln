@@ -10,7 +10,7 @@ export function initReveal() {
       child.style.setProperty('--i', String(i));
     });
   }
-  const items = [...document.querySelectorAll('[data-reveal]')];
+  const items = [...document.querySelectorAll('[data-reveal], [data-stagger]')];
   if (!animOn() || typeof IntersectionObserver !== 'function') {
     for (const el of items) el.classList.add('in');
     return;
