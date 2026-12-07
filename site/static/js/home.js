@@ -3,8 +3,9 @@ import { initDownload } from './download.js';
 import { initHero } from './hero.js';
 import { initReveal } from './reveal.js';
 import { initShowcase } from './showcase.js';
+import { initStage } from './stage.js';
 
-for (const init of [initReveal, initHero, initShowcase, initDownload]) {
+for (const init of [initReveal, initHero, initStage, initShowcase, initDownload]) {
   try {
     init();
   } catch (error) {

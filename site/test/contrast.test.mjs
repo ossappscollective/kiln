@@ -63,11 +63,17 @@ const TEXT = [
   ['title-end', 'ground'],
   ['ok-ink', 'ok-bg'], ['warn-ink', 'warn-bg'], ['info-ink', 'info-bg'], ['bad-ink', 'bad-bg'],
   ['platform-ios-ink', 'platform-ios-bg'], ['platform-macos-ink', 'platform-macos-bg'], ['platform-android-ink', 'platform-android-bg'],
+  // the home page's illustrations: rank changes, review stars, the confirmed button, a hovered tab
+  ['ok-ink', 'surface'], ['bad-ink', 'surface'], ['warn-ink', 'surface'], ['warn-ink', 'surface-hover'], ['ok-ink', 'surface-hover'],
+  ['accent-ink', 'ok'], ['ink', 'surface-active'], ['chip-ink', 'surface'], ['chip-ink', 'surface-hover'],
 ];
 // interface parts and graphics, 3:1
 const UI = [
   ['focus', 'ground'], ['focus', 'surface'], ['focus', 'surface-sunken'],
   ['accent', 'ground'], ['ok', 'ground'], ['warn', 'warn-bg'], ['warn', 'surface'],
+  // chart lines and marks of the illustrations sit on the card surface: the Lifecycle series colours, an outside line,
+  // up and down in the rank lines, the accent
+  ['s1', 'surface'], ['s2', 'surface'], ['s3', 'surface'], ['src2', 'surface'], ['ok', 'surface'], ['bad', 'surface'], ['accent', 'surface'], ['muted', 'surface'],
 ];
 
 for (const [name, theme] of [['light', light], ['dark', dark], ['dark (system setting)', darkMedia]]) {

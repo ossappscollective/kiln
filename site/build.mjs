@@ -165,7 +165,7 @@ export function build({ outDir = path.join(here, 'dist'), repo = repoRoot, shots
       description: site.description,
       body: homeBody,
       current: '',
-      styles: ['home.css'],
+      styles: ['home.css', 'stage.css'],
       scripts: ['home.js'],
       jsonLd: softwareJsonLd(releasesUrl),
       hasReleasing,
