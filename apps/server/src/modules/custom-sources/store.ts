@@ -3,6 +3,7 @@ import {
   type CustomColour,
   type CustomConfig,
   type CustomMarkVia,
+  type CustomPointVia,
   type CustomShape,
   type CustomSourceType,
   isCustomColour,
@@ -11,10 +12,11 @@ import {
 import type { Param, Sql } from '@kiln/db';
 
 /**
- * The rows of custom sources and their marks (migration 79, docs/adr/0078-custom-sources.md). Ids, days, shas, guids and links; the title of a mark of a git source
+ * The rows of custom sources, their marks (migration 79, docs/adr/0078-custom-sources.md) and the points of a series (migration 81, docs/adr/0083-custom-series.md). Ids, days, shas, guids and links; the title of a mark of a git source
  * is NEVER stored (`title` is NULL for `via = 'git'`, and this file refuses to write one). Text from outside (a title, a label, a name) is stored as it was
  * cleaned by `@kiln/core` and is untrusted whoever reads it. A delete of a mark is soft (`deleted_at`); only what can be read again (a git row that left a
- * rewritten history) is deleted for good.
+ * rewritten history) is deleted for good. A point has no soft delete: it is a number that can be pushed again, so a delete is a delete, and a day with no
+ * row is a gap, never zero.
  */
 
 export type SyncState = { etag?: string; lastModified?: string };
@@ -30,6 +32,8 @@ export type SourceRow = {
   watch: boolean;
   colour: CustomColour | null;
   lane: string | null;
+  /** The short unit of a series (UNTRUSTED TEXT); null for marks and for a series with none. */
+  unit: string | null;
   enabled: boolean;
   windowDays: number;
   lastSyncAt: number | null;
@@ -59,6 +63,18 @@ export type MarkRow = {
   updatedAt: number;
 };
 
+export type PointRow = {
+  id: string;
+  workspaceId: string;
+  appId: string;
+  sourceId: string;
+  day: string;
+  value: number;
+  via: CustomPointVia;
+  createdAt: number;
+  updatedAt: number;
+};
+
 const str = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
@@ -83,6 +99,7 @@ export const toSource = (r: Record<string, unknown>): SourceRow => ({
   watch: Number(r.watch) === 1,
   colour: isCustomColour(r.colour) ? r.colour : null,
   lane: str(r.lane),
+  unit: str(r.unit),
   enabled: Number(r.enabled) !== 0,
   windowDays: Number(r.window_days ?? 0),
   lastSyncAt: num(r.last_sync_at),
@@ -108,6 +125,18 @@ export const toMark = (r: Record<string, unknown>): MarkRow => ({
   via: String(r.via) as CustomMarkVia,
   deletedAt: num(r.deleted_at),
   fetchedAt: Number(r.fetched_at),
+  createdAt: Number(r.created_at),
+  updatedAt: Number(r.updated_at),
+});
+
+export const toPoint = (r: Record<string, unknown>): PointRow => ({
+  id: String(r.id),
+  workspaceId: String(r.workspace_id),
+  appId: String(r.app_id),
+  sourceId: String(r.source_id),
+  day: String(r.day),
+  value: Number(r.value),
+  via: String(r.via) as CustomPointVia,
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
 });
@@ -161,6 +190,7 @@ export type NewSource = Pick<
   | 'watch'
   | 'colour'
   | 'lane'
+  | 'unit'
   | 'enabled'
   | 'windowDays'
   | 'createdBy'
@@ -169,8 +199,8 @@ export type NewSource = Pick<
 export async function insertSource(sql: Sql, input: NewSource, now: number): Promise<SourceRow> {
   const id = randomUUID();
   await sql.execute(
-    `INSERT INTO custom_sources (id, workspace_id, app_id, name, type, shape, config, watch, colour, lane, enabled, window_days, created_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO custom_sources (id, workspace_id, app_id, name, type, shape, config, watch, colour, lane, unit, enabled, window_days, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       input.workspaceId,
@@ -182,6 +212,7 @@ export async function insertSource(sql: Sql, input: NewSource, now: number): Pro
       input.watch ? 1 : 0,
       input.colour,
       input.lane,
+      input.unit,
       input.enabled ? 1 : 0,
       input.windowDays,
       input.createdBy,
@@ -193,7 +224,10 @@ export async function insertSource(sql: Sql, input: NewSource, now: number): Pro
 }
 
 export type SourcePatch = Partial<
-  Pick<SourceRow, 'name' | 'config' | 'watch' | 'colour' | 'lane' | 'enabled' | 'windowDays'>
+  Pick<
+    SourceRow,
+    'name' | 'config' | 'watch' | 'colour' | 'lane' | 'unit' | 'enabled' | 'windowDays'
+  >
 >;
 
 export async function updateSource(
@@ -220,6 +254,7 @@ export async function updateSource(
   if (patch.watch !== undefined) add('watch', patch.watch ? 1 : 0);
   if (patch.colour !== undefined) add('colour', patch.colour);
   if (patch.lane !== undefined) add('lane', patch.lane);
+  if (patch.unit !== undefined) add('unit', patch.unit);
   if (patch.enabled !== undefined) add('enabled', patch.enabled ? 1 : 0);
   if (patch.windowDays !== undefined) add('window_days', patch.windowDays);
   add('updated_at', now);
@@ -255,10 +290,11 @@ export async function saveSyncOutcome(
 }
 
 export async function deleteSource(sql: Sql, workspaceId: string, id: string): Promise<void> {
-  await sql.execute('DELETE FROM custom_marks WHERE source_id = ? AND workspace_id = ?', [
-    id,
-    workspaceId,
-  ]);
+  for (const table of ['custom_marks', 'custom_points'])
+    await sql.execute(`DELETE FROM ${table} WHERE source_id = ? AND workspace_id = ?`, [
+      id,
+      workspaceId,
+    ]);
   await sql.execute('DELETE FROM custom_sources WHERE id = ? AND workspace_id = ?', [
     id,
     workspaceId,
@@ -571,4 +607,156 @@ export async function countSourcesOfApp(
     [workspaceId, appId],
   );
   return Number(row?.n ?? 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Points (a series)
+
+export type PointFilter = { from?: string; to?: string };
+
+/** The points of a source, oldest day first (the order of a line). */
+export async function listPoints(
+  sql: Sql,
+  workspaceId: string,
+  sourceId: string,
+  filter: PointFilter = {},
+): Promise<PointRow[]> {
+  const where = ['workspace_id = ?', 'source_id = ?'];
+  const params: Param[] = [workspaceId, sourceId];
+  if (filter.from !== undefined) {
+    where.push('day >= ?');
+    params.push(filter.from);
+  }
+  if (filter.to !== undefined) {
+    where.push('day <= ?');
+    params.push(filter.to);
+  }
+  const rows = await sql.query(
+    `SELECT * FROM custom_points WHERE ${where.join(' AND ')} ORDER BY day`,
+    params,
+  );
+  return rows.map(toPoint);
+}
+
+export async function getPoint(
+  sql: Sql,
+  workspaceId: string,
+  sourceId: string,
+  day: string,
+): Promise<PointRow | undefined> {
+  const [row] = await sql.query(
+    'SELECT * FROM custom_points WHERE workspace_id = ? AND source_id = ? AND day = ?',
+    [workspaceId, sourceId, day],
+  );
+  return row ? toPoint(row) : undefined;
+}
+
+/** The newest stored point of a source, whatever its day. */
+export async function latestPoint(
+  sql: Sql,
+  workspaceId: string,
+  sourceId: string,
+): Promise<PointRow | undefined> {
+  const [row] = await sql.query(
+    'SELECT * FROM custom_points WHERE workspace_id = ? AND source_id = ? ORDER BY day DESC LIMIT 1',
+    [workspaceId, sourceId],
+  );
+  return row ? toPoint(row) : undefined;
+}
+
+export async function countPoints(
+  sql: Sql,
+  workspaceId: string,
+  sourceId: string,
+): Promise<number> {
+  const [row] = await sql.query(
+    'SELECT COUNT(*) AS n FROM custom_points WHERE workspace_id = ? AND source_id = ?',
+    [workspaceId, sourceId],
+  );
+  return Number(row?.n ?? 0);
+}
+
+/** Which of these days the source already holds a point for (a push of an old day is a replacement, not a new point). */
+export async function storedPointDays(
+  sql: Sql,
+  workspaceId: string,
+  sourceId: string,
+  days: readonly string[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (let i = 0; i < days.length; i += 200) {
+    const batch = days.slice(i, i + 200);
+    const rows = await sql.query(
+      `SELECT day FROM custom_points WHERE workspace_id = ? AND source_id = ? AND day IN (${batch.map(() => '?').join(', ')})`,
+      [workspaceId, sourceId, ...batch],
+    );
+    for (const r of rows) out.add(String(r.day));
+  }
+  return out;
+}
+
+/** How many points a source took in by a push, by hand or from a file since a time (the days it holds already do not count: they were replaced): the rate limit. */
+export async function countRecentPoints(
+  sql: Sql,
+  workspaceId: string,
+  sourceId: string,
+  since: number,
+): Promise<number> {
+  const [row] = await sql.query(
+    "SELECT COUNT(*) AS n FROM custom_points WHERE workspace_id = ? AND source_id = ? AND via IN ('ingest', 'csv', 'manual') AND created_at >= ?",
+    [workspaceId, sourceId, since],
+  );
+  return Number(row?.n ?? 0);
+}
+
+export type NewPoint = {
+  workspaceId: string;
+  appId: string;
+  sourceId: string;
+  day: string;
+  value: number;
+  via: CustomPointVia;
+};
+
+/**
+ * Stores the value of a day: a day with no point gets one, a day that has one gets the new value (a webhook sends today's latest count again; a person
+ * corrects a day). The way the point came (`via`) stays as the first writer set it, unless `takeOver` says the writer is the poll of a JSON address, which owns
+ * the day it read.
+ */
+export async function upsertPoint(
+  sql: Sql,
+  point: NewPoint,
+  now: number,
+  options: { takeOver?: boolean } = {},
+): Promise<void> {
+  await sql.execute(
+    `INSERT INTO custom_points (id, workspace_id, app_id, source_id, day, value, via, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (source_id, day) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at${options.takeOver ? ', via = excluded.via' : ''}`,
+    [
+      randomUUID(),
+      point.workspaceId,
+      point.appId,
+      point.sourceId,
+      point.day,
+      point.value,
+      point.via,
+      now,
+      now,
+    ],
+  );
+}
+
+/** A point is deleted for good: it can be pushed again. True when there was one. */
+export async function deletePoint(
+  sql: Sql,
+  workspaceId: string,
+  sourceId: string,
+  day: string,
+): Promise<boolean> {
+  const n = await sql.execute(
+    'DELETE FROM custom_points WHERE workspace_id = ? AND source_id = ? AND day = ?',
+    [workspaceId, sourceId, day],
+  );
+  return n > 0;
 }

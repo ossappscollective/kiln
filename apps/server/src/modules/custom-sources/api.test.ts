@@ -64,7 +64,7 @@ dbTest(
 
     // A name is required; unknown fields are refused.
     assert.equal((await make({ name: '   ', type: 'ingest' })).status, 422);
-    assert.equal((await make({ name: 'x', type: 'ingest', shape: 'series' })).status, 400);
+    assert.equal((await make({ name: 'x', type: 'ingest', shape: 'line' })).status, 400);
     assert.equal((await make({ name: 'x', type: 'other' })).status, 400);
 
     assert.equal((await t.call(viewer, 'POST', base, { name: 'x', type: 'ingest' })).status, 403);

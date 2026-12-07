@@ -7,6 +7,8 @@ import {
   type FeedConfig,
   type GitPathConfig,
   type IncomingMark,
+  isPolled,
+  type JsonUrlConfig,
   planMarks,
   planSync,
   type StoredRef,
@@ -16,9 +18,10 @@ import { enqueue, type JobHandler } from '../../jobs.ts';
 import { getApp } from '../../services/apps.ts';
 import { reportFailure, reportStep, reportTotal } from '../../services/job-progress.ts';
 import type { RepoContext } from '../../services/repositories.ts';
-import { type FeedNet, feedMarks, readFeed, readGit } from './read.ts';
+import { type FeedNet, feedMarks, readFeed, readGit, readJsonUrl } from './read.ts';
 import {
   countMarks,
+  countPoints,
   deleteMarksById,
   getSource,
   insertMark,
@@ -26,7 +29,9 @@ import {
   rereadMark,
   type SourceRow,
   saveSyncOutcome,
+  storedPointDays,
   storedRefs,
+  upsertPoint,
 } from './store.ts';
 
 /**
@@ -35,6 +40,7 @@ import {
  * THE DATA RULE: what is stored is not read again because it is old. A source declares a trailing window (git 7 days, feed 3, ingest 0); a sync reads only from
  * `window` days before the last good sync (`planSync`, core), a row older than that is final (`planMarks`), and only a forced refresh (or the first sync) reads
  * everything, bounded by the caps. Rows keep their fetch date. A failed read changes nothing but the error code, and does not move the clock of the window.
+ * A `json_url` source (docs/adr/0083-custom-series.md) has no window at all: a read writes ONLY the server's current day, and a day already past is final.
  */
 
 export type CustomSourcesContext = {
@@ -76,7 +82,7 @@ export async function syncSource(
   const { db } = ctx;
   const source = await getSource(db, input.workspaceId, input.sourceId);
   if (!source) return { ok: false, code: 'not_found' };
-  if (source.type === 'ingest') return { ok: false, code: 'not_polled' };
+  if (!isPolled(source.type)) return { ok: false, code: 'not_polled' };
   if (!source.enabled) return { ok: false, code: 'disabled' };
   const at = ctx.now();
   reportTotal(2);
@@ -107,6 +113,7 @@ async function run(
     force,
   });
   if (plan.mode === 'none') return { ok: false, code: 'not_polled' };
+  if (source.type === 'json_url') return runJson(ctx, source, plan.mode, at);
   let incoming: IncomingMark[] = [];
   let truncated = false;
   let cap: number | null = null;
@@ -228,6 +235,64 @@ async function run(
       cap: overCap ? CUSTOM_LIMITS.marksPerSource : cap,
       unknown,
       notModified,
+    },
+  };
+}
+
+/**
+ * A `json_url` read: one number from the address, written as the value of TODAY (the server's UTC day) and nothing else. Today's point is replaced by a later
+ * read of the day (the count moves); a day behind today is final: a sync never writes, rewrites or deletes it. Over the ceiling a new day is not stored and
+ * the source says it was cut.
+ */
+async function runJson(
+  ctx: CustomSourcesContext,
+  source: SourceRow,
+  mode: 'full' | 'window',
+  at: number,
+): Promise<SyncResult> {
+  const { db } = ctx;
+  const read = await readJsonUrl(ctx.feedNet ?? {}, source.config as JsonUrlConfig);
+  if (!read.ok) return read;
+  reportStep('store');
+  const day = dateToDay(at);
+  const known = (await storedPointDays(db, source.workspaceId, source.id, [day])).has(day);
+  const full =
+    !known &&
+    (await countPoints(db, source.workspaceId, source.id)) >= CUSTOM_LIMITS.pointsPerSource;
+  await db.transaction(async (tx) => {
+    if (!full)
+      await upsertPoint(
+        tx,
+        {
+          workspaceId: source.workspaceId,
+          appId: source.appId,
+          sourceId: source.id,
+          day,
+          value: read.value,
+          via: 'poll',
+        },
+        at,
+        { takeOver: true },
+      );
+    await saveSyncOutcome(tx, source.workspaceId, source.id, {
+      at,
+      errorCode: null,
+      truncated: full,
+    });
+  });
+  return {
+    ok: true,
+    summary: {
+      mode,
+      read: 1,
+      inserted: full || known ? 0 : 1,
+      updated: known ? 1 : 0,
+      gone: 0,
+      untouched: 0,
+      truncated: full,
+      cap: full ? CUSTOM_LIMITS.pointsPerSource : null,
+      unknown: 0,
+      notModified: false,
     },
   };
 }

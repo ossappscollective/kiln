@@ -26,7 +26,7 @@ import { coded } from '../../i18n/problem.ts';
 import { getApp, type ManagedApp } from '../../services/apps.ts';
 import { type Failure, failure } from '../../services/repositories.ts';
 import { MAX_OVERVIEW_DAYS, type Overview } from '../analytics/query.ts';
-import { customLifecycleEvents } from '../custom-sources/service.ts';
+import { customLifecycleEvents, customLifecycleSeries } from '../custom-sources/service.ts';
 import { readTrackerForLifecycle } from '../error-tracker/lifecycle.ts';
 import { ratingBuckets } from '../ratings/history.ts';
 import { readRatingDays } from '../ratings/store.ts';
@@ -225,6 +225,10 @@ export async function buildLifecycle(
     };
   });
 
+  // The numeric lines of outside sources (docs/adr/0083-custom-series.md): their own array, on the same day axis, never inside `series` (the closed list of vitals)
+  // and never merged with one. Context, not events: no impact, no watch, no suspect.
+  const customSeries = await customLifecycleSeries(ctx.db, input.workspaceId, app.id, { from, to });
+
   const have = new Set(metrics.map((m) => m.id));
   const missing = lifecycleMetricDefs
     // The tracker's vitals are not a gap of the store data: whether a tracker is connected is `tracker.state`.
@@ -296,6 +300,7 @@ export async function buildLifecycle(
       to,
       days,
       series,
+      customSeries,
       missing,
       setup,
       events,

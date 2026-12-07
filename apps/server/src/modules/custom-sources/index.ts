@@ -6,7 +6,7 @@ export {
   customSourcesIntervalMs,
   queueCustomSourceSyncs,
 } from './schedule.ts';
-export { customLifecycleEvents } from './service.ts';
+export { customLifecycleEvents, customLifecycleSeries } from './service.ts';
 export { CUSTOM_SYNC_QUEUE, createCustomSyncHandler } from './sync.ts';
 
 /**

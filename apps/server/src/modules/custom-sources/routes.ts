@@ -1,4 +1,4 @@
-import { type Action, can, isIsoDate } from '@kiln/core';
+import { type Action, can, isIsoDate, isPolled } from '@kiln/core';
 import { type Context, Hono, type Next } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -8,21 +8,26 @@ import { recordAudit } from '../../services/audit.ts';
 import type { Failure } from '../../services/repositories.ts';
 import {
   addMarks,
+  addPoints,
   createSource,
   editMark,
   getAppSource,
   importCsv,
+  importPointsCsv,
   listAppSources,
   listSourceMarks,
+  listSourcePoints,
   patchSource,
+  removePoint,
   removeSource,
+  setPoint,
   testSource,
 } from './service.ts';
 import { type CustomSourcesContext, queueSourceSync } from './sync.ts';
 
 /**
- * Custom sources (docs/api/custom-sources.md, docs/adr/0078-custom-sources.md). Reading needs `analytics.read` (every role); making, changing and removing a
- * source and its marks needs `sources.write`; pushing marks needs only `marks.ingest`. A token limited to some apps reaches only their sources (the path's app
+ * Custom sources (docs/api/custom-sources.md, docs/adr/0078-custom-sources.md, docs/adr/0083-custom-series.md). Reading needs `analytics.read` (every role); making,
+ * changing and removing a source and its marks or points needs `sources.write`; pushing marks or points needs only `marks.ingest`. A token limited to some apps reaches only their sources (the path's app
  * is checked by the token layer, the source is checked against the app here). Mounted under /api/workspaces.
  */
 const param = (c: Context<AppEnv>, name: string) => c.req.param(name) ?? '';
@@ -43,10 +48,14 @@ const markBody = z
     externalId: z.string().max(500).nullable().optional(),
   })
   .strict();
+const pointValue = z.union([z.number().finite(), z.string().max(50)]);
+const pointBody = z.object({ day: z.string().max(20), value: pointValue }).strict();
 const sourceBody = z
   .object({
     name: z.string().min(1).max(200),
-    type: z.enum(['git_path', 'ingest', 'feed']),
+    type: z.enum(['git_path', 'ingest', 'feed', 'json_url']),
+    shape: z.enum(['marks', 'series']).optional(),
+    unit: z.string().max(200).nullable().optional(),
     config: z.record(z.unknown()).optional(),
     watch: z.boolean().optional(),
     colour: z.enum(['c1', 'c2', 'c3', 'c4', 'c5', 'c6']).nullable().optional(),
@@ -55,9 +64,9 @@ const sourceBody = z
     windowDays: z.number().int().min(0).max(30).optional(),
   })
   .strict();
-const patchBody = sourceBody.omit({ type: true }).partial().strict();
+const patchBody = sourceBody.omit({ type: true, shape: true }).partial().strict();
 const testBody = z
-  .object({ type: z.enum(['git_path', 'feed']), config: z.record(z.unknown()) })
+  .object({ type: z.enum(['git_path', 'feed', 'json_url']), config: z.record(z.unknown()) })
   .strict();
 const markPatch = markBody.partial().extend({ deleted: z.boolean().optional() }).strict();
 const importBody = z.object({ csv: z.string().min(1), dryRun: z.boolean().optional() }).strict();
@@ -65,6 +74,11 @@ const ingestBody = z.union([
   markBody,
   z.object({ marks: z.array(markBody).min(1).max(100) }).strict(),
 ]);
+const pointsBody = z.union([
+  pointBody,
+  z.object({ points: z.array(pointBody).min(1).max(100) }).strict(),
+]);
+const pointPut = z.object({ value: pointValue }).strict();
 
 const tooLarge = (c: Context) =>
   c.json({ error: 'payload_too_large', message: 'The request body is too large.' }, 413);
@@ -127,7 +141,7 @@ export function customSourceRoutes(ctx: CustomSourcesContext) {
         type: done.row.type,
       });
       // A polled source is read once now, the whole history bounded by the caps; the queue does it, the answer does not wait.
-      if (done.row.type !== 'ingest' && done.row.enabled)
+      if (isPolled(done.row.type) && done.row.enabled)
         await queueSourceSync(db, done.row, { now: ctx.now(), requestedBy: c.get('user').id });
       return c.json({ source: done.source }, 201);
     },
@@ -176,7 +190,7 @@ export function customSourceRoutes(ctx: CustomSourcesContext) {
           fields: done.changed,
         });
       // A new address or folders start from the beginning.
-      if (done.changed.includes('config') && done.row.type !== 'ingest' && done.row.enabled)
+      if (done.changed.includes('config') && isPolled(done.row.type) && done.row.enabled)
         await queueSourceSync(db, done.row, { now: ctx.now(), requestedBy: c.get('user').id });
       return c.json({ source: done.source, changed: done.changed });
     },
@@ -191,14 +205,19 @@ export function customSourceRoutes(ctx: CustomSourcesContext) {
     await audit(c, 'custom_source.deleted', param(c, 'appId'), {
       sourceId: param(c, 'sourceId'),
       marks: done.deletedMarks,
+      points: done.deletedPoints,
     });
-    return c.json({ deleted: true, deletedMarks: done.deletedMarks });
+    return c.json({
+      deleted: true,
+      deletedMarks: done.deletedMarks,
+      deletedPoints: done.deletedPoints,
+    });
   });
 
   routes.post(`${base}/:sourceId/refresh`, needs('sources.write'), async (c) => {
     const found = await getAppSource(ctx, ids(c));
     if (!found.ok) return respond(c, found);
-    if (found.row.type === 'ingest')
+    if (!isPolled(found.row.type))
       return c.json(
         { error: 'not_polled', message: 'A source that is pushed in is never read.' },
         409,
@@ -355,6 +374,100 @@ export function customSourceRoutes(ctx: CustomSourcesContext) {
       });
     },
   );
+
+  // ----- Points (a series) -------------------------------------------------------------------
+
+  const badDay = (c: Context<AppEnv>, name: string) =>
+    c.json({ error: 'invalid_request', issues: [{ path: name, message: 'Use YYYY-MM-DD.' }] }, 400);
+
+  routes.get(`${base}/:sourceId/points`, needs('analytics.read'), async (c) => {
+    const from = c.req.query('from') || undefined;
+    const to = c.req.query('to') || undefined;
+    if (from !== undefined && !isIsoDate(from)) return badDay(c, 'from');
+    if (to !== undefined && !isIsoDate(to)) return badDay(c, 'to');
+    const done = await listSourcePoints(ctx, { ...ids(c), from, to });
+    if (!done.ok) return respond(c, done);
+    c.header('Cache-Control', 'no-store');
+    return c.json({ points: done.points, total: done.total, latest: done.latest });
+  });
+
+  routes.post(
+    `${base}/:sourceId/points`,
+    bodyLimit({ maxSize: 64 * 1024, onError: tooLarge }),
+    needs('marks.ingest'),
+    async (c) => {
+      const body = await parseBody(c, pointsBody);
+      if (!body.ok) return body.response;
+      const points = 'points' in body.data ? body.data.points : [body.data];
+      const done = await addPoints(ctx, { ...ids(c), points, via: 'ingest' });
+      if (!done.ok) return respond(c, done);
+      if (done.added + done.replaced > 0)
+        await audit(c, 'custom_point.ingested', param(c, 'appId'), {
+          sourceId: param(c, 'sourceId'),
+          added: done.added,
+          replaced: done.replaced,
+        });
+      return c.json({ added: done.added, replaced: done.replaced, results: done.results });
+    },
+  );
+
+  // A CSV file is registered before `/points/:day` only for readability: the verbs differ (POST here, PUT and DELETE there).
+  routes.post(
+    `${base}/:sourceId/points/csv`,
+    bodyLimit({ maxSize: 300 * 1024, onError: tooLarge }),
+    needs('sources.write'),
+    async (c) => {
+      const body = await parseBody(c, importBody);
+      if (!body.ok) return body.response;
+      const done = await importPointsCsv(ctx, {
+        ...ids(c),
+        csv: body.data.csv,
+        dryRun: body.data.dryRun === true,
+      });
+      if (!done.ok) return respond(c, done);
+      if (!done.dryRun && done.added + done.replaced > 0)
+        await audit(c, 'custom_point.imported', param(c, 'appId'), {
+          sourceId: param(c, 'sourceId'),
+          added: done.added,
+          replaced: done.replaced,
+          rejected: done.rejected.length,
+        });
+      const { ok: _ok, ...answer } = done;
+      return c.json(answer);
+    },
+  );
+
+  routes.put(
+    `${base}/:sourceId/points/:day`,
+    bodyLimit({ maxSize: 8192, onError: tooLarge }),
+    needs('sources.write'),
+    async (c) => {
+      const day = param(c, 'day');
+      if (!isIsoDate(day)) return badDay(c, 'day');
+      const body = await parseBody(c, pointPut);
+      if (!body.ok) return body.response;
+      const done = await setPoint(ctx, { ...ids(c), day, value: body.data.value });
+      if (!done.ok) return respond(c, done);
+      await audit(c, 'custom_point.set', param(c, 'appId'), {
+        sourceId: param(c, 'sourceId'),
+        day,
+        replaced: done.replaced,
+      });
+      return c.json({ point: done.point, replaced: done.replaced });
+    },
+  );
+
+  routes.delete(`${base}/:sourceId/points/:day`, needs('sources.write'), async (c) => {
+    const day = param(c, 'day');
+    if (!isIsoDate(day)) return badDay(c, 'day');
+    const done = await removePoint(ctx, { ...ids(c), day });
+    if (!done.ok) return respond(c, done);
+    await audit(c, 'custom_point.deleted', param(c, 'appId'), {
+      sourceId: param(c, 'sourceId'),
+      day,
+    });
+    return c.json({ deleted: true });
+  });
 
   return routes;
 }

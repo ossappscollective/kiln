@@ -1,57 +1,82 @@
 import { AnalyticsError, parseTable } from '@kiln/connectors';
 import {
+  type CleanPoint,
   type ConfigIssue,
   CUSTOM_LIMITS,
   CUSTOM_MAX_WINDOW_DAYS,
   CUSTOM_WINDOW_DAYS,
   type CustomColour,
   type CustomMarkVia,
+  type CustomPointVia,
+  type CustomSeriesApi,
+  type CustomShape,
   type CustomSourceType,
   checkConfig,
+  checkIngestRoom,
   cleanMark,
+  cleanPoint,
   cleanText,
+  cleanUnit,
   csvColumns,
+  csvPointColumns,
   csvRowToInput,
+  csvRowToPointInput,
   customEvents,
+  customSeriesApi,
   dateToDay,
+  defaultShapeFor,
   defaultWatchFor,
   type FeedConfig,
   type GitPathConfig,
+  hasTrailingWindow,
   isPolled,
+  type JsonUrlConfig,
   type MarkIssue,
+  type PointIssue,
   planSync,
+  shapeFits,
   type TimelineEvent,
 } from '@kiln/core';
 import type { Database } from '@kiln/db';
 import { coded } from '../../i18n/problem.ts';
 import { getApp } from '../../services/apps.ts';
 import { type Failure, failure, getRepository } from '../../services/repositories.ts';
-import { feedMarks, readFeed, readGit, readSubjects } from './read.ts';
+import { feedMarks, readFeed, readGit, readJsonUrl, readSubjects } from './read.ts';
 import {
   countMarks,
+  countPoints,
   countRecentIngest,
+  countRecentPoints,
   countSourcesOfApp,
+  deletePoint,
   deleteSource,
   getMark,
+  getPoint,
   getSource,
   insertMark,
   insertSource,
   knownRefs,
+  latestPoint,
   listMarks,
+  listPoints,
   listSources,
   type MarkRow,
+  type PointRow,
   restoreMark,
   type SourceRow,
   softDeleteMark,
+  storedPointDays,
   updateMark,
   updateSource,
+  upsertPoint,
 } from './store.ts';
 import type { CustomSourcesContext } from './sync.ts';
 
 /**
  * Custom sources (docs/api/custom-sources.md, docs/adr/0078-custom-sources.md): the logic behind the routes. A source is outside data an app's Lifecycle can show
- * next to the store vitals; its marks are dated points. Everything a person, a webhook or a feed sends is untrusted text: it is cleaned and cut here, stored as
- * text, and escaped by every screen and wrapped as untrusted data by MCP.
+ * next to the store vitals; its marks are dated points, or (shape `series`, docs/adr/0083-custom-series.md) it is a numeric line of one value a day. Everything a
+ * person, a webhook, a feed or a JSON address sends is untrusted text: it is cleaned and cut here, stored as text, and escaped by every screen and wrapped as
+ * untrusted data by MCP.
  */
 
 const MINUTE = 60_000;
@@ -82,6 +107,7 @@ export function sourceView(
   s: SourceRow,
   marks: { total: number; live: number },
   next: { mode: 'full' | 'window' | 'none'; from: string | null },
+  series: { points: number; latest: PointRow | undefined },
 ) {
   return {
     id: s.id,
@@ -93,6 +119,7 @@ export function sourceView(
     watch: s.watch,
     colour: s.colour,
     lane: s.lane,
+    unit: s.unit,
     enabled: s.enabled,
     windowDays: s.windowDays,
     polled: isPolled(s.type),
@@ -100,6 +127,9 @@ export function sourceView(
     lastErrorCode: s.lastErrorCode,
     truncated: s.truncated,
     marks,
+    /** A series: the days with a stored point (0 for marks) and the newest one, or null. */
+    points: series.points,
+    latest: series.latest ? { day: series.latest.day, value: series.latest.value } : null,
     /** What the next scheduled read starts from: `full` for a source never read, else the first day it reads again (older is final). */
     next,
     createdAt: s.createdAt,
@@ -108,14 +138,21 @@ export function sourceView(
 }
 
 async function viewOf(db: Database, s: SourceRow) {
-  const marks = await countMarks(db, s.workspaceId, s.id);
+  const isSeries = s.shape === 'series';
+  const marks = isSeries ? { total: 0, live: 0 } : await countMarks(db, s.workspaceId, s.id);
+  const series = isSeries
+    ? {
+        points: await countPoints(db, s.workspaceId, s.id),
+        latest: await latestPoint(db, s.workspaceId, s.id),
+      }
+    : { points: 0, latest: undefined };
   const plan = planSync({
     type: s.type,
     windowDays: s.windowDays,
     lastDay: s.lastSyncAt === null ? null : dateToDay(s.lastSyncAt),
     force: false,
   });
-  return sourceView(s, marks, { mode: plan.mode, from: plan.from });
+  return sourceView(s, marks, { mode: plan.mode, from: plan.from }, series);
 }
 
 export type MarkView = {
@@ -175,6 +212,10 @@ export async function getAppSource(
 export type SourceInput = {
   name: string;
   type: CustomSourceType;
+  /** `marks` (default) or `series`; a `json_url` source is a series. */
+  shape?: CustomShape | undefined;
+  /** A series: its short unit (`followers`). */
+  unit?: string | null | undefined;
   config?: unknown;
   watch?: boolean | undefined;
   colour?: CustomColour | null | undefined;
@@ -187,6 +228,14 @@ const checkName = (raw: string): string | Failure => {
   const name = cleanText(raw, CUSTOM_LIMITS.name);
   return name ?? bad('name', 'A source needs a name.', 'nameRequired');
 };
+
+/** The unit of a source: cleaned text for a series, null for none; a marks source has no unit (refused when one is given). */
+function unitOf(shape: CustomShape, raw: string | null | undefined): string | null | Failure {
+  if (raw === undefined || raw === null) return null;
+  if (shape !== 'series')
+    return bad('unit', 'Only a line of numbers has a unit.', 'unitOnlySeries');
+  return cleanUnit(raw);
+}
 
 /** The repository a git source reads must exist in the workspace, or the app must have its own. */
 async function checkGitConfig(
@@ -212,6 +261,17 @@ export async function createSource(
   if (!app) return failure(404, 'not_found');
   const name = checkName(input.data.name);
   if (typeof name !== 'string') return name;
+  const shape = input.data.shape ?? defaultShapeFor(input.data.type);
+  if (!shapeFits(input.data.type, shape))
+    return bad('shape', 'A source of this type cannot have this shape.', 'shapeNotForType');
+  const unit = unitOf(shape, input.data.unit);
+  if (typeof unit !== 'string' && unit !== null) return unit;
+  if (shape === 'series' && input.data.watch === true)
+    return bad(
+      'watch',
+      'A line of numbers is context, not an event: it has no watch.',
+      'seriesNoWatch',
+    );
   const checked = checkConfig(input.data.type, input.data.config ?? {});
   if (!checked.ok) return issuesOf(checked.issues);
   if (input.data.type === 'git_path') {
@@ -228,13 +288,12 @@ export async function createSource(
       limit: CUSTOM_LIMITS.sourcesPerApp,
       ...coded('customSources.tooMany'),
     });
-  const windowDays =
-    input.data.type === 'ingest'
-      ? 0
-      : Math.min(
-          Math.max(Math.trunc(input.data.windowDays ?? CUSTOM_WINDOW_DAYS[input.data.type]), 0),
-          CUSTOM_MAX_WINDOW_DAYS,
-        );
+  const windowDays = hasTrailingWindow(input.data.type)
+    ? Math.min(
+        Math.max(Math.trunc(input.data.windowDays ?? CUSTOM_WINDOW_DAYS[input.data.type]), 0),
+        CUSTOM_MAX_WINDOW_DAYS,
+      )
+    : 0;
   const row = await insertSource(
     db,
     {
@@ -242,11 +301,12 @@ export async function createSource(
       appId: app.id,
       name,
       type: input.data.type,
-      shape: 'marks',
+      shape,
       config: checked.config,
-      watch: input.data.watch ?? defaultWatchFor(input.data.type),
+      watch: shape === 'series' ? false : (input.data.watch ?? defaultWatchFor(input.data.type)),
       colour: input.data.colour ?? null,
       lane: input.data.lane === undefined ? null : cleanText(input.data.lane, CUSTOM_LIMITS.name),
+      unit,
       enabled: input.data.enabled ?? true,
       windowDays,
       createdBy: input.by,
@@ -258,6 +318,7 @@ export async function createSource(
 
 export type SourcePatchInput = {
   name?: string | undefined;
+  unit?: string | null | undefined;
   config?: unknown;
   watch?: boolean | undefined;
   colour?: CustomColour | null | undefined;
@@ -302,7 +363,21 @@ export async function patchSource(
       changed.push('config');
     }
   }
+  if (d.unit !== undefined) {
+    const unit = unitOf(row.shape, d.unit);
+    if (typeof unit !== 'string' && unit !== null) return unit;
+    if (unit !== row.unit) {
+      patch.unit = unit;
+      changed.push('unit');
+    }
+  }
   if (d.watch !== undefined && d.watch !== row.watch) {
+    if (row.shape === 'series')
+      return bad(
+        'watch',
+        'A line of numbers is context, not an event: it has no watch.',
+        'seriesNoWatch',
+      );
     patch.watch = d.watch;
     changed.push('watch');
   }
@@ -321,7 +396,7 @@ export async function patchSource(
     patch.enabled = d.enabled;
     changed.push('enabled');
   }
-  if (d.windowDays !== undefined && row.type !== 'ingest') {
+  if (d.windowDays !== undefined && hasTrailingWindow(row.type)) {
     const days = Math.min(Math.max(Math.trunc(d.windowDays), 0), CUSTOM_MAX_WINDOW_DAYS);
     if (days !== row.windowDays) {
       patch.windowDays = days;
@@ -335,16 +410,18 @@ export async function patchSource(
 
 /**
  * Deletes a source. A git or feed source can be read again, so its marks go with it. A source with marks nobody can read again (pushed, typed or imported)
- * is refused with `409 has_marks` unless the caller says it accepts the loss (`deleteMarks`): disabling hides it without deleting anything.
+ * is refused with `409 has_marks` unless the caller says it accepts the loss (`deleteMarks`): disabling hides it without deleting anything. A series is the same
+ * (`409 has_points`): a day already past cannot be read again, not even from a JSON address.
  */
 export async function removeSource(
   ctx: CustomSourcesContext,
   input: { workspaceId: string; appId: string; sourceId: string; deleteMarks: boolean },
-): Promise<{ ok: true; deletedMarks: number } | Failure> {
+): Promise<{ ok: true; deletedMarks: number; deletedPoints: number } | Failure> {
   const { db } = ctx;
   const row = await getSource(db, input.workspaceId, input.sourceId);
   if (!row || row.appId !== input.appId) return failure(404, 'not_found');
   const marks = await countMarks(db, row.workspaceId, row.id);
+  const points = await countPoints(db, row.workspaceId, row.id);
   if (row.type === 'ingest' && marks.total > 0 && !input.deleteMarks)
     return failure(
       409,
@@ -352,8 +429,15 @@ export async function removeSource(
       'This source holds marks that cannot be read again. Disable it to hide them, or confirm that they are deleted for good.',
       { marks: marks.total, ...coded('customSources.hasMarks') },
     );
+  if (points > 0 && !input.deleteMarks)
+    return failure(
+      409,
+      'has_points',
+      'This source holds points that cannot be read again. Disable it to hide the line, or confirm that they are deleted for good.',
+      { points, ...coded('customSources.hasPoints') },
+    );
   await deleteSource(db, row.workspaceId, row.id);
-  return { ok: true, deletedMarks: marks.total };
+  return { ok: true, deletedMarks: marks.total, deletedPoints: points };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -373,12 +457,14 @@ export type DryRun = {
   source: 'clone' | 'github' | null;
   feedTitle: string | null;
   unknown: number;
+  /** `json_url`: the number the address gave now and the day a sync would write it on (today); null for the other types. */
+  reading: { day: string; value: number } | null;
 };
 
 const DRY_RUN_COMMITS = 300;
 const DRY_RUN_SAMPLE = 10;
 
-/** What a source would import, read now and stored nowhere. A failure is a code in `error`, the same one a sync would record. */
+/** What a git, feed or JSON source would import, read now and stored nowhere. A failure is a code in `error`, the same one a sync would record. */
 export async function testSource(
   ctx: CustomSourcesContext,
   input: { workspaceId: string; appId: string; type: CustomSourceType; config: unknown },
@@ -418,6 +504,23 @@ export async function testSource(
       source: read.source,
       feedTitle: null,
       unknown: read.unknown,
+      reading: null,
+    };
+  }
+  if (input.type === 'json_url') {
+    const read = await readJsonUrl(ctx.feedNet ?? {}, checked.config as JsonUrlConfig);
+    if (!read.ok) return sourceFailure(read.code);
+    return {
+      ok: true,
+      type: 'json_url',
+      count: 1,
+      sample: [],
+      truncated: false,
+      cap: null,
+      source: null,
+      feedTitle: null,
+      unknown: 0,
+      reading: { day: dateToDay(ctx.now()), value: read.value },
     };
   }
   const read = await readFeed(ctx.feedNet ?? {}, checked.config as FeedConfig, {});
@@ -439,6 +542,7 @@ export async function testSource(
     source: null,
     feedTitle: feed ? cleanText(feed.title, CUSTOM_LIMITS.title) : null,
     unknown: 0,
+    reading: null,
   };
 }
 
@@ -479,6 +583,7 @@ export async function listSourceMarks(
   const { db } = ctx;
   const source = await getSource(db, input.workspaceId, input.sourceId);
   if (!source || source.appId !== input.appId) return failure(404, 'not_found');
+  if (source.shape !== 'marks') return notMarks();
   const rows = await listMarks(db, input.workspaceId, {
     sourceId: source.id,
     ...(input.from ? { from: input.from } : {}),
@@ -534,6 +639,18 @@ const markFailure = (issue: MarkIssue): Failure =>
     issue,
   );
 
+/** A marks endpoint on a source that holds a line of numbers. */
+const notMarks = (): Failure =>
+  failure(409, 'not_marks', 'This source holds a line of numbers, not marks.', {
+    ...coded('customSources.notMarks'),
+  });
+
+/** A points endpoint on a source that holds marks. */
+const notSeries = (): Failure =>
+  failure(409, 'not_series', 'This source holds marks, not a line of numbers.', {
+    ...coded('customSources.notSeries'),
+  });
+
 async function ingestSource(
   ctx: CustomSourcesContext,
   workspaceId: string,
@@ -542,6 +659,7 @@ async function ingestSource(
 ): Promise<SourceRow | Failure> {
   const source = await getSource(ctx.db, workspaceId, sourceId);
   if (!source || source.appId !== appId) return failure(404, 'not_found');
+  if (source.shape !== 'marks') return notMarks();
   if (source.type !== 'ingest')
     return failure(
       409,
@@ -626,12 +744,16 @@ export async function addMarks(
   const fresh = cleaned.filter(
     (c) => 'mark' in c && !(c.mark.mark.ref && known.has(c.mark.mark.ref)),
   ).length;
-  if (recent + fresh > CUSTOM_LIMITS.ingestPerHour)
+  const room = checkIngestRoom(
+    { stored: counts.total, recent, fresh },
+    { perHour: CUSTOM_LIMITS.ingestPerHour, total: CUSTOM_LIMITS.marksPerSource },
+  );
+  if (room === 'rate_limited')
     return failure(429, 'rate_limited', 'This source takes at most 600 new marks an hour.', {
       retryAfterSeconds: 60,
       ...coded('customSources.rateLimited'),
     });
-  if (counts.total + fresh > CUSTOM_LIMITS.marksPerSource)
+  if (room === 'source_full')
     return failure(409, 'source_full', 'This source holds as many marks as it may.', {
       limit: CUSTOM_LIMITS.marksPerSource,
       ...coded('customSources.full'),
@@ -694,6 +816,7 @@ export async function editMark(
   const { db } = ctx;
   const source = await getSource(db, input.workspaceId, input.sourceId);
   if (!source || source.appId !== input.appId) return failure(404, 'not_found');
+  if (source.shape !== 'marks') return notMarks();
   const mark = await getMark(db, input.workspaceId, source.id, input.markId);
   if (!mark) return failure(404, 'not_found');
   const now = ctx.now();
@@ -826,6 +949,276 @@ export async function importCsv(
 }
 
 // ---------------------------------------------------------------------------------------------
+// Points (a series: docs/adr/0083-custom-series.md)
+
+export type PointView = {
+  day: string;
+  value: number;
+  /** How the day's point was first stored: `ingest`, `manual`, `csv` or `poll`. A repeat for the same day replaces the value and keeps this. */
+  via: CustomPointVia;
+  createdAt: number;
+  updatedAt: number;
+};
+
+const pointView = (p: PointRow): PointView => ({
+  day: p.day,
+  value: p.value,
+  via: p.via,
+  createdAt: p.createdAt,
+  updatedAt: p.updatedAt,
+});
+
+const POINT_FIELD: Record<PointIssue, string> = {
+  day_required: 'day',
+  invalid_day: 'day',
+  value_required: 'value',
+  invalid_value: 'value',
+};
+const POINT_CODE: Record<PointIssue, string> = {
+  day_required: 'pointDayRequired',
+  invalid_day: 'pointInvalidDay',
+  value_required: 'valueRequired',
+  invalid_value: 'invalidValue',
+};
+const pointFailure = (issue: PointIssue): Failure =>
+  bad(POINT_FIELD[issue], 'The point is not valid.', POINT_CODE[issue]);
+
+async function seriesSource(
+  ctx: CustomSourcesContext,
+  workspaceId: string,
+  appId: string,
+  sourceId: string,
+): Promise<SourceRow | Failure> {
+  const source = await getSource(ctx.db, workspaceId, sourceId);
+  if (!source || source.appId !== appId) return failure(404, 'not_found');
+  if (source.shape !== 'series') return notSeries();
+  return source;
+}
+
+export async function listSourcePoints(
+  ctx: CustomSourcesContext,
+  input: {
+    workspaceId: string;
+    appId: string;
+    sourceId: string;
+    from?: string | undefined;
+    to?: string | undefined;
+  },
+): Promise<{ ok: true; points: PointView[]; total: number; latest: PointView | null } | Failure> {
+  const source = await seriesSource(ctx, input.workspaceId, input.appId, input.sourceId);
+  if ('ok' in source) return source;
+  const rows = await listPoints(ctx.db, input.workspaceId, source.id, {
+    ...(input.from ? { from: input.from } : {}),
+    ...(input.to ? { to: input.to } : {}),
+  });
+  const latest = await latestPoint(ctx.db, input.workspaceId, source.id);
+  return {
+    ok: true,
+    points: rows.map(pointView),
+    total: await countPoints(ctx.db, input.workspaceId, source.id),
+    latest: latest ? pointView(latest) : null,
+  };
+}
+
+export type PointBody = { day?: string | undefined; value?: number | string | undefined };
+
+export type PointOutcome = { day: string; value: number; replaced: boolean };
+
+/**
+ * Stores points in a series: pushed by a webhook (`ingest`), typed (`manual`) or from a file (`csv`). One value a day: a day the source already holds is REPLACED
+ * (a webhook sends today's latest count again) and keeps the way it first came; a day twice in one request keeps the last value. A bad point refuses the whole
+ * request. A source takes at most `pointsPerHour` NEW days an hour (counted from the stored rows: a replacement costs nothing) and `pointsPerSource` in all; a
+ * source at its ceiling still takes a new value for a day it holds. `dryRun` checks everything and stores nothing.
+ */
+export async function addPoints(
+  ctx: CustomSourcesContext,
+  input: {
+    workspaceId: string;
+    appId: string;
+    sourceId: string;
+    points: PointBody[];
+    via: Extract<CustomPointVia, 'ingest' | 'manual' | 'csv'>;
+    dryRun?: boolean;
+  },
+): Promise<{ ok: true; added: number; replaced: number; results: PointOutcome[] } | Failure> {
+  const { db } = ctx;
+  const source = await seriesSource(ctx, input.workspaceId, input.appId, input.sourceId);
+  if ('ok' in source) return source;
+  if (!source.enabled)
+    return failure(409, 'source_disabled', 'The source is disabled.', {
+      ...coded('customSources.disabled'),
+    });
+  if (
+    input.points.length === 0 ||
+    input.points.length > CUSTOM_LIMITS.ingestBatch * (input.via === 'csv' ? 10 : 1)
+  )
+    return bad('points', `Send 1 to ${CUSTOM_LIMITS.ingestBatch} points.`, 'pointsBatchSize');
+  const now = ctx.now();
+  const today = dateToDay(now);
+  // One value a day: the last one sent for a day wins.
+  const byDay = new Map<string, CleanPoint>();
+  for (const body of input.points) {
+    const c = cleanPoint(body, today);
+    if (!c.ok) return pointFailure(c.issue);
+    byDay.set(c.point.day, c.point);
+  }
+  const known = await storedPointDays(db, input.workspaceId, source.id, [...byDay.keys()]);
+  const fresh = byDay.size - known.size;
+  const room = checkIngestRoom(
+    {
+      stored: await countPoints(db, input.workspaceId, source.id),
+      recent: await countRecentPoints(db, input.workspaceId, source.id, now - INGEST_WINDOW_MS),
+      fresh,
+    },
+    { perHour: CUSTOM_LIMITS.pointsPerHour, total: CUSTOM_LIMITS.pointsPerSource },
+  );
+  if (room === 'rate_limited')
+    return failure(429, 'rate_limited', 'This source takes at most 600 new points an hour.', {
+      retryAfterSeconds: 60,
+      ...coded('customSources.pointsRateLimited'),
+    });
+  if (room === 'source_full')
+    return failure(409, 'source_full', 'This source holds as many points as it may.', {
+      limit: CUSTOM_LIMITS.pointsPerSource,
+      ...coded('customSources.pointsFull'),
+    });
+  if (!input.dryRun)
+    await db.transaction(async (tx) => {
+      for (const p of byDay.values())
+        await upsertPoint(
+          tx,
+          {
+            workspaceId: input.workspaceId,
+            appId: input.appId,
+            sourceId: source.id,
+            day: p.day,
+            value: p.value,
+            via: input.via,
+          },
+          now,
+        );
+    });
+  return {
+    ok: true,
+    added: fresh,
+    replaced: known.size,
+    results: [...byDay.values()].map((p) => ({
+      day: p.day,
+      value: p.value,
+      replaced: known.has(p.day),
+    })),
+  };
+}
+
+/** Sets the value of one day by hand (`PUT .../points/{day}`): a new day or a correction of a past one. */
+export async function setPoint(
+  ctx: CustomSourcesContext,
+  input: {
+    workspaceId: string;
+    appId: string;
+    sourceId: string;
+    day: string;
+    value: number | string;
+  },
+): Promise<{ ok: true; point: PointView; replaced: boolean } | Failure> {
+  const done = await addPoints(ctx, {
+    workspaceId: input.workspaceId,
+    appId: input.appId,
+    sourceId: input.sourceId,
+    points: [{ day: input.day, value: input.value }],
+    via: 'manual',
+  });
+  if (!done.ok) return done;
+  const row = (await getPoint(ctx.db, input.workspaceId, input.sourceId, input.day)) as PointRow;
+  return { ok: true, point: pointView(row), replaced: done.replaced > 0 };
+}
+
+/** Deletes the point of a day for good (it can be pushed again): the day becomes a gap. */
+export async function removePoint(
+  ctx: CustomSourcesContext,
+  input: { workspaceId: string; appId: string; sourceId: string; day: string },
+): Promise<{ ok: true } | Failure> {
+  const source = await seriesSource(ctx, input.workspaceId, input.appId, input.sourceId);
+  if ('ok' in source) return source;
+  const gone = await deletePoint(ctx.db, input.workspaceId, source.id, input.day);
+  return gone ? { ok: true } : failure(404, 'not_found');
+}
+
+export type PointsCsvOutcome =
+  | {
+      ok: true;
+      rows: number;
+      /** New days (what a dry run says would be added). */
+      added: number;
+      /** Days the source holds that the file gives a new value. */
+      replaced: number;
+      rejected: { row: number; issue: PointIssue }[];
+      dryRun: boolean;
+    }
+  | Failure;
+
+/** Points from a CSV text: a header with a `day` and a `value` column, at most 1,000 rows and 256 KiB; a bad row is reported with its line and the others are imported. */
+export async function importPointsCsv(
+  ctx: CustomSourcesContext,
+  input: { workspaceId: string; appId: string; sourceId: string; csv: string; dryRun: boolean },
+): Promise<PointsCsvOutcome> {
+  const source = await seriesSource(ctx, input.workspaceId, input.appId, input.sourceId);
+  if ('ok' in source) return source;
+  if (Buffer.byteLength(input.csv, 'utf8') > CUSTOM_LIMITS.csvBytes)
+    return bad('csv', 'The file is larger than 256 KiB.', 'csvTooLarge');
+  let table: ReturnType<typeof parseTable>;
+  try {
+    table = parseTable(input.csv, { maxRows: CUSTOM_LIMITS.csvRows, maxColumns: 20 });
+  } catch (error) {
+    if (error instanceof AnalyticsError)
+      return bad(
+        'csv',
+        'The file is not a table.',
+        error.code === 'file_too_large' ? 'csvTooManyRows' : 'csvBadFormat',
+      );
+    throw error;
+  }
+  const columns = csvPointColumns(table.header);
+  if (!columns)
+    return bad('csv', 'The header needs a day column and a value column.', 'csvPointColumns');
+  const today = dateToDay(ctx.now());
+  const rejected: { row: number; issue: PointIssue }[] = [];
+  const good: PointBody[] = [];
+  table.rows.forEach((row, i) => {
+    const body = csvRowToPointInput(row, columns);
+    const c = cleanPoint(body, today);
+    if (c.ok) good.push(c.point);
+    else rejected.push({ row: i + 2, issue: c.issue });
+  });
+  if (good.length === 0)
+    return {
+      ok: true,
+      rows: table.rows.length,
+      added: 0,
+      replaced: 0,
+      rejected,
+      dryRun: input.dryRun,
+    };
+  const done = await addPoints(ctx, {
+    workspaceId: input.workspaceId,
+    appId: input.appId,
+    sourceId: input.sourceId,
+    points: good,
+    via: 'csv',
+    dryRun: input.dryRun,
+  });
+  if (!done.ok) return done;
+  return {
+    ok: true,
+    rows: table.rows.length,
+    added: done.added,
+    replaced: done.replaced,
+    rejected,
+    dryRun: input.dryRun,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
 // Events for the Lifecycle page
 
 const sourceViewOf = (s: SourceRow) => ({
@@ -840,7 +1233,7 @@ const sourceViewOf = (s: SourceRow) => ({
 
 /**
  * The custom events of an app for a range: one per source and day, from the stored marks (never from the outside). Sources that are disabled and marks that
- * were deleted are not events; a source of shape `series` has no marks to draw (phase L7). Read only.
+ * were deleted are not events; a source of shape `series` has no marks (its line is `customLifecycleSeries`). Read only.
  */
 export async function customLifecycleEvents(
   db: Database,
@@ -871,6 +1264,37 @@ export async function customLifecycleEvents(
           url: m.url,
           label: m.label,
         })),
+      ),
+    );
+  }
+  return out;
+}
+
+/**
+ * The lines of an app for a range, one per enabled source of shape `series`: the stored points on the day axis of the range (`null` where none is stored: never
+ * zero, never interpolated) and the newest point of the source whatever its day. Not events and not part of the vitals: the Lifecycle read carries them as
+ * `customSeries`, next to `series`. Read only.
+ */
+export async function customLifecycleSeries(
+  db: Database,
+  workspaceId: string,
+  appId: string,
+  range: { from: string; to: string },
+): Promise<CustomSeriesApi[]> {
+  const sources = (await listSources(db, workspaceId, { appId, enabledOnly: true })).filter(
+    (s) => s.shape === 'series',
+  );
+  const out: CustomSeriesApi[] = [];
+  for (const s of sources) {
+    if (s.type !== 'ingest' && s.type !== 'json_url') continue;
+    const stored = await listPoints(db, workspaceId, s.id, range);
+    const latest = await latestPoint(db, workspaceId, s.id);
+    out.push(
+      customSeriesApi(
+        { id: s.id, name: s.name, lane: s.lane, colour: s.colour, unit: s.unit, type: s.type },
+        stored.map((p) => ({ day: p.day, value: p.value })),
+        latest ? { day: latest.day, value: latest.value } : null,
+        range,
       ),
     );
   }

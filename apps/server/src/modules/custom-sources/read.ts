@@ -15,6 +15,9 @@ import {
   type FeedConfig,
   type GitPathConfig,
   type IncomingMark,
+  type JsonUrlConfig,
+  parseJsonPath,
+  readJsonNumber,
   type SyncPlan,
 } from '@kiln/core';
 import { LocalReadError } from '../../services/clone-reads.ts';
@@ -25,7 +28,7 @@ import {
   type Repository,
   withTimeout,
 } from '../../services/repositories.ts';
-import { type Exchange, safeGet } from '../../services/safe-fetch.ts';
+import { type Exchange, type SafeGetResult, safeGet } from '../../services/safe-fetch.ts';
 import type { Resolver } from '../../services/webhook-transport.ts';
 import { type HistorySource, open } from '../release-links/history.ts';
 import type { SyncState } from './store.ts';
@@ -230,7 +233,7 @@ export async function readSubjects(
 // Feed
 
 /**
- * The network of the feed reader. A feed address is chosen by a person (or comes from a CSV or a token that can write sources), so it goes through the same
+ * The network of the feed reader (and of the JSON reader, which goes through the same guard). A feed address is chosen by a person (or comes from a CSV or a token that can write sources), so it goes through the same
  * SSRF-safe GET as every other outbound address chosen from outside (services/safe-fetch.ts, docs/adr/0078-custom-sources.md): https only, the host is resolved
  * here and every address must be public, the connection goes to the checked address, at most `feedRedirects` redirects each fully re-checked, the answer is read
  * up to `feedBytes` and a longer one is a failure, the whole call has a time limit, no cookie and no credential is sent. A private address is never allowed.
@@ -242,6 +245,26 @@ export type FeedNet = {
 };
 
 export const FEED_USER_AGENT = 'Kiln feed reader (+https://github.com/akylas/kiln)';
+
+/** A failed outbound read as the code of the reader that made it (`feed_blocked`, `json_too_large`...): never the text of an error, never an address. */
+function netFailure(
+  reader: 'feed' | 'json',
+  got: Extract<SafeGetResult, { ok: false }>,
+): ReadFailure {
+  const reason =
+    got.kind === 'blocked' || got.kind === 'dns'
+      ? got.transient
+        ? ('unreachable' as const)
+        : ('blocked' as const)
+      : got.kind === 'too_large'
+        ? ('too_large' as const)
+        : got.kind === 'redirect'
+          ? ('redirect' as const)
+          : got.kind === 'status'
+            ? ('status' as const)
+            : ('unreachable' as const);
+  return { ok: false, code: `${reader}_${reason}` };
+}
 
 export type FeedRead =
   | {
@@ -273,21 +296,7 @@ export async function readFeed(
     ...(net.resolve ? { resolve: net.resolve } : {}),
     ...(net.exchange ? { exchange: net.exchange } : {}),
   });
-  if (!got.ok) {
-    const code: CustomErrorCode =
-      got.kind === 'blocked' || got.kind === 'dns'
-        ? got.transient
-          ? 'feed_unreachable'
-          : 'feed_blocked'
-        : got.kind === 'too_large'
-          ? 'feed_too_large'
-          : got.kind === 'redirect'
-            ? 'feed_redirect'
-            : got.kind === 'status'
-              ? 'feed_status'
-              : 'feed_unreachable';
-    return { ok: false, code };
-  }
+  if (!got.ok) return netFailure('feed', got);
   if (got.status === 304) return { ok: true, feed: null, state };
   let feed: ParsedFeed;
   try {
@@ -317,4 +326,41 @@ export function feedMarks(feed: ParsedFeed): IncomingMark[] {
     url: i.link,
     label: null,
   }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// A JSON address (docs/adr/0083-custom-series.md)
+
+export const JSON_USER_AGENT = 'Kiln JSON reader (+https://github.com/akylas/kiln)';
+
+export type JsonRead = { ok: true; value: number } | ReadFailure;
+
+/**
+ * Reads ONE number from a public JSON address, through the same outbound guard as the feed reader (`FeedNet`: https only, every address public, the connection goes
+ * to the checked address, at most `jsonRedirects` redirects each re-checked, no cookie or credential, `jsonBytes` at most and a longer answer is a failure, a time
+ * limit). The path is the dot path of the config (keys and array indexes only, never code). Every failure is a code.
+ */
+export async function readJsonUrl(net: FeedNet, config: JsonUrlConfig): Promise<JsonRead> {
+  // A stored config was checked on the way in; a path that is not one is read as a path that leads nowhere.
+  const path = parseJsonPath(config.path);
+  if (path === null) return { ok: false, code: 'json_path_missing' };
+  const got = await safeGet(config.url, {
+    allowHost: () => true,
+    maxBytes: CUSTOM_LIMITS.jsonBytes,
+    maxRedirects: CUSTOM_LIMITS.jsonRedirects,
+    timeoutMs: net.timeoutMs ?? 15_000,
+    accept: 'application/json',
+    userAgent: JSON_USER_AGENT,
+    ...(net.resolve ? { resolve: net.resolve } : {}),
+    ...(net.exchange ? { exchange: net.exchange } : {}),
+  });
+  if (!got.ok) return netFailure('json', got);
+  let document: unknown;
+  try {
+    document = JSON.parse(new TextDecoder('utf-8', { fatal: false }).decode(got.body));
+  } catch {
+    return { ok: false, code: 'json_not_json' };
+  }
+  const read = readJsonNumber(document, path);
+  return read.ok ? read : { ok: false, code: read.code };
 }

@@ -674,8 +674,8 @@ export async function deleteApp(
       input.id,
       input.workspaceId,
     ]);
-    // The outside sources of the app's Lifecycle and their marks (modules/custom-sources): marks first.
-    for (const table of ['custom_marks', 'custom_sources']) {
+    // The outside sources of the app's Lifecycle and their marks and points (modules/custom-sources): the rows that point at a source first.
+    for (const table of ['custom_marks', 'custom_points', 'custom_sources']) {
       await tx.execute(`DELETE FROM ${table} WHERE app_id = ? AND workspace_id = ?`, [
         input.id,
         input.workspaceId,

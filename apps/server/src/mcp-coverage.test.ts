@@ -115,8 +115,8 @@ const NOT_EXPOSED: Record<string, string[]> = {
     'getTestflightItem',
     'getTestflightScreenshots',
   ],
-  'custom sources: list_custom_sources has the sources, and the marks travel in get_app_lifecycle as `custom` events (a day with its count and first marks); the full mark list and its git titles are for the screens':
-    ['getCustomSource', 'listCustomMarks'],
+  'custom sources: list_custom_sources has the sources (a line’s count and latest point), the marks travel in get_app_lifecycle as `custom` events and the lines as its `customSeries`; the full mark and point lists and the git titles are for the screens':
+    ['getCustomSource', 'listCustomMarks', 'listCustomPoints'],
 };
 
 const reviewed = new Map<string, string>(
