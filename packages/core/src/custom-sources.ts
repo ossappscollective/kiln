@@ -1,5 +1,6 @@
 // Custom external sources of an app's Lifecycle (docs/adr/0078-custom-sources.md, phase L6): dated marks that come from outside Kiln (a website followed
-// through git, posts pushed in by a webhook or typed by a person, an RSS or Atom feed) so they can be read next to the store vitals.
+// through git, posts pushed in by a webhook or typed by a person, an RSS or Atom feed) so they can be read next to the store vitals. Phase L7
+// (docs/adr/0083-custom-series.md) adds numeric lines (a follower count) to the same model: their pure rules are in custom-series.ts.
 //
 // The rules, in one place and pure: the source model, the limits, the trailing window (the DATA RULE: saved data is not read again because it is old), the
 // subject and path filters of a git source, the day clusters, the mapping of marks to timeline events and the checks of what a person or a webhook sends.
@@ -7,18 +8,29 @@
 import { addDays, dateToDay, dayToMs, isIsoDate } from './analytics.ts';
 import type { TimelineEvent } from './timeline-events.ts';
 
-export const CUSTOM_SOURCE_TYPES = ['git_path', 'ingest', 'feed'] as const;
+export const CUSTOM_SOURCE_TYPES = ['git_path', 'ingest', 'feed', 'json_url'] as const;
 export type CustomSourceType = (typeof CUSTOM_SOURCE_TYPES)[number];
 export const isCustomSourceType = (v: unknown): v is CustomSourceType =>
   typeof v === 'string' && (CUSTOM_SOURCE_TYPES as readonly string[]).includes(v);
 
-/** `marks`: dated points (this phase). `series`: a numeric line such as followers (phase L7); reserved so a source needs no rewrite, nothing builds it yet. */
+/** `marks`: dated points (phase L6). `series`: a numeric line such as followers, one value a day (phase L7, docs/adr/0083-custom-series.md). */
 export const CUSTOM_SHAPES = ['marks', 'series'] as const;
 export type CustomShape = (typeof CUSTOM_SHAPES)[number];
+
+/** Which shape a type can have: `git_path` and `feed` read marks, `json_url` reads one number (a series), `ingest` takes either (the source says which). */
+export const shapeFits = (type: CustomSourceType, shape: CustomShape): boolean =>
+  shape === 'marks' ? type !== 'json_url' : type === 'ingest' || type === 'json_url';
+/** The shape a source of this type has when the person says nothing. */
+export const defaultShapeFor = (type: CustomSourceType): CustomShape =>
+  type === 'json_url' ? 'series' : 'marks';
 
 /** How a mark came to be stored. `git` and `feed` marks are read from outside and can be read again; `ingest`, `manual` and `csv` marks cannot. */
 export const CUSTOM_MARK_VIA = ['git', 'feed', 'ingest', 'manual', 'csv'] as const;
 export type CustomMarkVia = (typeof CUSTOM_MARK_VIA)[number];
+
+/** How a point of a series came to be stored: pushed (a webhook), typed, from a CSV file, or read from a JSON address (`poll`). */
+export const CUSTOM_POINT_VIA = ['ingest', 'manual', 'csv', 'poll'] as const;
+export type CustomPointVia = (typeof CUSTOM_POINT_VIA)[number];
 
 /** Lane colours: a token the web app maps to a theme-safe colour (never a CSS value from outside). */
 export const CUSTOM_COLOURS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'] as const;
@@ -49,6 +61,16 @@ export const CUSTOM_LIMITS = {
   csvBytes: 256 * 1024,
   /** Ingest rate: marks per source per hour (a limit on what a leaked token can write). */
   ingestPerHour: 600,
+  /** The short unit of a series (`followers`). */
+  unit: 16,
+  /** Series: points stored for one source (ten years of days; a source over the cap refuses new days and says so), and new points an hour (counted from the stored rows). */
+  pointsPerSource: 3660,
+  pointsPerHour: 600,
+  /** `json_url`: the body read, the redirects followed, the length of the dot path and its segments. */
+  jsonBytes: 256 * 1024,
+  jsonRedirects: 3,
+  jsonPath: 200,
+  jsonPathSegments: 10,
   /** Git: the most commits a first sync reads, and the most one incremental read lists. */
   gitFirstCommits: 5000,
   gitCommits: 1000,
@@ -57,6 +79,22 @@ export const CUSTOM_LIMITS = {
   feedBytes: 1024 * 1024,
   feedRedirects: 3,
 } as const;
+
+export type IngestRoom = 'ok' | 'rate_limited' | 'source_full';
+
+/**
+ * Can a source take `fresh` new marks or points? `recent` are the ones it took in the last hour and `stored` all it holds (both counted from the stored rows, so a
+ * retry of what is already stored costs nothing). The hour's limit is checked first: a leaked token cannot fill a source faster than `perHour`, and a source at its
+ * ceiling stops taking new ones (what is stored is never dropped to make room).
+ */
+export function checkIngestRoom(
+  counts: { stored: number; recent: number; fresh: number },
+  limits: { perHour: number; total: number },
+): IngestRoom {
+  if (counts.recent + counts.fresh > limits.perHour) return 'rate_limited';
+  if (counts.stored + counts.fresh > limits.total) return 'source_full';
+  return 'ok';
+}
 
 /**
  * The trailing window of a type: the days back that may still change. Git rewrites history (a force push, a rebase) a few days back; a feed edits a
@@ -67,11 +105,20 @@ export const CUSTOM_WINDOW_DAYS: Readonly<Record<CustomSourceType, number>> = {
   git_path: 7,
   feed: 3,
   ingest: 0,
+  // A series source writes only the day it is read on; the days behind it are final.
+  json_url: 0,
 };
+/** Does the type read a window of days again (so a person may set its length)? Pushed and one-number sources have none. */
+export const hasTrailingWindow = (type: CustomSourceType): boolean =>
+  type === 'git_path' || type === 'feed';
 export const CUSTOM_MAX_WINDOW_DAYS = 30;
 
-/** A source is watched by default when a person or a tool wrote the mark on purpose (ingest, manual); git and feed are noisy (one commit per fix), so off. */
-export const defaultWatchFor = (type: CustomSourceType): boolean => type === 'ingest';
+/**
+ * A source is watched by default when a person or a tool wrote the mark on purpose (ingest, manual); git and feed are noisy (one commit per fix), so off.
+ * A series is context, never an event: it has no watch.
+ */
+export const defaultWatchFor = (type: CustomSourceType, shape: CustomShape = 'marks'): boolean =>
+  type === 'ingest' && shape === 'marks';
 
 /** Why a read of a source failed, as a code (never the text of an error): the screens write the sentence. */
 export const CUSTOM_ERROR_CODES = [
@@ -86,6 +133,14 @@ export const CUSTOM_ERROR_CODES = [
   'feed_too_large',
   'feed_not_a_feed',
   'feed_redirect',
+  'json_blocked',
+  'json_unreachable',
+  'json_status',
+  'json_too_large',
+  'json_not_json',
+  'json_redirect',
+  'json_path_missing',
+  'json_not_a_number',
   'rate_limited',
   'timeout',
   'unexpected',
@@ -237,10 +292,43 @@ export type GitPathConfig = {
   subjectFilter: string | null;
 };
 export type FeedConfig = { url: string };
+/** `json_url`: a public https address that answers JSON, and the dot path of the ONE number to read (`followers.count`, `data.0.total`). */
+export type JsonUrlConfig = { url: string; path: string };
 export type IngestConfig = Record<string, never>;
-export type CustomConfig = GitPathConfig | FeedConfig | IngestConfig;
+export type CustomConfig = GitPathConfig | FeedConfig | JsonUrlConfig | IngestConfig;
 
 export type ConfigIssue = { path: string; code: string };
+
+/** One step of a JSON path: a key of an object, or an index of an array. */
+export type JsonPathSegment = string | number;
+
+const JSON_KEY = /^[A-Za-z0-9_-]{1,50}$/;
+const JSON_INDEX = /^(?:0|[1-9]\d{0,5})$/;
+/** Names that only exist to reach the prototype chain: never a key of someone's JSON. */
+const JSON_FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * The dot path of a `json_url` source: `a.b.0.c`. A segment is a key (letters, digits, `_` and `-`) or an array index (`0`, `12`). Nothing else: no wildcard,
+ * no filter, no bracket, no quoting, no expression, no `..`; at most 10 segments and 200 characters. Null when the path is not one.
+ */
+export function parseJsonPath(raw: string): JsonPathSegment[] | null {
+  if (raw.length === 0 || raw.length > CUSTOM_LIMITS.jsonPath) return null;
+  const parts = raw.split('.');
+  if (parts.length > CUSTOM_LIMITS.jsonPathSegments) return null;
+  const out: JsonPathSegment[] = [];
+  for (const part of parts) {
+    if (JSON_INDEX.test(part)) out.push(Number(part));
+    // A number that is not an index (`01`, `1234567`) is neither an index nor a key: refused, never guessed.
+    else if (
+      JSON_KEY.test(part) &&
+      !/^\d+$/.test(part) &&
+      !JSON_FORBIDDEN_KEYS.has(part.toLowerCase())
+    )
+      out.push(part);
+    else return null;
+  }
+  return out;
+}
 
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
 
@@ -257,8 +345,9 @@ export function commitQualifies(
 }
 
 /**
- * Checks and normalises the config a person sent for a type. Returns the config as it is stored (no secrets: a feed URL with a password is refused, a
- * private feed needs a token the project does not store) or the issues by field. The feed URL's host is checked again by the fetcher (SSRF), not here.
+ * Checks and normalises the config a person sent for a type. Returns the config as it is stored (no secrets: a feed or JSON URL with a password is refused, a
+ * private one needs a token the project does not store) or the issues by field. The URL's host is checked again by the fetcher (SSRF), not here. A series'
+ * unit is not config (it is a column of the source), and a pushed source has none.
  */
 export function checkConfig(
   type: CustomSourceType,
@@ -267,7 +356,7 @@ export function checkConfig(
   const input = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const issues: ConfigIssue[] = [];
   if (type === 'ingest') return { ok: true, config: {} };
-  if (type === 'feed') {
+  if (type === 'feed' || type === 'json_url') {
     const url = typeof input.url === 'string' ? input.url.trim() : '';
     let parsed: URL | null = null;
     try {
@@ -284,7 +373,11 @@ export function checkConfig(
       issues.push({ path: 'url', code: 'invalid_url' });
     else if (parsed.username !== '' || parsed.password !== '')
       issues.push({ path: 'url', code: 'url_has_credentials' });
-    return issues.length > 0 ? { ok: false, issues } : { ok: true, config: { url } };
+    if (type === 'feed')
+      return issues.length > 0 ? { ok: false, issues } : { ok: true, config: { url } };
+    const path = typeof input.path === 'string' ? input.path.trim() : '';
+    if (parseJsonPath(path) === null) issues.push({ path: 'path', code: 'invalid_json_path' });
+    return issues.length > 0 ? { ok: false, issues } : { ok: true, config: { url, path } };
   }
   const paths: string[] = [];
   const rawPaths = Array.isArray(input.paths) ? input.paths : [];

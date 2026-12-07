@@ -66,7 +66,7 @@ test('the window: a first sync and a forced refresh read everything, an incremen
       from: '2026-10-31',
     },
   );
-  assert.deepEqual(CUSTOM_WINDOW_DAYS, { git_path: 7, feed: 3, ingest: 0 });
+  assert.deepEqual(CUSTOM_WINDOW_DAYS, { git_path: 7, feed: 3, ingest: 0, json_url: 0 });
 });
 
 test('older than the window is final, a full read is not', () => {
