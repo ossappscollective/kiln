@@ -28,6 +28,7 @@ Each area has a page in the repository with its routes, permissions and the limi
 - [ASO](../../docs/api/aso.md), [competitor reviews](../../docs/api/competitor-reviews.md) and [ratings](../../docs/api/ratings.md)
 - [Reviews](../../docs/api/reviews.md) and [review summaries](../../docs/api/review-summary.md)
 - [Analytics](../../docs/api/analytics.md), [insights](../../docs/api/insights.md), [timeline](../../docs/api/timeline.md) and [reports](../../docs/api/reports.md)
+- [Lifecycle](../../docs/api/lifecycle.md), [watches](../../docs/api/watches.md), [custom sources](../../docs/api/custom-sources.md) (marks and number lines) and the [error tracker](../../docs/api/error-tracker.md)
 - [RevenueCat](../../docs/api/revenuecat.md) and [in-app products](../../docs/api/products.md)
 - [EAS builds](../../docs/api/eas-builds.md), [EAS Update](../../docs/api/eas-update.md) and [CI](../../docs/api/ci.md)
 - [Alerts](../../docs/api/alerts.md), [events](../../docs/api/events.md) and [webhooks](../../docs/api/webhooks.md)
