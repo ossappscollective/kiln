@@ -26,7 +26,9 @@ Answer: `app`, `from`, `to`, `days`, `series`, `missing`, `setup`, `events`, `tr
   per day), with `source: error_tracker`, `delayDays: 0` and notes (`tracker_sdk_only`, `tracker_events_not_a_rate`, `tracker_events_counted`, `tracker_all_events`). It is its own line, **never merged with `crash`**, and is never in `missing`. `events` also holds
   `tracker_issue` (a new issue above the volume bar, with `tracker`: `issueId`, `shortId`, `level`, `status`, `events`, `users` (null when not reported), `firstSeen`, `lastSeen`, `firstRelease`, `firstReleaseVersion`, `permalink`; the event's `title` is the issue title,
   **untrusted text**) and `tracker_release` (a release only the tracker knows; `dateSource: tracker`) and `custom` (marks from outside Kiln, one event per source and day: `origin: 'custom'`, `id` `c:<sourceId>:<day>`, `title` the first mark's (**untrusted**, null for a git mark), and `custom`: `sourceId`, `sourceName` (**untrusted**), `sourceType`, `lane`, `colour`, `count`, `url`, `markLabel`, `items` (the first five), `outside: true`, `watch`; docs/api/custom-sources.md, docs/adr/0078-custom-sources.md). The answer's `tracker` block: `state` (`not_connected`, `waiting`, `ready`, `error`), `backend`, `projectName`, `environment`, `crashKind`, `lastSuccessAt`,
-  `lastError` (a code), `lastSeriesDay`, `capabilities` and `versionSplit` (the top four store versions of the tracker vital).
+  `lastError` (a code), `lastSeriesDay`, `capabilities`, `versionSplit` (the top four store versions of the tracker vital) and `topIssues`
+  (`tracker_crash_events` only: per day the biggest three issues, `{ issueId, shortId, title (UNTRUSTED TEXT, 120 characters), events }`, read from the stored events per
+  day of the biggest new issues ([ADR 0079](../adr/0079-tracker-daily-counts.md)); what is KNOWN of a day, not all of it, and issues can overlap; the tooltip of the line shows them).
 
 ## The rules
 

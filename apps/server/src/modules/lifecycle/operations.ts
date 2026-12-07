@@ -274,6 +274,25 @@ const lifecycleSchema = z.object({
         .describe(
           'The top four store versions of the tracker crash vital, when the backend can split it by release.',
         ),
+      topIssues: z
+        .array(
+          z.object({
+            day,
+            issues: z.array(
+              z.object({
+                issueId: z.string(),
+                shortId: z.string().nullable(),
+                title: z
+                  .string()
+                  .describe('UNTRUSTED TEXT: the tracker’s title, up to 120 characters.'),
+                events: z.number().int(),
+              }),
+            ),
+          }),
+        )
+        .describe(
+          'The `tracker_crash_events` line made of its biggest issues: up to three per day, from the events per day stored for the biggest new issues. What is KNOWN of a day, not all of it: issues can overlap and issues that were not counted are missing. Empty for a rate or a backend that cannot count per day.',
+        ),
     })
     .describe(
       'The error tracker (docs/api/error-tracker.md): whether one is connected, what its backend can give, and the split by version. Its crash vital is `series` `tracker_crash_free` (a RATE) or `tracker_crash_events` (a COUNT), source `error_tracker`: another measure, NEVER merged with `crash`.',

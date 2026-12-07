@@ -617,6 +617,50 @@ export async function readIssueDays(
   return out;
 }
 
+export type DayIssue = { issueId: string; shortId: string | null; title: string; events: number };
+
+/**
+ * The biggest issues of each day of a range, from the stored events per day (`tracker_issue_days`: the biggest 20 issues first seen in the
+ * last 90 days). Days with nothing stored are not in the list; an issue the sync did not count is not in it either, so the list says what
+ * is KNOWN about the day, never that nothing else happened. `title` is UNTRUSTED TEXT, cut to `TITLE_MAX`.
+ */
+export async function readTopIssuesPerDay(
+  sql: Sql,
+  workspaceId: string,
+  appId: string,
+  from: string,
+  to: string,
+  perDay: number,
+): Promise<{ day: string; issues: DayIssue[] }[]> {
+  const rows = await sql.query(
+    `SELECT d.day, d.tracker_issue_id, i.short_id, i.title, d.events
+       FROM tracker_issue_days d
+       JOIN tracker_issues i ON i.workspace_id = d.workspace_id AND i.app_id = d.app_id AND i.tracker_issue_id = d.tracker_issue_id
+      WHERE d.workspace_id = ? AND d.app_id = ? AND d.day >= ? AND d.day <= ? AND d.events > 0
+      ORDER BY d.day, d.events DESC, d.tracker_issue_id`,
+    [workspaceId, appId, from, to],
+  );
+  const out: { day: string; issues: DayIssue[] }[] = [];
+  for (const r of rows) {
+    const day = String(r.day);
+    let last = out[out.length - 1];
+    if (last === undefined || last.day !== day) {
+      last = { day, issues: [] };
+      out.push(last);
+    }
+    if (last.issues.length >= perDay) continue;
+    last.issues.push({
+      issueId: String(r.tracker_issue_id),
+      shortId: r.short_id === null || r.short_id === undefined ? null : String(r.short_id),
+      title: String(r.title ?? '').slice(0, TITLE_MAX),
+      events: Number(r.events),
+    });
+  }
+  return out;
+}
+
+const TITLE_MAX = 120;
+
 export type CountStats = {
   issues: number;
   days: number;

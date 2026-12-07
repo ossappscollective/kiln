@@ -120,6 +120,13 @@ export type LifecycleTrackerApi = {
     metric: 'tracker_crash_free' | 'tracker_crash_events';
     versions: { version: string; points: { date: string; value: number | null }[] }[];
   } | null;
+  /** The biggest issues of each day of the crash EVENTS line (up to three; what is known of the day, not all of it). `title` is UNTRUSTED TEXT. */
+  topIssues?:
+    | {
+        day: string;
+        issues: { issueId: string; shortId: string | null; title: string; events: number }[];
+      }[]
+    | undefined;
 };
 
 export type LifecycleApi = {
@@ -906,6 +913,26 @@ export function tooltipRows(
     });
   }
   return rows;
+}
+
+export type TooltipIssue = { id: string; title: string; events: string };
+
+/**
+ * The biggest issues behind the crash events line on one day, for the tooltip: only while that line is shown, only for a day the sync counted
+ * issues for. They are what is KNOWN of the day (the biggest new issues the tracker counted per day), so the tooltip says "Biggest issues".
+ */
+export function tooltipIssues(
+  api: Pick<LifecycleApi, 'tracker'>,
+  day: string,
+  shown: ReadonlySet<LifecycleMetricId>,
+): TooltipIssue[] {
+  if (!shown.has('tracker_crash_events')) return [];
+  const found = (api.tracker?.topIssues ?? []).find((d) => d.day === day);
+  return (found?.issues ?? []).map((i) => ({
+    id: i.issueId,
+    title: i.title.trim() === '' ? (i.shortId ?? i.issueId) : i.title,
+    events: t('lifecycle:tooltip.issueEvents', { count: i.events }),
+  }));
 }
 
 export type TableData = { headers: string[]; rows: { day: string; cells: string[] }[] };

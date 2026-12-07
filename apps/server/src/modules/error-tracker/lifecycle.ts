@@ -35,6 +35,12 @@ export type TrackerLifecycleView = {
   lastSeriesDay: string | null;
   capabilities: TrackerCapabilities | null;
   versionSplit: TrackerVersionSplit | null;
+  /**
+   * The biggest issues of each day of the crash EVENTS vital, from the stored events per day of the biggest new issues: what the line's rise is made of. Empty for a rate
+   * (crash free), a backend that cannot count per day and days nothing was stored for. The list is what is KNOWN of a day; issues can overlap (one crash, two groups).
+   * `title` is UNTRUSTED TEXT.
+   */
+  topIssues: { day: string; issues: store.DayIssue[] }[];
 };
 
 export type TrackerLifecycle = {
@@ -55,7 +61,11 @@ const NOT_CONNECTED: TrackerLifecycleView = {
   lastSeriesDay: null,
   capabilities: null,
   versionSplit: null,
+  topIssues: [],
 };
+
+/** How many issues a day names in the tooltip of the crash events line. */
+const TOP_ISSUES_PER_DAY = 3;
 
 const notesFor = (backend: store.TrackerLink['backend']): LifecycleNoteCode[] =>
   backend === 'glitchtip'
@@ -94,6 +104,17 @@ export async function readTrackerForLifecycle(
       };
     }
   }
+  const topIssues =
+    drawn && metric === 'crash_events'
+      ? await store.readTopIssuesPerDay(
+          sql,
+          input.workspaceId,
+          input.appId,
+          input.from,
+          input.to,
+          TOP_ISSUES_PER_DAY,
+        )
+      : [];
   // The markers run to the last day of the range, today included: the tracker's data is fresh, unlike the store's.
   const { events, details } = await trackerEvents(sql, input.workspaceId, input.appId, {
     from: input.from,
@@ -114,6 +135,7 @@ export async function readTrackerForLifecycle(
       lastSeriesDay: link.lastSeriesDay,
       capabilities: link.capabilities,
       versionSplit,
+      topIssues,
     },
   };
 }

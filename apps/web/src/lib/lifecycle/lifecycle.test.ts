@@ -40,6 +40,7 @@ import {
   stepDay,
   tableData,
   tickText,
+  tooltipIssues,
   tooltipRows,
   valueText,
   verdictTone,
@@ -788,4 +789,41 @@ test('an outside event is shown when its source is on; the same weeks name outsi
     /3 commits in Name of s2/,
     'a git day has no stored title: the count and the source',
   );
+});
+
+test('the tooltip names the biggest issues of a day, only while the crash events line is shown and only for a counted day', () => {
+  const api = {
+    tracker: {
+      topIssues: [
+        {
+          day: '2026-12-04',
+          issues: [
+            {
+              issueId: '1',
+              shortId: 'SCAN-1',
+              title: "TypeError: Cannot read properties of undefined (reading 'map')",
+              events: 35,
+            },
+            { issueId: '2', shortId: 'SCAN-2', title: '  ', events: 1 },
+          ],
+        },
+      ],
+    },
+  } as unknown as Parameters<typeof tooltipIssues>[0];
+  const on = new Set<LifecycleMetricId>(['tracker_crash_events']);
+  assert.deepEqual(
+    tooltipIssues(api, '2026-12-04', on).map((i) => [i.title, i.events]),
+    [
+      ["TypeError: Cannot read properties of undefined (reading 'map')", '35 events'],
+      ['SCAN-2', '1 event'],
+    ],
+    'an issue with no title is its short id',
+  );
+  assert.deepEqual(tooltipIssues(api, '2026-12-03', on), [], 'a day with none counted');
+  assert.deepEqual(
+    tooltipIssues(api, '2026-12-04', new Set<LifecycleMetricId>(['rating'])),
+    [],
+    'the line is hidden',
+  );
+  assert.deepEqual(tooltipIssues({}, '2026-12-04', on), [], 'no tracker block');
 });

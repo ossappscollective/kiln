@@ -33,6 +33,7 @@
     stepDay,
     TOOLTIP_EVENTS,
     tickText,
+    tooltipIssues,
     tooltipRows,
     worseMark,
   } from '../../lib/lifecycle/lifecycle.ts';
@@ -175,6 +176,7 @@
   }
 
   const rows = $derived(hover === null ? [] : tooltipRows(api, hover, shown));
+  const issues = $derived(hover === null ? [] : tooltipIssues(api, dates[hover] ?? '', shown));
   const hoverEvents = $derived(hover === null ? [] : dayEvents(hover));
   const flip = $derived(hover !== null && x(hover) > width * 0.58);
   const spoken = $derived(
@@ -281,6 +283,14 @@
           </li>
         {/each}
       </ul>
+      {#if issues.length > 0}
+        <div class="issues" data-testid="tip-issues">
+          <span class="issues-head">{t('lifecycle:tooltip.topIssues')}</span>
+          <ul>
+            {#each issues as i (i.id)}<li><span class="issue-title">{i.title}</span> <span class="val tabular">{i.events}</span></li>{/each}
+          </ul>
+        </div>
+      {/if}
       {#if hoverEvents.length > 0}
         <ul class="events">
           {#each hoverEvents.slice(0, TOOLTIP_EVENTS) as e (e.id)}<li>{eventLine(e)}</li>{/each}
@@ -442,6 +452,30 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
+  }
+
+  .tip .issues {
+    padding-top: var(--space-1);
+    margin-top: var(--space-2);
+    border-top: 1px solid var(--line);
+  }
+
+  .tip .issues-head {
+    font-size: var(--text-xs);
+    color: var(--muted);
+  }
+
+  .tip .issues li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .tip .issue-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
   }
 
   .tip .events {

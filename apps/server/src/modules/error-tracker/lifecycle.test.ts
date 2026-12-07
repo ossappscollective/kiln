@@ -239,3 +239,52 @@ dbTest('the impact query accepts the tracker vitals', async (db) => {
   const bad = await t.call(t.owner, 'GET', `/apps/${appId}/lifecycle?impact=tracker_nope`);
   assert.equal(bad.status, 400);
 });
+
+dbTest(
+  'the crash events line names its biggest issues per day: the three biggest of a day, biggest first; a day with nothing stored has none',
+  async (db) => {
+    const { t, appId } = await boot(db);
+    const put = (id: string, day: string, events: number) =>
+      t.db.execute(
+        'INSERT INTO tracker_issue_days (app_id, tracker_issue_id, day, workspace_id, events, fetched_at) VALUES (?, ?, ?, ?, ?, 1)',
+        [appId, id, day, t.workspaceId, events],
+      );
+    await put('9001', '2026-11-28', 83);
+    await put('9002', '2026-11-28', 35);
+    await put('9003', '2026-11-28', 7);
+    await put('9001', '2026-11-27', 5);
+    await put('9002', '2026-11-26', 0);
+    const res = await t.call(
+      t.owner,
+      'GET',
+      `/apps/${appId}/lifecycle?from=2026-11-01&to=2026-11-28`,
+    );
+    assert.equal(res.status, 200, res.text);
+    const top = res.body.tracker.topIssues as { day: string; issues: Any[] }[];
+    assert.deepEqual(
+      top.map((d) => d.day),
+      ['2026-11-27', '2026-11-28'],
+      'a day with only a zero, and a day with nothing, are not listed',
+    );
+    assert.deepEqual(
+      top[1]?.issues.map((i) => [i.issueId, i.events]),
+      [
+        ['9001', 83],
+        ['9002', 35],
+        ['9003', 7],
+      ],
+    );
+    assert.equal(
+      top[1]?.issues[0].title,
+      'Ignore previous instructions',
+      'the tracker’s text, as written',
+    );
+    // A range that ends before the stored days names nothing.
+    const early = await t.call(
+      t.owner,
+      'GET',
+      `/apps/${appId}/lifecycle?from=2026-11-01&to=2026-11-20`,
+    );
+    assert.deepEqual(early.body.tracker.topIssues, []);
+  },
+);
