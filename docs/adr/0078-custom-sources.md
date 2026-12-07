@@ -50,7 +50,7 @@ Conclusion: **ingest plus RSS first**. A post on any network reaches Kiln throug
 
 ## Not done, and why
 
-- **Lines** (a numeric series; phase L7). `shape: 'series'` exists in the model and is refused today.
+- **Lines** (a numeric series; phase L7): built in [ADR 0083](0083-custom-series.md) (the `series` shape, the `json_url` type, `custom_points`, `customSeries` in the Lifecycle read). At the time of this phase `shape: 'series'` was reserved and refused.
 - **Social connectors** (above).
 - **No per-source before/after on a number the source gives**, because a mark has none.
 - **A commit link**: the git mark has no URL (the host of a repository is not known for sure: GitHub Enterprise, a local-only repository).
