@@ -223,7 +223,6 @@
   "fixup.dropped.identical": "El repositorio ya tiene el texto de la tienda.",
   "fixup.dropped.missingInStore": "La tienda ya no tiene valor para él.",
   "fixup.dropped.other": "No se puede importar ahora mismo.",
-  "fixup.dropped.overLimit": "El texto de la tienda supera su límite, así que no se importó.",
   "fixup.dropped.repoAhead": "El repositorio cambió después de coincidir con la tienda, así que importar lo desharía.",
   "fixup.field.added": "Nuevo en la importación",
   "fixup.field.dropped": "Excluido",

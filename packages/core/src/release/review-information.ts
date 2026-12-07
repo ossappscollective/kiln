@@ -200,6 +200,8 @@ export type ReviewSourceCandidate = {
   versionString: string | null;
   state: string;
   editable: boolean;
+  /** When the store created the version record (ms), when it says: the order of two versions of one kind, before their numbers. */
+  createdAt?: number | null | undefined;
 };
 
 const LIVE_STATES = ['READY_FOR_SALE', 'READY_FOR_DISTRIBUTION'];
@@ -212,14 +214,18 @@ const rank = (v: ReviewSourceCandidate): number =>
 
 /**
  * The versions to look at for a detail to carry over, best first: the live one (ready for distribution), then the other versions that
- * cannot be edited, then the editable ones (a rejected version), each group newest version first. The target itself is left out. At
- * most `MAX_REVIEW_SOURCES`.
+ * cannot be edited, then the editable ones (a rejected version), each group newest first: by the time the store made the version when both
+ * have one (an old `115.1` beside the live `2.0.1` is not the newest), else by version number. The target itself is left out. At most
+ * `MAX_REVIEW_SOURCES`.
  */
 export function reviewSourceOrder(
   versions: readonly ReviewSourceCandidate[],
   targetId: string,
 ): ReviewSourceCandidate[] {
   const newer = (a: ReviewSourceCandidate, b: ReviewSourceCandidate): number => {
+    const ta = a.createdAt ?? null;
+    const tb = b.createdAt ?? null;
+    if (ta !== null && tb !== null && ta !== tb) return tb - ta;
     const ad = a.versionString !== null && isDottedVersion(a.versionString);
     const bd = b.versionString !== null && isDottedVersion(b.versionString);
     if (ad && bd)

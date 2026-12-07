@@ -13,6 +13,7 @@
   import type { BoardCard } from '../../lib/dashboard.ts';
   import { fullTime, timeAgo } from '../../lib/format.ts';
   import type { PendingLine } from '../../lib/pending.ts';
+  import { testingTrackOf } from '../../lib/play-live.ts';
   import { appAddress } from '../../lib/app-scope.ts';
   import { appHref, trackLabel } from '../../lib/portfolio.ts';
   import { dueText, rolloutBadge } from '../../lib/release.ts';
@@ -29,7 +30,8 @@
   const uid = $props.id();
   const due = $derived(card.due ? dueText(card.due) : null);
   const rollout = $derived(rolloutBadge(card.rollout));
-  const showTrack = $derived(card.track !== null && !isProductionTrack(card.track));
+  const testingTrack = $derived(testingTrackOf(card));
+  const showTrack = $derived(card.track !== null && !isProductionTrack(card.track) && testingTrack === null);
 </script>
 
 <article class="card-box" class:blocked={card.blocked !== null} aria-labelledby="{uid}-name">
@@ -48,7 +50,7 @@
     {#if card.planned}
       <Badge icon={toneIcon('neutral')}>{t('app:board.planned')}</Badge>
     {:else}
-      <ReleaseStatus status={card.status} rawState={card.rawState ?? undefined} rolloutFraction={card.rolloutFraction} />
+      <ReleaseStatus status={card.status} rawState={card.rawState ?? undefined} rolloutFraction={card.rolloutFraction} {testingTrack} />
     {/if}
     <PendingChip line={pending} href={appAddress(card.appId, 'pending')} />
   </div>

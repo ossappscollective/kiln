@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import {
   AppStoreConnectConnector,
   appleScope,
+  type CurrentVersionRelease,
   connectorFactory,
+  fetchCurrentVersionRelease,
   GooglePlayConnector,
   isPlayPackageName,
   redactSecrets,
@@ -18,14 +20,17 @@ import {
   type ActorType,
   byFamily,
   compareBuildNumbers,
+  type DateSource,
   SYNC_ERROR_MAX_CHARS as MAX_ERROR_LENGTH,
   needsStoreAppId,
+  newestMadeFirst,
   PLATFORM_META,
   PLATFORMS,
   type Platform,
   parsePlatform,
   platformLabel,
   type ReleaseState,
+  releaseDay,
   type StoreCredentialKind,
   supports,
 } from '@kiln/core';
@@ -39,6 +44,7 @@ import { deleteProposalStates } from '../modules/listing/asset-proposal.ts';
 import { deleteListingData, syncListing } from '../modules/listing/live.ts';
 import { recordAppliedChangeSets } from '../modules/listing/repo.ts';
 import { deleteAppRuns } from '../modules/publish/publish-runs.ts';
+import { datedLinks } from '../modules/release-links/store.ts';
 import { deleteReviewData } from '../modules/reviews/service.ts';
 import { deleteAppAppearance } from './app-appearance.ts';
 import { deleteAppIcon } from './app-icon-store.ts';
@@ -48,8 +54,8 @@ import { recordAudit } from './audit.ts';
 import { emitCacheEvent } from './cache-registry.ts';
 import { useCredentialSecret } from './credentials.ts';
 import { recordSyncEvents, releaseStatusChanges } from './events.ts';
+import { jobProgress, reportFailure, sourceOf } from './job-progress.ts';
 import { type Failure, failure, type Outcome } from './repositories.ts';
-import { syncActivity } from './sync-pipeline.ts';
 
 type Actor = { type: ActorType; id: string };
 
@@ -95,7 +101,23 @@ export type AppsContext = {
   connectorFactory: StoreConnectorFactory;
   /** Longest one sync may take. Default 60 seconds. */
   timeoutMs: number;
+  /** The public iTunes lookup of the current App Store version (its release date). Null or absent: off (tests); production passes the real one. */
+  currentVersionLookup?: CurrentVersionLookup | null;
 };
+
+/** What a lookup of the version on sale answers (the connector's `fetchCurrentVersionRelease`; a fake in tests). */
+export type CurrentVersionLookup = (input: {
+  appStoreId: string;
+  country: string;
+  platform?: 'ios' | 'macos';
+  fetch?: typeof fetch;
+}) => Promise<CurrentVersionRelease | undefined>;
+
+export const defaultCurrentVersionLookup: CurrentVersionLookup = (input) =>
+  fetchCurrentVersionRelease(input);
+
+/** The storefront whose lookup dates the current version (the one the store-wide rating reads too). */
+const LOOKUP_COUNTRY = 'US';
 
 // ---------------------------------------------------------------------------------------------
 // Rows
@@ -143,8 +165,15 @@ export type AppRelease = {
   rolloutFraction: number | null;
   versionCodes: string[] | null;
   storeUpdatedAt: number | null;
-  /** When this server first saw the release in its current state (the store gives no release date on Google Play). */
+  /** When this server first saw the release in its current state: when a sync noticed it, not when it went out. */
   statusSince: number | null;
+  /** A real release date the store API gave (an App Store phased release's start, the iTunes lookup's date of the current version). Null: it gave none. */
+  releasedAt: number | null;
+  /**
+   * The day the release went out and where that came from (`releaseDay`): the store's `releasedAt`, else the date of the linked git tag, else the
+   * day this server first saw it live (`approximate`). Null for a release that is not live or rolling out.
+   */
+  date: ReleaseDated | null;
   /**
    * Google Play: when this server sent the release to Google (a release started from here, in the last 7 days, for these version
    * codes in this track). Google Play does not report the review state through its API, so this is all that is known: a release
@@ -214,6 +243,9 @@ const parseDetails = (raw: unknown): Details => {
   }
 };
 
+/** The day a release went out, where it came from, and whether it is only the day Kiln first saw it (`first_seen`). */
+export type ReleaseDated = { day: string; source: DateSource; approximate: boolean };
+
 const toRelease = (r: Row): AppRelease => {
   const details = parseDetails(r.details_json);
   return {
@@ -229,6 +261,8 @@ const toRelease = (r: Row): AppRelease => {
     versionCodes: Array.isArray(details.versionCodes) ? details.versionCodes.map(String) : null,
     storeUpdatedAt: mapOrNull(r.store_updated_at, Number),
     statusSince: mapOrNull(r.status_since, Number),
+    releasedAt: mapOrNull(r.released_at, Number),
+    date: null,
     syncedAt: Number(r.synced_at),
   };
 };
@@ -270,18 +304,43 @@ export async function listAppReleases(
 ): Promise<AppRelease[]> {
   const rows = await sql.query(
     `SELECT id, app_id, platform, version, track, build, status, raw_state, details_json,
-            store_updated_at, status_since, synced_at
+            store_updated_at, status_since, released_at, synced_at
        FROM app_releases WHERE app_id = ? AND workspace_id = ? ORDER BY track, version, id`,
     [appId, workspaceId],
   );
   const sent = await releasesSentHere(sql, workspaceId, appId);
+  const first = rows[0] ? oneOf(rows[0].platform, PLATFORMS, 'platform') : undefined;
+  const tagAt = new Map(
+    first === undefined
+      ? []
+      : (await datedLinks(sql, workspaceId, appId, first)).map((l) => [l.version, l.tagAt]),
+  );
   return rows.map((r) => {
     const release = toRelease(r);
-    if (!supports(release.platform, 'releaseTracks')) return release;
-    const overlay = sentOverlay(sent, release);
-    if (overlay.sentForReviewAt === null) return release;
-    return { ...release, status: overlay.status, sentForReviewAt: overlay.sentForReviewAt };
+    const overlaid = !supports(release.platform, 'releaseTracks')
+      ? release
+      : (() => {
+          const overlay = sentOverlay(sent, release);
+          return overlay.sentForReviewAt === null
+            ? release
+            : { ...release, status: overlay.status, sentForReviewAt: overlay.sentForReviewAt };
+        })();
+    return { ...overlaid, date: releaseDated(overlaid, tagAt.get(overlaid.version) ?? null) };
   });
+}
+
+/** The date of a release that is out (live or rolling out): store date, else tag, else the day it was first seen. Null for any other state. */
+function releaseDated(
+  release: Pick<AppRelease, 'status' | 'releasedAt' | 'statusSince' | 'syncedAt'>,
+  tagAt: number | null,
+): ReleaseDated | null {
+  if (release.status !== 'live' && release.status !== 'rolling_out') return null;
+  const dated = releaseDay({
+    storeAt: release.releasedAt,
+    tagAt,
+    firstSeenAt: release.statusSince ?? release.syncedAt,
+  });
+  return dated ? { ...dated, approximate: dated.source === 'first_seen' } : null;
 }
 
 /**
@@ -551,6 +610,22 @@ export async function deleteApp(
       input.id,
       input.workspaceId,
     ]);
+    // The link to the app's error tracker project and what it gave (modules/error-tracker; the daily numbers go with the analytics rows).
+    for (const table of [
+      'app_tracker_links',
+      'tracker_issues',
+      'tracker_issue_days',
+      'tracker_releases',
+    ]) {
+      await tx.execute(`DELETE FROM ${table} WHERE app_id = ? AND workspace_id = ?`, [
+        input.id,
+        input.workspaceId,
+      ]);
+    }
+    await tx.execute(
+      "DELETE FROM analytics_daily WHERE app_id = ? AND workspace_id = ? AND source = 'error_tracker'",
+      [input.id, input.workspaceId],
+    );
     // The cached EAS builds and submissions of the app (modules/eas/status.ts).
     for (const table of ['eas_builds', 'eas_submissions', 'eas_updates', 'eas_status_sync']) {
       await tx.execute(`DELETE FROM ${table} WHERE app_id = ? AND workspace_id = ?`, [
@@ -583,6 +658,29 @@ export async function deleteApp(
       input.id,
       input.workspaceId,
     ]);
+    // Which tag, build and commit are one release of the app (modules/release-links): ids and shas only.
+    await tx.execute('DELETE FROM release_links WHERE app_id = ? AND workspace_id = ?', [
+      input.id,
+      input.workspaceId,
+    ]);
+    // The watches of the app's changes and what they read (modules/watches): children first.
+    for (const table of ['watch_checkpoint_metrics', 'watch_checkpoints', 'watch_subjects']) {
+      await tx.execute(
+        `DELETE FROM ${table} WHERE watch_id IN (SELECT id FROM watches WHERE app_id = ? AND workspace_id = ?)`,
+        [input.id, input.workspaceId],
+      );
+    }
+    await tx.execute('DELETE FROM watches WHERE app_id = ? AND workspace_id = ?', [
+      input.id,
+      input.workspaceId,
+    ]);
+    // The outside sources of the app's Lifecycle and their marks and points (modules/custom-sources): the rows that point at a source first.
+    for (const table of ['custom_marks', 'custom_points', 'custom_sources']) {
+      await tx.execute(`DELETE FROM ${table} WHERE app_id = ? AND workspace_id = ?`, [
+        input.id,
+        input.workspaceId,
+      ]);
+    }
     // Insights cards the app's people dismissed (modules/insights).
     await tx.execute('DELETE FROM insight_dismissals WHERE app_id = ? AND workspace_id = ?', [
       input.id,
@@ -794,6 +892,8 @@ type ReleaseInput = {
   rawState: string;
   details: Details;
   storeUpdatedAt: number | null;
+  /** A real release date the store gave (epoch milliseconds), or null. */
+  releasedAt: number | null;
 };
 
 /** States of a version that can still be edited: its build is whatever Apple says is attached, never a guess. */
@@ -825,7 +925,51 @@ export function pickBuild(version: StoreVersion, builds: StoreBuild[]): StoreBui
   )[0];
 }
 
-async function readStore(connector: StoreConnector, app: ManagedApp): Promise<Read> {
+/** What a sync needs from the store side besides the connector: the lookup of the current version, and the versions that already have a real date. */
+type StoreReadOptions = {
+  lookup: CurrentVersionLookup | null;
+  fetch: typeof fetch;
+  now: number;
+  /** Versions whose release date is stored already: the public lookup is not asked about them again. */
+  dated: ReadonlySet<string>;
+};
+
+const LIVE_STATES: readonly (ReleaseState | null)[] = ['live', 'rolling_out'];
+const DAY_MS = 86_400_000;
+
+/**
+ * The real release date of the version on sale from the public iTunes lookup, or null. The store's claim is checked against what Kiln knows:
+ * the lookup must name THIS version (it describes the current one only), and the date must not be in the future nor before the version record
+ * was created in App Store Connect (a version cannot go live before it exists: the date is then stale). A failed lookup is no date, never an error.
+ */
+async function lookedUpRelease(
+  options: StoreReadOptions,
+  app: ManagedApp,
+  appStoreId: string,
+  current: { version: string; createdAt: number | undefined },
+): Promise<number | null> {
+  if (options.lookup === null) return null;
+  try {
+    const hit = await options.lookup({
+      appStoreId,
+      country: LOOKUP_COUNTRY,
+      ...(app.platform === 'macos' ? { platform: 'macos' as const } : {}),
+      fetch: options.fetch,
+    });
+    if (!hit || hit.version !== current.version) return null;
+    if (hit.releasedAt > options.now + DAY_MS) return null;
+    if (current.createdAt !== undefined && hit.releasedAt < current.createdAt) return null;
+    return hit.releasedAt;
+  } catch {
+    return null;
+  }
+}
+
+async function readStore(
+  connector: StoreConnector,
+  app: ManagedApp,
+  options: StoreReadOptions,
+): Promise<Read> {
   if (needsStoreAppId(app.platform)) {
     let appStoreId = app.storeAppId;
     if (!appStoreId) {
@@ -841,12 +985,15 @@ async function readStore(connector: StoreConnector, app: ManagedApp): Promise<Re
       appStoreId = hit.storeId;
     }
     // The versions, the builds and the version-to-build links are three independent reads: side by side (the host gate bounds them).
-    const [versions, builds, linked] = await Promise.all([
+    const [versions, builds, linked, startedAt] = await Promise.all([
       connector.listVersions(appStoreId),
       connector.listBuilds(appStoreId),
       connector.listVersionBuilds
         ? connector.listVersionBuilds(appStoreId).catch(() => new Map<string, string>())
         : Promise.resolve(new Map<string, string>()),
+      connector.listVersionReleaseDates
+        ? connector.listVersionReleaseDates(appStoreId).catch(() => new Map<string, number>())
+        : Promise.resolve(new Map<string, number>()),
     ]);
     if (app.platform === 'macos' && versions.length === 0) {
       throw new StoreError(
@@ -856,6 +1003,30 @@ async function readStore(connector: StoreConnector, app: ManagedApp): Promise<Re
       );
     }
     // `linked`: the build Apple says each version uses; a version created under another name than its build's still gets the right one.
+    // The version on sale now (the newest live one) may be dated by the public lookup when no phased release dates it. Only when no date of it is
+    // known yet: the lookup is rate limited and a date, once found, is kept.
+    // The one the store made last (`newestMadeFirst` of core, the order of `liveOf`), not the highest number: a stale `115.1` beside the live `2.0.1`
+    // would be the one asked about, and the public lookup answers for the current version only.
+    const madeOf = (v: StoreVersion) => {
+      const linkedId = linked.get(v.storeId);
+      const used = pickBuild(linkedId ? { ...v, buildStoreId: linkedId } : v, builds);
+      return {
+        version: v.versionString,
+        build: used?.buildNumber ?? null,
+        storeUpdatedAt: used?.uploadedAt ?? null,
+        releasedAt: startedAt.get(v.storeId) ?? null,
+      };
+    };
+    const onSale = versions
+      .filter((v) => LIVE_STATES.indexOf(v.lifecycleState ?? null) !== -1)
+      .sort((a, b) => newestMadeFirst(madeOf(a), madeOf(b)))[0];
+    const looked =
+      onSale && !startedAt.has(onSale.storeId) && !options.dated.has(onSale.versionString)
+        ? await lookedUpRelease(options, app, appStoreId, {
+            version: onSale.versionString,
+            createdAt: onSale.createdAt,
+          })
+        : null;
     return {
       appStoreId,
       builds: seenFromAppleBuilds(builds),
@@ -870,6 +1041,7 @@ async function readStore(connector: StoreConnector, app: ManagedApp): Promise<Re
           rawState: v.rawState,
           details: {},
           storeUpdatedAt: build?.uploadedAt ?? null,
+          releasedAt: startedAt.get(v.storeId) ?? (v === onSale ? looked : null),
         };
       }),
     };
@@ -891,6 +1063,8 @@ async function readStore(connector: StoreConnector, app: ManagedApp): Promise<Re
           ...(v.rolloutFraction !== undefined ? { rolloutFraction: v.rolloutFraction } : {}),
         },
         storeUpdatedAt: null,
+        // Google Play gives no release date: the tracks API has a status and a fraction, no date (docs/adr/0074-release-dating.md).
+        releasedAt: null,
       };
     }),
   };
@@ -1028,12 +1202,23 @@ export async function syncApp(
     };
   }
   running.add(app.id);
-  const endActivity = syncActivity.begin(workspaceId, app.id, 'releases', ctx.now());
   try {
-    return await runSync(ctx, app, workspaceId, actor, trigger);
+    return await jobProgress.track(
+      {
+        workspaceId,
+        kind: 'app_sync',
+        appId: app.id,
+        source: sourceOf(trigger.trigger === 'job' ? trigger.requestedBy : undefined),
+        now: ctx.now,
+      },
+      async () => {
+        const result = await runSync(ctx, app, workspaceId, actor, trigger);
+        if (!result.ok) reportFailure(String(result.body.error));
+        return result;
+      },
+    );
   } finally {
     running.delete(app.id);
-    endActivity();
   }
 }
 
@@ -1116,7 +1301,20 @@ async function runSync(
       platform: app.platform,
       fetch: guardedFetch,
     });
-    const work = readStore(connector, app);
+    const dated = new Set(
+      (
+        await db.query(
+          'SELECT version FROM app_releases WHERE app_id = ? AND released_at IS NOT NULL',
+          [app.id],
+        )
+      ).map((r) => String(r.version)),
+    );
+    const work = readStore(connector, app, {
+      lookup: ctx.currentVersionLookup ?? null,
+      fetch: guardedFetch,
+      now: ctx.now(),
+      dated,
+    });
     // The race may lose to the timeout; the abandoned read must not become an unhandled rejection.
     work.catch(() => undefined);
     read = await Promise.race([work, timedOut]);
@@ -1143,7 +1341,7 @@ async function runSync(
       wanted.set(`${release.track}\u0000${release.version}`, release);
     const existing = new Map<string, Row>();
     const rows = await tx.query(
-      'SELECT id, version, track, build, status, raw_state, details_json, store_updated_at, status_since, synced_at FROM app_releases WHERE app_id = ?',
+      'SELECT id, version, track, build, status, raw_state, details_json, store_updated_at, status_since, released_at, synced_at FROM app_releases WHERE app_id = ?',
       [app.id],
     );
     for (const row of rows) existing.set(`${String(row.track)}\u0000${String(row.version)}`, row);
@@ -1158,8 +1356,8 @@ async function runSync(
         await tx.execute(
           `INSERT INTO app_releases
              (id, app_id, workspace_id, platform, version, track, build, status, raw_state,
-              details_json, store_updated_at, synced_at, status_since)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              details_json, store_updated_at, synced_at, status_since, released_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             randomUUID(),
             app.id,
@@ -1174,6 +1372,7 @@ async function runSync(
             release.storeUpdatedAt,
             at,
             at,
+            release.releasedAt,
           ],
         );
         added++;
@@ -1186,7 +1385,9 @@ async function runSync(
         String(old.details_json ?? '') === detailsJson &&
         (old.store_updated_at === null || old.store_updated_at === undefined
           ? null
-          : Number(old.store_updated_at)) === release.storeUpdatedAt;
+          : Number(old.store_updated_at)) === release.storeUpdatedAt &&
+        (release.releasedAt === null ||
+          Number(old.released_at ?? Number.NaN) === release.releasedAt);
       if (!same) updated++;
       // The time of the last move (state, state name or build): what the release pipeline measures "nothing moved" from.
       const moved =
@@ -1196,7 +1397,7 @@ async function runSync(
       const since = moved ? at : Number(old.status_since ?? old.synced_at);
       await tx.execute(
         `UPDATE app_releases SET build = ?, status = ?, raw_state = ?, details_json = ?,
-                store_updated_at = ?, synced_at = ?, status_since = ?
+                store_updated_at = ?, synced_at = ?, status_since = ?, released_at = COALESCE(?, released_at)
           WHERE id = ? AND app_id = ?`,
         [
           release.build,
@@ -1206,6 +1407,7 @@ async function runSync(
           release.storeUpdatedAt,
           at,
           since,
+          release.releasedAt,
           String(old.id),
           app.id,
         ],

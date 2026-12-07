@@ -31,7 +31,6 @@ import {
 import {
   type Failure,
   failure,
-  getDetection,
   getRepository,
   type ListingTargetView,
   listingTargetViews,
@@ -40,6 +39,7 @@ import {
   type Repository,
   selectedTarget,
 } from '../../services/repositories.ts';
+import { targetOfApp } from './app-target.ts';
 import {
   classifyDrift,
   fieldKey,
@@ -52,7 +52,7 @@ import { getLiveListing, type LiveChannel } from './live.ts';
 import { canonicalLocale, matchRepoLocale, newRepoLocale } from './locales.ts';
 import { type ListingSourceKind, listingSources, mergedListing } from './sources.ts';
 import { storeListingOf, storeTextsOf } from './store-view.ts';
-import { type ListingSelection, type ListingTarget, listListingTargets } from './targets.ts';
+import type { ListingSelection, ListingTarget } from './targets.ts';
 
 /**
  * Pull the live store listing into the repository, as a draft change set.
@@ -96,7 +96,6 @@ export type SkipReason =
   | 'repo_ahead'
   | 'missing_in_store'
   | 'identical'
-  | 'over_limit'
   | 'locale_not_in_repo'
   | 'locale_ambiguous'
   | 'locale_invalid'
@@ -342,20 +341,14 @@ export function planPull(input: PullPlanInput): PullPlan {
         status = verdict === 'store-ahead' ? 'store-ahead' : 'diverged';
         if (verdict !== 'store-ahead' && verdict !== 'diverged') continue;
       }
-      // The store's limits. A value that is over a limit is reported and not pulled, never shortened.
-      const found = validateListing(
-        toListing(platform, new Map([[fieldKey(repoLocale, field), after]])),
-      ).filter((p) => p.locale === repoLocale && p.field === field);
-      problems.push(...found);
-      const tooLong = found.find((p) => p.code === 'too_long' && p.severity === 'error');
-      if (tooLong) {
-        skipped.push({
-          ...at,
-          reason: 'over_limit',
-          message: `${tooLong.message} It was not pulled and was not shortened.`,
-        });
-        continue;
-      }
+      // The store's limits, as advice on what was written. `after` is the store's own text: the store holds it, so it is judged against
+      // itself and is never "too long" (`isOverLimit`): it is pulled as it is, never shortened.
+      const stored = toListing(platform, new Map([[fieldKey(repoLocale, field), after]]));
+      problems.push(
+        ...validateListing(stored, stored).filter(
+          (p) => p.locale === repoLocale && p.field === field,
+        ),
+      );
       changes.push({
         locale,
         repoLocale,
@@ -522,16 +515,9 @@ async function chooseSelection(
 ): Promise<{ ok: true; selection?: ListingSelection } | Failure> {
   if (given && (given.target !== undefined || given.roots !== undefined))
     return { ok: true, selection: given };
-  const mine = (await listListingTargets(ctx.db, workspaceId, repositoryId)).filter(
-    (t) => t.appId === app.id,
-  );
-  if (mine.length === 1) return { ok: true, selection: { target: (mine[0] as ListingTarget).id } };
-  if (mine.length > 1) return targetRequired(mine.map(savedView));
-  const detection = await getDetection(ctx.db, workspaceId, repositoryId);
-  const auto = detection?.listing?.targets.find(
-    (t) => t.app !== undefined && t.app === app.identifier,
-  );
-  return auto ? { ok: true, selection: { target: `auto:${auto.key}` } } : { ok: true };
+  const mine = await targetOfApp(ctx.db, workspaceId, repositoryId, app);
+  if (mine.saved.length > 1) return targetRequired(mine.saved.map(savedView));
+  return mine.selection ? { ok: true, selection: mine.selection } : { ok: true };
 }
 
 /** What a pull needs besides the app: the request itself (see `PullInput`). */

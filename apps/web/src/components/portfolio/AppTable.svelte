@@ -20,6 +20,7 @@
   import Skeleton from '../ui/Skeleton.svelte';
   import PlatformBadge from './PlatformBadge.svelte';
   import ReleaseStatus from './ReleaseStatus.svelte';
+  import { testingTrackOf } from '../../lib/play-live.ts';
   import SyncStatus from './SyncStatus.svelte';
   import { reportShown } from '../../lib/app-state/dev-assert.ts';
 
@@ -100,7 +101,7 @@
                     <span class="muted">{trackLabel(latest.track)}</span>
                   {/if}
                 </div>
-                <ReleaseStatus status={latest.status} rawState={latest.rawState} rolloutFraction={latest.rolloutFraction} sentForReviewAt={latest.sentForReviewAt} />
+                <ReleaseStatus status={latest.status} rawState={latest.rawState} rolloutFraction={latest.rolloutFraction} sentForReviewAt={latest.sentForReviewAt} testingTrack={testingTrackOf(latest)} />
                 {#if latest.status === null}<code class="raw">{latest.rawState}</code>{/if}
                 {#if live && live.id !== latest.id}
                   <span class="muted live">{t('portfolio:table.live', { version: live.version })}</span>

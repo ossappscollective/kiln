@@ -230,6 +230,33 @@ test('a plan with no store version says to add the version', () => {
 
 // ---------------------------------------------------------------------------------------------
 
+test('a Google Play release that only serves in a testing track waits in Ready to release, a production one is Live', () => {
+  const a = app({ platform: 'android' });
+  const inTrack = buildBoard({
+    apps: [a],
+    releases: {
+      [a.id]: ready([release(a.id, { platform: 'android', track: 'internal', status: 'live' })]),
+    },
+    plans: null,
+  });
+  assert.deepEqual(
+    inTrack.columns.map((c) => c.cards.length),
+    [0, 0, 1, 0],
+  );
+  const b = app({ platform: 'android' });
+  const prod = buildBoard({
+    apps: [b],
+    releases: {
+      [b.id]: ready([release(b.id, { platform: 'android', track: 'production', status: 'live' })]),
+    },
+    plans: null,
+  });
+  assert.deepEqual(
+    prod.columns.map((c) => c.cards.length),
+    [0, 0, 0, 1],
+  );
+});
+
 test('buckets follow dashboardBucket and every column exists, in order', () => {
   const a = app();
   const releases: Record<string, ReleaseLoad> = {

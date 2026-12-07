@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { type AppDeps, createApp } from '../app.ts';
 import type { AppEnv } from '../http.ts';
 import { createWorker } from '../jobs.ts';
+import { trackedHandlers } from '../modules/activity/kinds.ts';
 import { runAlertEvaluator } from '../modules/alerts/evaluator.ts';
 import { ALERT_PASS_INTERVAL_MS, createAlertRunner } from '../modules/alerts/runner.ts';
 import {
@@ -23,6 +24,8 @@ import {
   DEFAULT_ASO_LIMITS,
 } from '../modules/aso/service.ts';
 import { CI_POLL_QUEUE, createCiContext, createCiPollHandler } from '../modules/ci/service.ts';
+import { CUSTOM_SYNC_QUEUE, createCustomSyncHandler } from '../modules/custom-sources/index.ts';
+import { createTrackerSyncHandler, TRACKER_SYNC_QUEUE } from '../modules/error-tracker/index.ts';
 import {
   createListingReadHandler,
   DEFAULT_LISTING_TIMEOUT_MS,
@@ -33,6 +36,7 @@ import {
   DEFAULT_REVIEW_TIMEOUT_MS,
   REVIEW_SYNC_QUEUE,
 } from '../modules/reviews/sync.ts';
+import { createWatchHandler, WATCH_QUEUE } from '../modules/watches/index.ts';
 import { createEventStreamHub } from '../routes/events.ts';
 import { createScheduler } from '../scheduler.ts';
 import { APP_SYNC_QUEUE, createAppSyncHandler, DEFAULT_SYNC_TIMEOUT_MS } from '../services/apps.ts';
@@ -147,6 +151,10 @@ export async function createDemoRuntime(
       storeSubmit: { enabled: true, connectorFactory: seams.submitFactory },
       storeRelease: { enabled: true, connectorFactory: seams.releaseFactory },
       storePublish: { enabled: true },
+      // The simulated Sentry and GlitchTip (tracker.ts): their addresses are not real, so nothing leaves the machine.
+      errorTracker: { net: { fetch: seams.trackerFetch } },
+      // The demo's website, social posts and blog (custom.ts): the feed is a fixture, the website's commits come from the demo repository.
+      customSources: { feedNet: seams.feedNet },
       aso: {
         sources: seams.aso,
         limits: DEFAULT_ASO_LIMITS,
@@ -201,7 +209,22 @@ export async function createDemoRuntime(
     const app = createApp(deps);
 
     if (fresh) {
-      const result = await seedDemo({ app, db, world });
+      const result = await seedDemo({
+        app,
+        db,
+        world,
+        tracker: { masterKey: config.masterKey, fetch: seams.trackerFetch },
+        custom: {
+          repo: {
+            db,
+            masterKey: config.masterKey,
+            now,
+            connectorFactory: seams.connectorFactory as never,
+            timeoutMs: DEFAULT_REPO_TIMEOUT_MS,
+          },
+          feedNet: seams.feedNet,
+        },
+      });
       for (const w of result.warnings) warnings.push(`seed: ${w}`);
       await world.save(config.worldFile);
     }
@@ -220,58 +243,80 @@ export async function createDemoRuntime(
       const worker = createWorker({
         sql: db,
         now,
-        handlers: {
-          [APP_SYNC_QUEUE]: createAppSyncHandler({
-            db,
-            masterKey: config.masterKey,
-            now,
-            connectorFactory: seams.syncFactory,
-            timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
-          }),
-          [LISTING_READ_QUEUE]: createListingReadHandler({
-            db,
-            masterKey: config.masterKey,
-            now,
-            connectorFactory: seams.syncFactory,
-            timeoutMs: DEFAULT_LISTING_TIMEOUT_MS,
-            intervalMs: 0,
-          }),
-          [REVIEW_SYNC_QUEUE]: createReviewSyncHandler({
-            db,
-            masterKey: config.masterKey,
-            now,
-            connectorFactory: seams.reviewFactory as never,
-            timeoutMs: DEFAULT_REVIEW_TIMEOUT_MS,
-            translation: { fetch: seams.translateFetch, resolve: seams.resolve } as never,
-          }),
-          [ASO_REFRESH_QUEUE]: createAsoRefreshHandler({
-            db,
-            now,
-            sources: seams.aso,
-            limits: DEFAULT_ASO_LIMITS,
-          }),
-          [COMPETITOR_REVIEWS_QUEUE]: createCompetitorReviewsHandler({
-            db,
-            now,
-            sources: seams.aso,
-          }),
-          [ANALYTICS_SYNC_QUEUE]: createAnalyticsSyncHandler({
-            db,
-            masterKey: config.masterKey,
-            now,
-            connectors: seams.analytics,
-            timeoutMs: DEFAULT_ANALYTICS_TIMEOUT_MS,
-          }),
-          [WEBHOOK_QUEUE]: createWebhookHandler({
-            db,
-            masterKey: config.masterKey,
-            now,
-            allowPrivate: false,
-            resolve: seams.resolve,
-            send: async () => ({ ok: true, status: 200, body: 'received by the demo' }),
-          } as never),
-          [CI_POLL_QUEUE]: createCiPollHandler(ci),
-        },
+        handlers: trackedHandlers(
+          {
+            [APP_SYNC_QUEUE]: createAppSyncHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              connectorFactory: seams.syncFactory,
+              timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
+            }),
+            [LISTING_READ_QUEUE]: createListingReadHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              connectorFactory: seams.syncFactory,
+              timeoutMs: DEFAULT_LISTING_TIMEOUT_MS,
+              intervalMs: 0,
+            }),
+            [REVIEW_SYNC_QUEUE]: createReviewSyncHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              connectorFactory: seams.reviewFactory as never,
+              timeoutMs: DEFAULT_REVIEW_TIMEOUT_MS,
+              translation: { fetch: seams.translateFetch, resolve: seams.resolve } as never,
+            }),
+            [ASO_REFRESH_QUEUE]: createAsoRefreshHandler({
+              db,
+              now,
+              sources: seams.aso,
+              limits: DEFAULT_ASO_LIMITS,
+            }),
+            [COMPETITOR_REVIEWS_QUEUE]: createCompetitorReviewsHandler({
+              db,
+              now,
+              sources: seams.aso,
+            }),
+            [ANALYTICS_SYNC_QUEUE]: createAnalyticsSyncHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              connectors: seams.analytics,
+              timeoutMs: DEFAULT_ANALYTICS_TIMEOUT_MS,
+            }),
+            [WEBHOOK_QUEUE]: createWebhookHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              allowPrivate: false,
+              resolve: seams.resolve,
+              send: async () => ({ ok: true, status: 200, body: 'received by the demo' }),
+            } as never),
+            [CI_POLL_QUEUE]: createCiPollHandler(ci),
+            [TRACKER_SYNC_QUEUE]: createTrackerSyncHandler({
+              db,
+              masterKey: config.masterKey,
+              now,
+              net: { fetch: seams.trackerFetch },
+            }),
+            [WATCH_QUEUE]: createWatchHandler({ db, now }),
+            [CUSTOM_SYNC_QUEUE]: createCustomSyncHandler({
+              db,
+              now,
+              repo: {
+                db,
+                masterKey: config.masterKey,
+                now,
+                connectorFactory: seams.connectorFactory as never,
+                timeoutMs: DEFAULT_REPO_TIMEOUT_MS,
+              },
+              feedNet: seams.feedNet,
+            }),
+          },
+          now,
+        ),
         onError: (message, error) => console.error(`[demo] ${message}`, error),
       });
       worker.start();

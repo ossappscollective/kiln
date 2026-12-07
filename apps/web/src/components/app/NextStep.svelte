@@ -206,7 +206,7 @@
     <div class="steps"><TrainSteps steps={appState.flow.step.train.steps} /></div>
   {/if}
 
-  {#if appState.promotion}
+  {#if appState.promotion && primary.action !== 'promote'}
     {@const promotion = appState.promotion}
     <p class="promote" data-testid="next-step-promote">
       <span><T key="app:nextStep.promotion" params={{ count: promotion.option.codes.length, version: promotion.option.version, track: promotion.option.fromLabel, codes: formatList(promotion.option.codes) }} /></span>

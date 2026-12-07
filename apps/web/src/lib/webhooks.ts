@@ -42,6 +42,7 @@ export const webhookEventChoices: { type: string; labelKey: string }[] = [
     labelKey: k('workspace:webhook.event.easUpdateRolloutStuck'),
   },
   { type: 'health.crash_regression', labelKey: k('workspace:webhook.event.healthCrashRegression') },
+  { type: 'watch.verdict', labelKey: k('workspace:webhook.event.watchVerdict') },
   { type: 'release.rollout_changed', labelKey: k('workspace:webhook.event.releaseRolloutChanged') },
   { type: 'listing.draft_pushed', labelKey: k('workspace:webhook.event.listingDraftPushed') },
   { type: 'listing.submitted', labelKey: k('workspace:webhook.event.listingSubmitted') },

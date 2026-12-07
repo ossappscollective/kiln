@@ -390,3 +390,65 @@ dbTest(
     );
   },
 );
+
+dbTest(
+  'events of your own: campaign, feature and outage are open kinds; the derived kinds are not',
+  async (db) => {
+    const t = await bootExperiments(db);
+    const appId = await t.addApp('ios');
+    const day = addDays(dateToDay(Date.now()), -3);
+    for (const kind of ['campaign', 'feature', 'outage'])
+      assert.equal(
+        (
+          await t.call(t.owner, 'POST', `/apps/${appId}/timeline/events`, {
+            kind,
+            day,
+            title: kind,
+          })
+        ).status,
+        201,
+        `${kind} is a kind a person can write`,
+      );
+    for (const kind of ['review_spike', 'rating_shift'])
+      assert.equal(
+        (
+          await t.call(t.owner, 'POST', `/apps/${appId}/timeline/events`, {
+            kind,
+            day,
+            title: kind,
+          })
+        ).status,
+        400,
+        `${kind} is derived by Kiln, never written`,
+      );
+    const listed = await t.call(t.owner, 'GET', `/apps/${appId}/timeline`);
+    assert.deepEqual(
+      listed.body.events.map((e: { kind: string }) => e.kind),
+      ['campaign', 'feature', 'outage'],
+    );
+  },
+);
+
+dbTest(
+  'timeline: a Google Play release in a testing track is no event, a production one is',
+  async (db) => {
+    const t = await bootExperiments(db);
+    const appId = await t.addApp('android');
+    const day = addDays(dateToDay(Date.now()), -10);
+    const release = (id: string, version: string, track: string) =>
+      db.execute(
+        `INSERT INTO app_releases (id, app_id, workspace_id, platform, version, track, status, raw_state, status_since, synced_at)
+         VALUES (?, ?, ?, 'android', ?, ?, 'live', 'completed', ?, ?)`,
+        [id, appId, t.workspaceId, version, track, dayToMs(day) + 3600_000, dayToMs(day)],
+      );
+    await release('r-int', '2.1', 'internal');
+    await release('r-alpha', '2.2', 'alpha');
+    await release('r-prod', '2.0', 'production');
+    const res = await t.call(t.owner, 'GET', `/apps/${appId}/timeline?metric=installs&days=28`);
+    assert.equal(res.status, 200, res.text);
+    const versions = res.body.events
+      .filter((e: { kind: string }) => e.kind === 'release')
+      .map((e: { version: string }) => e.version);
+    assert.deepEqual(versions, ['2.0'], 'only the production release is an event, so it is the only watch');
+  },
+);

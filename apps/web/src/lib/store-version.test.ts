@@ -28,6 +28,50 @@ test('suggestedVersion: the next patch of the newest version of the platform', (
   );
 });
 
+test('suggestedVersion: the user case, the offer is 2.0.2 and never 115.1.1 (115.1 is old history)', () => {
+  const april = Date.UTC(2026, 3, 28);
+  const oct = Date.UTC(2026, 9, 12);
+  const nov = Date.UTC(2026, 10, 5);
+  for (const old of ['live', 'rolling_out', 'halted', null] as const) {
+    assert.equal(
+      suggestedVersion(
+        [
+          { platform: 'ios', version: '115.1', status: old, storeUpdatedAt: april },
+          { platform: 'ios', version: '2.0.0', status: null, storeUpdatedAt: oct },
+          { platform: 'ios', version: '2.0.1', status: 'live', storeUpdatedAt: nov },
+        ],
+        'ios',
+      ),
+      '2.0.2',
+      String(old),
+    );
+  }
+  // no times: the highest number, as before (and said in the ADR)
+  assert.equal(
+    suggestedVersion([release('ios', '115.1'), release('ios', '2.0.1')], 'ios'),
+    '115.1.1',
+  );
+});
+
+test("classifyVersionFailure: Apple's own refusal of a version Kiln allowed is shown as Apple said it", () => {
+  const f = classifyVersionFailure(
+    new ApiError(422, 'store_rejected', 'Apple refused creating the version (409).', undefined, {
+      message: 'Apple refused creating the version (409).',
+      details: [
+        {
+          detail:
+            'The version number you entered must be higher than the version previously submitted.',
+        },
+      ],
+    }),
+  );
+  assert.equal(f.kind, 'other');
+  assert.match(f.message, /Apple refused creating the version/);
+  assert.match(f.message, /must be higher than the version previously submitted/);
+  assert.match(f.message, /Nothing was created\.$/);
+  assert.doesNotMatch(f.message, /Kiln/);
+});
+
 test('suggestedVersion: nothing to go on is empty, so the person types one', () => {
   assert.equal(suggestedVersion([], 'ios'), '');
   assert.equal(suggestedVersion([release('android', '3.1')], 'ios'), '');

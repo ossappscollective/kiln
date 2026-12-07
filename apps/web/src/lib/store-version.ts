@@ -1,9 +1,10 @@
 import {
   isCreatableVersion,
-  newestDottedVersion,
-  nextVersion,
   type Platform,
+  type ReleaseFact,
   sameVersion,
+  storeVersionsOf,
+  suggestedVersionOf,
 } from '@kiln/core';
 import { ApiError } from './api.ts';
 import { k, t } from './i18n/t.ts';
@@ -26,8 +27,11 @@ export const NO_VERSION_SENTENCE = k('release-store:version.noneSentence');
 
 export type VersionCheck = { code: string; message: string };
 export type VersionPreview = {
+  /** The bar a new version has to be higher than (`versionBarOf` of core). */
   live: string | null;
   suggested: string;
+  /** The versions left out of the bar: the store made them before the live one. Absent from an older server. */
+  ignored?: string[];
   checks: { blocking: VersionCheck[]; warnings: VersionCheck[]; canCreate: boolean };
   confirmHash: string | null;
   request: { versionString: string; releaseType: string | null };
@@ -56,15 +60,29 @@ export type RenameResult = {
   note: string;
 };
 
-/** The version to offer: the next patch of the newest version this platform's stored releases show ('' when none is a number). */
+/**
+ * The version to offer: the next patch of the bar this platform's stored releases show ('' when none is a number). The bar is the one the
+ * server refuses with (`versionBarOf` of @kiln/core): the live release and what is on its way, never an old version the store made before
+ * the live one (115.1 beside 2.0.1: the offer is 2.0.2).
+ */
 export function suggestedVersion(
-  releases: readonly { platform: Platform; version: string }[],
+  releases: readonly ({ platform: Platform; version: string } & Partial<
+    Pick<ReleaseFact, 'status' | 'storeUpdatedAt' | 'releasedAt'>
+  >)[],
   platform: Platform,
 ): string {
-  const newest = newestDottedVersion(
-    releases.filter((r) => r.platform === platform).map((r) => r.version),
+  return suggestedVersionOf(
+    storeVersionsOf(
+      releases
+        .filter((r) => r.platform === platform)
+        .map((r) => ({
+          version: r.version,
+          status: r.status ?? null,
+          storeUpdatedAt: r.storeUpdatedAt ?? null,
+          releasedAt: r.releasedAt ?? null,
+        })),
+    ),
   );
-  return newest === null ? '' : nextVersion(newest);
 }
 
 /**

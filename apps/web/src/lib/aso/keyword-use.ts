@@ -164,7 +164,8 @@ const KIND_ORDER = { entry: 0, phrase: 1, word: 2 } as const;
 /** The terms and the editable fields of every locale of one app's stored listing. */
 export function usedKeywords(input: {
   platform: AsoPlatform;
-  locales: readonly { locale: string; fields: FitFields }[];
+  /** `held`: the fields as the store holds them (the stored listing itself): a text identical to its own is never over its limit. */
+  locales: readonly { locale: string; fields: FitFields; held?: FitFields }[];
   tracked: readonly TrackedRank[];
   /** Imported search terms of the app (Google Play), if any. Matched by the words of the term. */
   searchTerms?:
@@ -184,8 +185,12 @@ export function usedKeywords(input: {
   });
   const infos = editableFields(input.platform);
   return rows.map((row) => {
-    const fields = (input.locales.find((l) => l.locale === row.locale) as { fields: FitFields })
-      .fields;
+    const source = input.locales.find((l) => l.locale === row.locale) as {
+      fields: FitFields;
+      held?: FitFields;
+    };
+    const fields = source.fields;
+    const held = source.held ?? {};
     const figures = input.searchTerms
       ? searchFigures(input.searchTerms, row.locale)
       : new Map<string, SearchTermFigures>();
@@ -245,8 +250,9 @@ export function usedKeywords(input: {
       .map((x) => x.t);
     const usedFields: UsedField[] = infos.map((info) => {
       const text = storeTextOf(fields, info.id);
+      const heldText = storeTextOf(held, info.id);
       const own = keywords.filter((k) => k.fieldIds.indexOf(info.id) >= 0).map((k) => k.term);
-      return { info, text, meter: measureField(info, text), terms: own };
+      return { info, text, meter: measureField(info, text, heldText), terms: own };
     });
     return {
       locale: row.locale,

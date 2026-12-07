@@ -153,6 +153,35 @@ test('source order: live first, then the rest newest first, the target left out,
   );
 });
 
+test('source order: an old 115.1 that still reads ready for sale is not the newest (the store made 2.0.1 later)', () => {
+  const v = (id: string, versionString: string, state: string, createdAt: number | null) => ({
+    id,
+    versionString,
+    state,
+    editable: false,
+    createdAt,
+  });
+  const april = Date.UTC(2026, 3, 28);
+  const nov = Date.UTC(2026, 10, 5);
+  const order = (rows: ReturnType<typeof v>[]) =>
+    reviewSourceOrder(rows, 'target').map((x) => x.id);
+  assert.deepEqual(
+    order([
+      v('old', '115.1', 'READY_FOR_SALE', april),
+      v('live', '2.0.1', 'READY_FOR_DISTRIBUTION', nov),
+    ]),
+    ['live', 'old'],
+  );
+  // no time on one of them: the number decides, as before
+  assert.deepEqual(
+    order([
+      v('old', '115.1', 'READY_FOR_SALE', null),
+      v('live', '2.0.1', 'READY_FOR_DISTRIBUTION', nov),
+    ]),
+    ['old', 'live'],
+  );
+});
+
 test('the masked summary holds initials and yes/no only', () => {
   const s = maskedReviewSummary(full());
   assert.deepEqual(s, {

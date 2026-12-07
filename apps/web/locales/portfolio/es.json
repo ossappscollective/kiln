@@ -402,6 +402,7 @@
   "status.halted.label": "Detenido",
   "status.inReview.description": "A la espera de que la tienda la revise.",
   "status.inReview.label": "En revisión",
+  "status.inTrack.description": "Los testers pueden obtenerla. No está en producción.",
   "status.live.description": "Disponible para los usuarios.",
   "status.live.label": "En vivo",
   "status.propagating.description": "Publicada, pero todavía no visible en la tienda.",

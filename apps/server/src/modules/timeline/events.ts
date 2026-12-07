@@ -3,17 +3,19 @@ import {
   dateToDay,
   isIsoDate,
   isManualEventKind,
+  isProductionTrack,
   TIMELINE_MAX_EVENTS_PER_APP as MAX_EVENTS_PER_APP,
   type ManualEventKind,
   manualEventKinds,
   TIMELINE_NOTE_MAX_CHARS as NOTE_MAX,
   SECTION_LOCALE,
+  supports,
   type TimelineEvent,
   type TimelineEventKind,
 } from '@kiln/core';
 import type { Sql } from '@kiln/db';
 import { z } from 'zod';
-import { listAppReleases, type ManagedApp } from '../../services/apps.ts';
+import { listAppReleases, type ManagedApp, type ReleaseDated } from '../../services/apps.ts';
 
 export { MAX_EVENTS_PER_APP, NOTE_MAX };
 
@@ -79,25 +81,36 @@ export async function kilnEvents(
   const out: TimelineEvent[] = [];
   const params = [app.id, workspaceId];
 
-  // Versions that came out (or began a staged rollout): the day the tool first saw them in that state.
+  // Versions that came out (or began a staged rollout), dated by `releaseDay`: the store's own release date when it gave one, else the date of
+  // the linked git tag, else the day the tool first saw them in that state (`dateSource` says which; the last is approximate).
   // Through `listAppReleases`: a Google Play release sent from here in the last days is "in review" (the one overlay), not out yet.
+  // A release in a Google Play testing track is no event: its testers have it, the store's audience does not, so the numbers around its
+  // day measure nothing and a watch on it would read noise. Production is what reaches people (`testingTrackOf` of the web app, one rule).
   const releases = (await listAppReleases(sql, workspaceId, app.id))
     .filter((r) => r.status === 'live' || r.status === 'rolling_out')
+    .filter(
+      (r) =>
+        !supports(r.platform, 'releaseTracks') ||
+        r.track === null ||
+        r.track === '' ||
+        isProductionTrack(r.track),
+    )
     .sort((a, b) => b.syncedAt - a.syncedAt)
     .slice(0, KIND_LIMIT);
   for (const r of releases) {
-    const since = r.statusSince ?? r.syncedAt;
     const version = clip(r.version, 40);
+    // Live or rolling out, so `date` is set (the filter above is the same test).
+    const dated = r.date as ReleaseDated;
     out.push(
       base(
         `k:release:${r.id}`,
-        dateToDay(since),
+        dated.day,
         'release',
         {
           code: r.status === 'rolling_out' ? 'releaseRollingOut' : 'release',
           params: { version, ...(r.track ? { track: clip(r.track, 40) } : {}) },
         },
-        { version },
+        { version, dateSource: dated.source },
       ),
     );
   }

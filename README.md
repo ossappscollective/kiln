@@ -34,7 +34,7 @@ Kiln is an open-source (Apache-2.0) tool for the work around shipping a mobile a
 - **One place** for App Store Connect, Google Play, GitHub repositories (fastlane and Expo projects), RevenueCat and Expo, instead of five consoles.
 - **Safe by default.** Every write to a store is off until the operator switches it on, previewed, role-checked, and audited.
 - **Yours.** Self-hosted, no account with us, store credentials encrypted at rest with a key only you hold.
-- **Try before you connect.** `pnpm demo` runs the whole product on simulated stores.
+- **Try before you connect.** `pnpm demo` runs the whole product on simulated stores, and the [hosted demo](https://ossappscollective.github.io/kiln/demo/) lets you click through every screen in your browser (a recording: nothing is saved).
 
 ## Features
 
@@ -43,7 +43,8 @@ Everything below is implemented and tested against fakes or fixtures; see [Statu
 <details open>
 <summary><b>Releases and submissions</b></summary>
 
-- Prepare a release step by step, create App Store versions, read builds and version codes ([ADR 0014](docs/adr/0014-release-management.md), [ADR 0031](docs/adr/0031-create-app-store-version.md)).
+- Prepare a release step by step, create App Store versions, read builds and version codes ([ADR 0014](docs/adr/0014-release-management.md), [ADR 0031](docs/adr/0031-create-app-store-version.md), [ADR 0080](docs/adr/0080-stale-builds.md) (what is live and what is older than the latest release), [ADR 0081](docs/adr/0081-version-bar.md) (what a new version has to be higher than)).
+- Keep texts within the store's limits: the App Store keywords are counted in characters, and a text the store already holds is never "too long" ([ADR 0082](docs/adr/0082-keywords-in-characters.md)).
 - Submit a pushed draft for review, release an approved version, run staged rollouts (Google Play share, halt, resume, complete; App Store phased release) ([ADR 0010](docs/adr/0010-store-submit.md), [ADR 0008](docs/adr/0008-store-rollout-writes.md), [ADR 0029](docs/adr/0029-direct-play-release.md)).
 - Test builds from CI artifacts, TestFlight links and Google Play internal sharing ([API](docs/api/builds.md)); TestFlight feedback and crashes in one inbox ([ADR 0049](docs/adr/0049-testflight-feedback.md)).
 </details>
@@ -81,6 +82,16 @@ Everything below is implemented and tested against fakes or fixtures; see [Statu
 <summary><b>Insights and analytics</b></summary>
 
 - App Store Connect and Google Play analytics, sales, earnings and subscription metrics, RevenueCat metrics, ratings health, a timeline and reports ([ADR 0017](docs/adr/0017-analytics-foundation.md), [ADR 0038](docs/adr/0038-sales-analytics.md), [ADR 0042](docs/adr/0042-earnings-and-subscription-metrics.md), [ADR 0043](docs/adr/0043-revenuecat-metrics.md), [ADR 0051](docs/adr/0051-insights.md), [ADR 0052](docs/adr/0052-ratings-health.md), [ADR 0053](docs/adr/0053-timeline-and-reports.md)).
+</details>
+
+<details>
+<summary><b>Lifecycle: what changed, and what moved after it</b></summary>
+
+- One page per app with visits, installs, uninstalls, crashes and rating on a shared axis, and every release, listing change, graphics push and rollout step marked on it, each with its before and after. A release carries its tag, build and commit ([ADR 0072](docs/adr/0072-lifecycle.md), [ADR 0073](docs/adr/0073-release-identity.md), [ADR 0074](docs/adr/0074-release-dating.md)). A Google Play release that only serves in a testing track is never shown as live and never counts as a release event.
+- Your error tracker next to the store's crash numbers: Sentry, GlitchTip or Bugsink, crash-free rate or events per day, and the biggest issues of each day in the chart's tooltip ([ADR 0075](docs/adr/0075-error-tracker.md), [ADR 0079](docs/adr/0079-tracker-daily-counts.md)). Ranked leads for a vital that moved, never causes ([ADR 0076](docs/adr/0076-suspects.md)).
+- Watches: every change that reaches a store is followed a week, two and four weeks later and read against the days before it. A reading of the numbers, never a cause, and a change that only waits for the store's data stays folded away ([ADR 0077](docs/adr/0077-watches.md)).
+- Outside sources drawn next to the vitals: a website followed through git, posts pushed by webhook, an RSS or Atom feed ([ADR 0078](docs/adr/0078-custom-sources.md)), and number lines such as followers, pushed in, typed, imported from CSV or read from a public JSON address ([ADR 0083](docs/adr/0083-custom-series.md)). They are always labelled as outside Kiln and never merged with store data. APIs: [lifecycle](docs/api/lifecycle.md), [watches](docs/api/watches.md), [custom sources](docs/api/custom-sources.md), [error tracker](docs/api/error-tracker.md).
+- Only the Apple, Google Play and GlitchTip paths were checked against real or recorded data; Sentry, Bugsink, feeds and JSON addresses were tested against fixtures and fakes (see [Status](#status)).
 </details>
 
 <details>
@@ -162,7 +173,7 @@ flowchart LR
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/02-app-overview-dark.png"><img alt="App overview with the app tint, next step and navigation" src="docs/assets/screenshots/02-app-overview-light.png" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/04-store-listing-dark.png"><img alt="Store listing text tab with the locales table" src="docs/assets/screenshots/04-store-listing-light.png" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/06-pending-changes-dark.png"><img alt="Pending changes with one row expanded to a diff" src="docs/assets/screenshots/06-pending-changes-light.png" width="420"></picture>    | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/08-reviews-inbox-dark.png"><img alt="Reviews inbox filtered to one app" src="docs/assets/screenshots/08-reviews-inbox-light.png" width="420"></picture>             |
 
-They are generated from the demo, so they are reproducible. The full set (13 shots, dark and light) goes to [`docs/assets/screenshots/`](docs/assets/screenshots/) with a `manifest.json` that the website reads:
+They are generated from the demo, so they are reproducible. The full set (13 shots, dark and light) goes to [`docs/assets/screenshots/`](docs/assets/screenshots/) with a `manifest.json`. The website does not ship these large PNGs: `site/tools/optimize-screenshots.py` turns eight of them into small WebP files for the home page ([docs/website.md](docs/website.md)).
 
 ```sh
 pnpm demo:reset                                                          # terminal 1: seeded demo on http://localhost:8788
@@ -224,6 +235,8 @@ pnpm install && pnpm demo        # builds the web app, seeds "Demo Studio", serv
 
 Open <http://localhost:8788/demo/login>. `pnpm demo:reset` wipes the demo data and seeds again.
 
+Nothing to install? The website has a [hosted demo](https://ossappscollective.github.io/kiln/demo/): the same web app replaying a recording of this demo, in your browser. Every screen opens; nothing you do is saved. How it is recorded and built: [docs/demo.md](docs/demo.md#hosted-demo).
+
 ## Build from source
 
 <details open>
@@ -259,7 +272,7 @@ cp .env.example .env           # then set KILN_MASTER_KEY=$(openssl rand -base64
 | Typecheck                | `pnpm typecheck`                                                                                                                                                                                 |
 | Lint and format (Biome)  | `pnpm lint` / `pnpm format`                                                                                                                                                                      |
 | Translations             | `node scripts/i18n.mjs check --strict` (also `pnpm i18n:check`, `pnpm i18n:fix`, `pnpm i18n:scan`)                                                                                               |
-| Demo                     | `pnpm demo`, `pnpm demo:reset`                                                                                                                                                                   |
+| Demo                     | `pnpm demo`, `pnpm demo:reset`, `pnpm demo:static:record`, `pnpm demo:static:build`, `pnpm demo:static:serve`                                                                                                                                                                   |
 
 **Postgres tests.** The Postgres cases are skipped unless `KILN_TEST_POSTGRES_URL` is set:
 

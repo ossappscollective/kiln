@@ -23,6 +23,9 @@ stabilise-report.md
 apps/server/.mrm-data/
 apps/server/.mrm-demo/
 
+# the hosted demo's build (pnpm demo:static:build; docs/demo.md)
+apps/web/dist-static-demo/
+
 # project website build output (site/build.mjs)
 site/dist/
 

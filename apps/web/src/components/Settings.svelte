@@ -37,6 +37,7 @@
   import AnalyticsSettings from './settings/AnalyticsSettings.svelte';
   import ReleaseSettings from './settings/ReleaseSettings.svelte';
   import SyncSettings from './settings/SyncSettings.svelte';
+  import WatchesSettings from './settings/WatchesSettings.svelte';
   import AiSettings from './settings/AiSettings.svelte';
   import McpSettings from './settings/McpSettings.svelte';
   import SecuritySettings from './settings/SecuritySettings.svelte';
@@ -231,6 +232,7 @@
           <form class="settings" onsubmit={save} novalidate>
             {#if section === 'store-refresh'}
               <SyncSettings bind:form {editable} {errors} writable={data.writable} sync={data.sync} />
+              <WatchesSettings bind:form {editable} writable={data.writable} />
             {:else if section === 'reviews'}
               <ReviewsSettings
                 bind:form

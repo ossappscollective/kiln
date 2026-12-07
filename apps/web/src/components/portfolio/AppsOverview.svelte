@@ -8,7 +8,7 @@
   synced), locked (true while "Sync all" owns the sync buttons), onsync (called with a row's group).
 -->
 <script lang="ts">
-  import { playLiveUnconfirmed, releaseStatusText } from '../../lib/play-live.ts';
+  import { playLiveUnconfirmed, releaseStatusText, testingTrackOf } from '../../lib/play-live.ts';
   import { t } from '../../lib/i18n/t.ts';
   import { formatNumber } from '../../lib/i18n/format.ts';
   import { type Platform, platformLabel } from '@kiln/core';
@@ -121,7 +121,7 @@
                   <span class="chip" role="img" aria-label={t('portfolio:overviewTable.platformStatus', { platform: platformLabel(ps.platform), status: text })}>
                     <PlatformBadge platform={ps.platform} showLabel={false} />
                     {#if ps.kind === 'release' && ps.release}
-                      <ReleaseStatus status={ps.release.status} rawState={ps.release.rawState} rolloutFraction={ps.release.rolloutFraction} sentForReviewAt={ps.release.sentForReviewAt} unconfirmed={playLiveUnconfirmed(ps.release)} />
+                      <ReleaseStatus status={ps.release.status} rawState={ps.release.rawState} rolloutFraction={ps.release.rolloutFraction} sentForReviewAt={ps.release.sentForReviewAt} unconfirmed={playLiveUnconfirmed(ps.release)} testingTrack={testingTrackOf(ps.release)} />
                     {:else if ps.kind === 'loading'}
                       <Skeleton width="64px" height="20px" />
                     {:else}

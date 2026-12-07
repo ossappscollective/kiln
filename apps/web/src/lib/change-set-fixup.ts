@@ -390,8 +390,6 @@ export function droppedReason(reason: string | undefined): string {
       return t('publish:fixup.dropped.repoAhead');
     case 'missing_in_store':
       return t('publish:fixup.dropped.missingInStore');
-    case 'over_limit':
-      return t('publish:fixup.dropped.overLimit');
     default:
       return t('publish:fixup.dropped.other');
   }

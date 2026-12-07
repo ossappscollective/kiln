@@ -11,7 +11,7 @@ import {
 import { parseViewPath } from './app-scope.ts';
 import { formatList } from './i18n/format.ts';
 import { k, t } from './i18n/t.ts';
-import { compareReleases, urgencyOf } from './portfolio.ts';
+import { compareReleases, latestRelease, leftBehindOf, urgencyOf } from './portfolio.ts';
 import type { ReleaseSummary } from './types.ts';
 
 /**
@@ -165,8 +165,13 @@ export function buildVersionOptions(
   limit = 40,
 ): VersionOption[] {
   const scoped = releases.filter((r) => platforms.includes(r.platform));
+  // A version that is old history (the store made it before the live release: a stale 115.1 beside the live 2.0.1) comes after the others: the page
+  // opens on the newest version that is not (`resolveVersion` takes the first), and the old one is still in the list.
+  const behind = leftBehindOf(scoped);
+  const history = (version: string): boolean =>
+    scoped.filter((r) => r.version === version).every((r) => behind.has(r));
   const versions = [...new Set(scoped.map((r) => r.version))]
-    .sort((a, b) => compareVersions(b, a))
+    .sort((a, b) => Number(history(a)) - Number(history(b)) || compareVersions(b, a))
     .slice(0, limit);
   return versions.map((version) => {
     const mine = sortPlatforms(
@@ -286,9 +291,7 @@ export function lockInfo(
   const rows = scope.map((platform) => {
     const release =
       pick(releases, platform, version) ??
-      (options.fallbackToNewest
-        ? (releases.filter((r) => r.platform === platform).sort(compareReleases)[0] ?? null)
-        : null);
+      (options.fallbackToNewest ? latestRelease(releases, platform) : null);
     const status = release?.status ?? null;
     return { platform, status, locked: isLockedState(status, platform) };
   });

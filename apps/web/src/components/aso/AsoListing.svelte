@@ -1,7 +1,7 @@
 <!--
   AsoListing: "Keywords in your listing". For every locale of the stored store listing of each app in scope, the terms the
   listing already sets, read from the copy the last sync stored (no store is contacted from here). App Store: the entries
-  of the hidden keyword field split on commas (with its byte count) and the significant words of the name and subtitle.
+  of the hidden keyword field split on commas (with its character count) and the significant words of the name and subtitle.
   Google Play has no hidden keyword field, so its terms are EXTRACTED from the title and short description (and, when
   asked, the frequent words of the full description), and the view says so. Each term is a chip that says where it appears
   (keyword field, name, subtitle, short, description), whether the keyword field wastes room on it or repeats it (the same
@@ -122,7 +122,7 @@
         .map((k) => ({ id: k.id, term: k.term, country: k.country, locale: k.locale, state: k.state, rank: k.rank }));
       const overrides: Record<string, string | undefined> = {};
       for (const l of d?.locales ?? []) overrides[l.locale] = picked[`${app.id}|${l.locale}`];
-      const rows: ListingRow[] = d ? listingRows({ platform: app.platform, locales: d.locales, tracked, options: { includeDescription }, countries: overrides }) : [];
+      const rows: ListingRow[] = d ? listingRows({ platform: app.platform, locales: d.locales.map((l) => ({ ...l, held: l.fields })), tracked, options: { includeDescription }, countries: overrides }) : [];
       return { app, d, rows, trackedCount: tracked.length };
     }),
   );
@@ -364,7 +364,7 @@
                     <td>
                       <div class="side">
                       {#if kf}
-                        <span class="muted kf" class:over={kf.over} title={keywordFieldText(kf)}>{t('aso:used.sizeBytes', { used: kf.bytes, limit: kf.limit })}</span>
+                        <span class="muted kf" class:over={kf.over} title={keywordFieldText(kf)}>{t('aso:used.size', { used: kf.characters, limit: kf.limit })}</span>
                         {#if kf.value !== ''}<CopyButton value={kf.value} label={t('aso:listing.copyField')} />{/if}
                       {/if}
                       {#if canWrite && row.untracked.length > 0 && row.trackable}

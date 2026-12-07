@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { AnalyticsError, StoreError } from '@kiln/connectors';
 import { dbTest } from '@kiln/db/testing';
+import { jobProgress } from '../../services/job-progress.ts';
 import {
   type AnalyticsBoot,
   BUCKET,
@@ -522,5 +523,31 @@ dbTest(
     );
     assert.equal(junk.status, 400);
     assert.equal((await sync(t, 'missing')).status, 404);
+  },
+);
+
+dbTest(
+  'an analytics sync is one run in the activity list: one step per source, failed with the code of a source that failed',
+  async (db) => {
+    jobProgress.reset();
+    const t = await bootAnalytics(db);
+    const appId = await appleApp(t);
+    const first = await sync(t, appId);
+    assert.equal(first.status, 200);
+    const [done] = (await t.call(t.owner, 'GET', '/activity')).body.activities;
+    assert.deepEqual(
+      [done.kind, done.state, done.platform, done.source, done.errorCode],
+      ['analytics_sync', 'done', 'ios', 'manual', null],
+    );
+    assert.equal(done.stepsTotal, first.body.sync.sources.length);
+    assert.equal(done.stepsDone, done.stepsTotal);
+
+    t.apple.listError = new AnalyticsError('analytics_role_required');
+    await sync(t, appId);
+    const [failed, before] = (await t.call(t.owner, 'GET', '/activity')).body.activities;
+    assert.deepEqual([failed.state, failed.errorCode], ['failed', 'analytics_role_required']);
+    assert.equal(before.id, done.id);
+    assert.ok(failed.lastFinishedAt !== null, 'it knows when the sync before ended');
+    jobProgress.reset();
   },
 );

@@ -81,6 +81,35 @@ const schema = z.object({
   // to public addresses only, so a webhook cannot be aimed at the server's own network. Link-local
   // addresses, which hold the cloud metadata service, are refused either way.
   KILN_WEBHOOKS_ALLOW_PRIVATE: z.enum(['0', '1']).default('0'),
+  // The error tracker (docs/adr/0075-error-tracker.md): minutes between the scheduled syncs of every connected app (0 is off; default once a day; an app also syncs on demand),
+  // and whether its address may be a private or loopback one (a self-hosted tracker on a LAN). A tracker address is chosen by a person, so it follows the rules of every such
+  // address: https only, no private range unless this switch is on, no redirect, a capped answer.
+  KILN_TRACKER_INTERVAL_MINUTES: blankIsUnset(
+    z.coerce
+      .number()
+      .int()
+      .refine((v) => v === 0 || (v >= 60 && v <= 10_080), 'must be 0 (off) or from 60 to 10080')
+      .default(1440),
+  ),
+  KILN_TRACKER_ALLOW_PRIVATE_URLS: blankIsUnset(z.enum(['true', 'false']).default('false')),
+  // Watches (docs/adr/0077-watches.md): minutes between the scheduled passes over one app (0 is off; default every 6 hours). A pass reads stored data only; a workspace switches
+  // watches off with its setting `watches.enabled` (on by default).
+  // Custom sources (docs/adr/0078-custom-sources.md): minutes between the scheduled reads of one polled source, a git folder or a feed (0 is off; default every 6 hours). A read
+  // only goes to the source's own repository or feed address and only inside its trailing window.
+  KILN_CUSTOM_SOURCES_INTERVAL_MINUTES: blankIsUnset(
+    z.coerce
+      .number()
+      .int()
+      .refine((v) => v === 0 || (v >= 30 && v <= 10_080), 'must be 0 (off) or from 30 to 10080')
+      .default(360),
+  ),
+  KILN_WATCH_INTERVAL_MINUTES: blankIsUnset(
+    z.coerce
+      .number()
+      .int()
+      .refine((v) => v === 0 || (v >= 30 && v <= 10_080), 'must be 0 (off) or from 30 to 10080')
+      .default(360),
+  ),
   // 'true' lets the LibreTranslate address of a workspace (a workspace setting an admin can change)
   // point at loopback and private-network addresses, and at http://localhost: self-hosted instances
   // are often on a LAN. Off by default: the address must then be https to a public host, so an admin
@@ -628,6 +657,14 @@ export type Config = {
   trustProxy: boolean;
   /** Webhooks may reach private addresses and http://localhost. See KILN_WEBHOOKS_ALLOW_PRIVATE. */
   webhooksAllowPrivate: boolean;
+  /** Minutes between the scheduled syncs of the connected error trackers; 0 is off (KILN_TRACKER_INTERVAL_MINUTES, default 1440). */
+  trackerIntervalMinutes: number;
+  /** Minutes between the scheduled passes of watches over one app; 0 is off (KILN_WATCH_INTERVAL_MINUTES, default 360). */
+  watchIntervalMinutes: number;
+  /** Minutes between the scheduled reads of one custom source (a git folder or a feed); 0 is off (KILN_CUSTOM_SOURCES_INTERVAL_MINUTES, default 360). */
+  customSourcesIntervalMinutes: number;
+  /** The address of an error tracker may be private or loopback. See KILN_TRACKER_ALLOW_PRIVATE_URLS. */
+  trackerAllowPrivateUrls: boolean;
   /** The LibreTranslate address may be private or loopback. See KILN_TRANSLATE_ALLOW_PRIVATE_URLS. */
   translateAllowPrivateUrls: boolean;
   /** AI assistance may be used at all. See KILN_AI_ENABLED. */
@@ -765,6 +802,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     allowedHosts,
     trustProxy: data.KILN_TRUST_PROXY === '1',
     webhooksAllowPrivate: data.KILN_WEBHOOKS_ALLOW_PRIVATE === '1',
+    trackerIntervalMinutes: data.KILN_TRACKER_INTERVAL_MINUTES,
+    watchIntervalMinutes: data.KILN_WATCH_INTERVAL_MINUTES,
+    customSourcesIntervalMinutes: data.KILN_CUSTOM_SOURCES_INTERVAL_MINUTES,
+    trackerAllowPrivateUrls: data.KILN_TRACKER_ALLOW_PRIVATE_URLS === 'true',
     translateAllowPrivateUrls: data.KILN_TRANSLATE_ALLOW_PRIVATE_URLS === 'true',
     aiEnabled: data.KILN_AI_ENABLED === 'true',
     aiAllowPrivateUrls: data.KILN_AI_ALLOW_PRIVATE_URLS === 'true',

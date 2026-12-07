@@ -189,14 +189,14 @@ Same principles as phase 1: quiet by default, the important thing first, one pri
   | `/aso`, `/aso?view=x`, `/analytics`                         | redirect to `/insights?view=keywords                                    | x`, `/insights` |
 
 - **Keywords your listing uses now** (Insights, Keywords, first block; `UsedKeywords.svelte`, `keyword-use.ts`, `listing-edit.ts`): per app and
-  one locale at a time, what the STORED listing says today. App Store: the 100 byte keyword field plus the words and phrases of the name
+  one locale at a time, what the STORED listing says today. App Store: the 100 character keyword field plus the words and phrases of the name
   (shown as "title") and subtitle. Google Play has no keyword field, so the words and phrases of the title, short description and full
   description are DERIVED by the tool and the view says so. Each keyword shows where it appears (title, subtitle, keyword field,
   description), whether it is tracked and its latest rank, and (Google Play, when a Play Console search terms file was imported) the
   visitors that came from searching it (not search volume). "Track" is one click (the existing keywords endpoint); "Edit" opens the
   field editor on that field and locale. A locale with no stored text gets an empty state that points to Sync. The tracker is below it.
 - **Field editor** (`FieldEditor.svelte`): one dialog for one field of one locale (title or name, subtitle, short description, keyword
-  field, promotional text, description). A live counter against the store's limit (characters, bytes for the keyword field), the store
+  field, promotional text, description). A live counter against the store's limit (characters, the keyword field too), the store
   text and the new text side by side with the changes marked, "Suggest with AI" (before and after, then Stage or Dismiss), "Copy text"
   and "Stage in <field>". Staging saves in our own database; a push to a store stays the gated step of the tray. It opens from the pencil
   in each cell of the Store listing grid, from "Edit" on each field of the locale drawer (kept), from the Keywords view and from "Stage in
@@ -274,6 +274,7 @@ and one section at a time on the right, kept in the address as `?section=`. Pure
 Every app page reads top to bottom in the same order, so two pages never seem stacked:
 
 1. **Header**: the app, the platform **scope** (iOS | Android | All) and the page's **Sync** (0, "Sync is per page"). Scope and sync live only here.
+1b. **Lifecycle** (`#/portfolio/<app>/lifecycle`, `g e`, needs `analytics.read`) is the eighth entry of the left panel and a page of its own (docs/adr/0072-lifecycle.md): the store vitals on one time axis with the events of the app in a lane under the chart and the impact of the selected event in a drawer. Scope and Sync stay in the page header (this page syncs the app, reviews and analytics); the range bar and the compare window (7, 14, 28 days) sit under it. The Insights Timeline tab stays. Phase L2 (docs/adr/0073-release-identity.md) adds, in the app Settings, a **Release links** section (release group, after Release defaults): a table of each store version with its tag, build, date (and where the date came from), source and confidence, proposals marked, Confirm / Fix / Remove for `apps.write`, an honest "no repository connected" state; **Commits** under a release row on Releases (opened on demand, newest few first, "Show more", read from the local clone or GitHub) and the same in the Lifecycle drawer of a release event, which also says when its day came from a git tag. Phase L7 (docs/adr/0083-custom-series.md) draws a **line of numbers from outside Kiln** (a follower count, pushed in or read from a JSON address) as its own dotted line next to the vitals, on the same scale, with a chip (on by default) and the words "outside Kiln" everywhere it appears, and adds to Settings > Custom sources a first choice between *Numbers over time* and *Dated events* and, on a line's card, a **Numbers** panel (add, correct, delete, import a CSV); the same wizard opens from "Add a number line" on the Lifecycle page.
 2. **Tabs** (`SegmentTabs`, `?view=`): the **pages** of a section (Insights: Overview, Highlights, Countries, Ratings and health, Timeline, Keywords, Search terms, Ads, Experiments). Timeline (`?view=timeline`, every role) has a rail with Timeline and Reports (`?section=reports`) and syncs the app, reviews and analytics (docs/adr/0053-timeline-and-reports.md); Ratings and health (`?view=ratings`, needs `reviews.read`) keeps the rule: its rail (`?section=ratings|reviews|stability|releases|countries`) lists sections, its page Sync reads reviews and analytics (docs/adr/0052-ratings-health.md).
 3. **Range bar** (and table switch): one bar under the tabs, for the pages that have a date range. Nothing above it repeats scope or sync.
 4. **Rail | content** (`ui/SectionRail`, `?section=`): the **sections inside one page** (Insights Overview, Builds, app Settings, workspace Settings). The rail is
@@ -509,3 +510,11 @@ new flags; whether Google Play "changes not sent for review" works for the conne
   the address (`#/reviews?apps=id1,id2`, combinable with rating, store, status, response, search and the rest), is sent to the server as `appIds` (already validated per workspace
   and per visible app; see [api/reviews](api/reviews.md)), works with "Show more" paging, and an id of the address that is not a visible app is dropped. A line under the toolbar
   says what is filtered ("Reviews of Alpha and Beta, with 2 more filters.", with an All apps link); with no match the empty state names the apps and offers All apps and Clear filters.
+
+## Background activity button (2026-11-28, [ADR 0070](adr/0070-job-progress.md))
+
+- **Where.** The top bar, left of the alert bell and with the same size, popover, focus return, Escape and click-outside behaviour. Shown to anyone who can read apps. The badge is the number of runs
+  running now ("9+" past nine), in the accent colour (running is not an alarm); the button's name says the count ("Background activity, 2 running").
+- **Panel.** Running first, each with a bar: a bar of steps with "2 of 4 · Android vitals" when the run counts its steps, the browser's indeterminate bar and "In progress" when it cannot (never a made-up
+  percentage). Then Waiting, then Recently finished (the last 20): done and failed with the reason in words, and **Try again** for a failed run of an app whose kind the sync plan already queues
+  (only for a role that may sync). Empty state: "Nothing is running in the background." It is a poll (3 s while something runs or the panel is open, 20 s otherwise, visible page only).

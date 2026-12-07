@@ -11,6 +11,7 @@ import {
   type RepoContext,
   readRepositoryListing,
 } from '../../services/repositories.ts';
+import { targetOfApp } from './app-target.ts';
 import { fieldKey, flattenListing, hashListingValue, hasStoreListing } from './drift.ts';
 import {
   type ListingApp,
@@ -25,7 +26,6 @@ import {
   readListings,
   repositorySections,
 } from './sources.ts';
-import { listListingTargets } from './targets.ts';
 
 /**
  * The adapter between an app and the repository side of its listing. It only calls the exported
@@ -43,11 +43,9 @@ type Actor = { type: ActorType; id: string };
 
 type LinkedApp = ListingApp & { repositoryId: string | null };
 
-/** The listing target to read for an app: a saved one that names the app, else the default. */
-async function selectionFor(sql: Sql, workspaceId: string, repositoryId: string, appId: string) {
-  const targets = await listListingTargets(sql, workspaceId, repositoryId);
-  const mine = targets.find((t) => t.appId === appId);
-  return mine ? { target: mine.id } : undefined;
+/** The listing target to read for an app: a saved one that names the app, else the detected one of its id, else the default (`targetOfApp`). */
+async function selectionFor(sql: Sql, workspaceId: string, repositoryId: string, app: ListingApp) {
+  return (await targetOfApp(sql, workspaceId, repositoryId, app)).selection;
 }
 
 export type RepoRefresh = {
@@ -101,7 +99,7 @@ export async function refreshRepoListing(
   let listings: RepositoryListings;
   let ref = repository.defaultBranch;
   try {
-    const selection = await selectionFor(ctx.db, workspaceId, repository.id, app.id);
+    const selection = await selectionFor(ctx.db, workspaceId, repository.id, app);
     const read = await readRepositoryListing(
       ctx,
       workspaceId,

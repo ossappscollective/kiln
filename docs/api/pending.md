@@ -69,7 +69,7 @@ there is no ETag (no summary in this API has one).
 
 - `kind`: `listing_text` (all staged text changes of the app, one item), `asset_set` (one per staged set), `release_field`
   (notes, release type, build choice and the other release fields; the local-only Play share is not listed),
-  `pushed_draft` (a draft pushed and not yet submitted; for Google Play only when the push held listing texts or graphics),
+  `pushed_draft` (a draft pushed and not yet submitted; for Google Play only when the push held listing texts or graphics; on the App Store not shown once the stored releases show the version it wrote to past "Prepare", for example submitted and released in App Store Connect itself),
   `draft_release` (Google Play: a draft release in a track that waits for the release step, for example "Draft release in production
   with 1 version code 197, not released yet"; it comes from the push record of this app, so it shows at once, and from the draft
   releases of the last sync: in `production`, or in any track when this app pushed something; `nextStep` is `release`, which needs the
@@ -195,7 +195,7 @@ The full before and after of ONE cart item, for the row preview of the cart draw
 Same right as the cart (`listing.read`), stored state only (no store or repository is read), `Cache-Control: no-store`. `{ detail: { id, kind, version, text?, graphics?, reply? } }`:
 
 - `text` (kinds `listing`, `release`): `{ field, locale, before, after, limit, unit, truncated }`. `before` is the text last known in the store (`null`: none stored; always `null`
-  for a release field, the store is not read), `after` the staged text, `limit` and `unit` the store limit (`characters` or `bytes`).
+  for a release field, the store is not read), `after` the staged text, `limit` and `unit` the store limit (`unit` is always `characters`).
 - `graphics`: `{ before, beforeReadAt, after, truncated }`. `before` is the images of the set in the last store read this server remembers (`null`: there was none), `after` the staged
   files in order. Each image is `{ position, name, width, height, bytes, url }`; `url` is always a same origin address of Kiln's own routes (`.../staged/assets/blob?oid=` for an upload,
   `.../assets/file?path=&commit=` for a repository file, `.../assets/store/thumb?ref=&size=640` for a store image), never a store address.

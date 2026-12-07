@@ -74,6 +74,14 @@ export const estimateOperations: Draft[] = [
       note +
       'One row per tracked keyword, in the order of the keyword list. Each estimate carries its inputs (`reasons`), a confidence and where the signal came from. A score of `null` is "no estimate" with the reason in `reasons`, never 0. Google Play keywords have an estimate only from the team’s own search terms file.',
     risk: 'read',
+    mcp: {
+      tool: 'list_aso_keyword_estimates',
+      description:
+        'The popularity and difficulty estimates of the tracked keywords, one row per keyword, each with its inputs, a confidence and where the signal came from.',
+      units:
+        "ESTIMATES from public signals and the team's own data, never Apple's popularity score (shown separately in `appleAds` when Apple Ads is linked) and never a Google Play number. A score of null is no estimate (the reasons say why), never 0.",
+      untrusted: ['term', 'reasons'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     responses: {
@@ -168,6 +176,13 @@ export const estimateOperations: Draft[] = [
       note +
       'The hints read by the refresh, minus the terms already tracked in that storefront; `from` lists the tracked keywords that brought each term. To track one, use `POST /apps/{id}/aso/keywords` (needs `aso.write`). Empty for Google Play apps.',
     risk: 'read',
+    mcp: {
+      tool: 'list_aso_keyword_suggestions',
+      description:
+        'Related terms from the App Store search hints of the tracked keywords, minus the terms already tracked in that storefront; `from` lists the tracked keywords that brought each term.',
+      units: 'Estimates from public signals, not search volumes. Empty for Google Play apps.',
+      untrusted: ['term', 'from'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'id' },
     query: z.object({

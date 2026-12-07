@@ -71,7 +71,7 @@
   "check.keywordsDuplicate.title": "Mots-clés répétés",
   "check.keywordsInTitle.explain": "Ces mots sont déjà trouvables grâce au nom ou au sous-titre : {{words}}. Les répéter dans le champ des mots-clés fait perdre de la place.",
   "check.keywordsInTitle.title": "Mots-clés déjà dans le nom ou le sous-titre",
-  "check.keywordsSpaces.explain": "Les espaces autour des virgules occupent {{saved}} octets du champ des mots-clés. Sans eux, il y a de la place pour d’autres mots-clés. Un champ réécrit est proposé ci-dessous.",
+  "check.keywordsSpaces.explain": "Les espaces autour des virgules occupent {{saved}} caractères du champ des mots-clés. Sans eux, il y a de la place pour d’autres mots-clés. Un champ réécrit est proposé ci-dessous.",
   "check.keywordsSpaces.title": "Les mots-clés gaspillent de la place",
   "check.keywordsUnderused.explain": "Seulement {{used}} {{unit}} sur {{limit}} sont utilisés. Davantage de mots-clés peuvent amener davantage de recherches.",
   "check.keywordsUnderused.title": "Place restante dans le champ des mots-clés",
@@ -215,6 +215,5 @@
   "theme.performance": "lenteur",
   "theme.price": "prix",
   "theme.update": "dernière mise à jour",
-  "unit.bytes": "octets",
   "unit.characters": "caractères"
 }

@@ -76,38 +76,29 @@ export function fieldLimitNote(field: DriftField): {
   const sides = [
     {
       side: 'repo' as const,
-      u: usage(field.repo.value, field.limit, field.unit),
+      u: usage(field.repo.value, field.limit, field.unit, field.live.value),
       has: field.repo.value !== null,
     },
     {
       side: 'store' as const,
-      u: usage(field.live.value, field.limit, field.unit),
+      u: usage(field.live.value, field.limit, field.unit, field.live.value),
       has: field.live.value !== null,
     },
   ].filter((s) => s.has);
   const first = sides[0];
   if (first === undefined) return null;
   const biggest = sides.reduce((a, b) => (b.u.count > a.u.count ? b : a), first);
-  const over = sides.filter((s) => s.u.over);
-  let message: string | null = null;
-  if (over.length === 1 && over[0] !== undefined) {
-    const by = over[0].u.count - field.limit;
-    const params = { count: by, limit: formatNumber(field.limit) };
-    message =
-      over[0].side === 'repo'
-        ? field.unit === 'bytes'
-          ? t('listing:drawer.limit.repoOverBytes', params)
-          : t('listing:drawer.limit.repoOverCharacters', params)
-        : field.unit === 'bytes'
-          ? t('listing:drawer.limit.storeOverBytes', params)
-          : t('listing:drawer.limit.storeOverCharacters', params);
-  } else if (over.length > 1) {
-    message =
-      field.unit === 'bytes'
-        ? t('listing:drawer.limit.bothOverBytes', { count: field.limit })
-        : t('listing:drawer.limit.bothOverCharacters', { count: field.limit });
-  }
-  return { text: usageText(biggest.u), over: over.length > 0, message };
+  // The store's own text is never over (it holds it, `usage` takes it as its own `held`): only the repository can be, and only when it
+  // differs from what the store holds.
+  const repoOver = sides.find((s) => s.side === 'repo' && s.u.over);
+  const message =
+    repoOver === undefined
+      ? null
+      : t('listing:drawer.limit.repoOverCharacters', {
+          count: repoOver.u.count - field.limit,
+          limit: formatNumber(field.limit),
+        });
+  return { text: usageText(biggest.u), over: repoOver !== undefined, message };
 }
 
 /**

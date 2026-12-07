@@ -208,8 +208,9 @@ differed (a first read) therefore gives `diverged`, not a guess. The repository'
 Text is compared after normalizing line endings (`\r\n` and `\r` to `\n`) and dropping trailing white space (the stores trim, and the repository model drops one trailing line break); other whitespace counts.
 
 The same limits as the listing editor are applied to **each side** (`problems`): the field's maximum
-in characters or bytes (Apple's keywords limit is bytes), required fields, URL shape. A side over the
-limit shows a problem; this never changes the status.
+in characters (Apple's keywords limit too, [ADR 0082](../adr/0082-keywords-in-characters.md)), required fields, URL shape. A side over the
+limit shows a problem; this never changes the status. The live side is never over (the store holds it), and the repository side is not
+over when it is the same text as the live side. A pull writes the store's text as it is: there is no `over_limit` skip.
 
 ## `GET /apps/:id/listing/drift`
 
@@ -600,7 +601,7 @@ Response `201` with a draft (a person reviews it next):
 
 - `changes[].status`: `store-ahead`, `diverged`, `missing-in-repo` (named in `items`, the repository had
   no value) or `new-locale` (`addLocales`). `before` is the repository's value now (`null` for none).
-- `skipped[].reason`: `repo_ahead`, `missing_in_store`, `identical`, `over_limit`, `locale_not_in_repo`,
+- `skipped[].reason`: `repo_ahead`, `missing_in_store`, `identical`, `locale_not_in_repo`,
   `locale_ambiguous`, `locale_invalid`, `locale_unsupported`, `locale_conflict`. A whole-locale skip has
   no `field`. `problems` are `validateListing` results for the values written (not blocking).
 - `warnings` carries what the change set could not write (such as an Expo locale EAS Metadata does not
@@ -683,14 +684,14 @@ discard it). A fix is `{ id, labelKey, kind, locale, field, before, after, remov
 | ------------------------ | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `keywords_tidy`          | `stage`      | Apple keywords: trim, collapse spaces, drop empty terms and trailing commas, drop a repeated term (the first stays), comma and no space.                                      | `safe`   |
 | `keywords_drop_in_title` | `stage`      | The same, and drops the terms the name or subtitle already index (`removed[]` lists them).                                                                                    | `review` |
-| `keywords_fit`           | `stage`      | Over the byte limit: hygiene, then whole terms the name or subtitle index (last first), then whole trailing terms, until it fits. Never cuts a word, never empties the field. | `review` |
+| `keywords_fit`           | `stage`      | Over the limit (100 characters): hygiene, then whole terms the name or subtitle index (last first), then whole trailing terms, until it fits. Never cuts a word, never empties the field. | `review` |
 | `text_tidy`              | `stage`      | A text over its limit only because of stray white space (runs of spaces, line ends, three line breaks): collapsed, only when that makes it fit.                               | `review` |
 | `shorten_ai`             | `ai_shorten` | `after` is null: the interface offers the existing AI suggestion (only when AI is on); a person accepts it. Never staged by this route.                                       | `review` |
 | `edit_field`             | `edit_field` | `after` is null: open the editor with the counter (an over-long text, or a required field left empty: no invented text).                                                      | `safe`   |
 
 Prose (name, subtitle, titles, descriptions) is never truncated. Every `after` is checked again with `checkListing`: a fix that would leave the finding
-(or empty the field) is not offered and the finding is listed in `cannot[]` (`{ locale, field, code }`: "cannot be fixed automatically"). Byte limits count
-UTF-8 bytes. Repeated terms follow the check (`keywords_duplicate`): case and accents folded, English plurals folded. `stageable` is false for the App Store
+(or empty the field) is not offered and the finding is listed in `cannot[]` (`{ locale, field, code }`: "cannot be fixed automatically"). Limits count
+characters. Repeated terms follow the check (`keywords_duplicate`): case and accents folded, English plurals folded. `stageable` is false for the App Store
 name and subtitle (a draft push cannot write them): the fix still says what to change, and the interface says it cannot be staged. `afterPending` is
 `null` when nothing is staged, else `{ score, issueCount, counts, resolved[] }`: the checks run on the staged values, and the ids of the findings of the
 live values that they settle (the interface shows "Fix staged" on those and the counts "after pending changes").

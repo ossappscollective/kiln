@@ -1,0 +1,165 @@
+{
+ "version": 2,
+ "shots": [
+  {
+   "name": "01-all-apps",
+   "title": "All apps",
+   "caption": "Every app of the workspace with its platforms, version and the one thing to do next.",
+   "theme": "light",
+   "file": "01-all-apps-light.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The portfolio page listing every demo app with its platforms, version and status chips."
+  },
+  {
+   "name": "01-all-apps",
+   "title": "All apps",
+   "caption": "Every app of the workspace with its platforms, version and the one thing to do next.",
+   "theme": "dark",
+   "file": "01-all-apps-dark.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The portfolio page listing every demo app with its platforms, version and status chips."
+  },
+  {
+   "name": "03-release-prepare",
+   "title": "Release",
+   "caption": "A release walked step by step: build, notes, assets, review, confirm.",
+   "theme": "light",
+   "file": "03-release-prepare-light.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The Prepare release stepper (Build, Notes, Assets, Review, Confirm) open on the Assets step."
+  },
+  {
+   "name": "03-release-prepare",
+   "title": "Release",
+   "caption": "A release walked step by step: build, notes, assets, review, confirm.",
+   "theme": "dark",
+   "file": "03-release-prepare-dark.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The Prepare release stepper (Build, Notes, Assets, Review, Confirm) open on the Assets step."
+  },
+  {
+   "name": "04-store-listing",
+   "title": "Listing",
+   "caption": "Listing texts per locale, with the fields that are filled or have staged changes.",
+   "theme": "light",
+   "file": "04-store-listing-light.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The store listing text tab with a table of locales and which fields are filled or have staged changes."
+  },
+  {
+   "name": "04-store-listing",
+   "title": "Listing",
+   "caption": "Listing texts per locale, with the fields that are filled or have staged changes.",
+   "theme": "dark",
+   "file": "04-store-listing-dark.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The store listing text tab with a table of locales and which fields are filled or have staged changes."
+  },
+  {
+   "name": "07-pending-cart",
+   "title": "Pending changes",
+   "caption": "Every staged change in one cart, with its diff, before anything is published.",
+   "theme": "light",
+   "file": "07-pending-cart-light.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The pending changes cart: staged store listing texts shown as inline diffs, with nothing selected to publish yet."
+  },
+  {
+   "name": "07-pending-cart",
+   "title": "Pending changes",
+   "caption": "Every staged change in one cart, with its diff, before anything is published.",
+   "theme": "dark",
+   "file": "07-pending-cart-dark.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The pending changes cart: staged store listing texts shown as inline diffs, with nothing selected to publish yet."
+  },
+  {
+   "name": "08-reviews-inbox",
+   "title": "Reviews",
+   "caption": "Reviews from both stores in one inbox, with opt-in summaries and gated replies.",
+   "theme": "light",
+   "file": "08-reviews-inbox-light.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The reviews inbox filtered to one app, with a review open on the right."
+  },
+  {
+   "name": "08-reviews-inbox",
+   "title": "Reviews",
+   "caption": "Reviews from both stores in one inbox, with opt-in summaries and gated replies.",
+   "theme": "dark",
+   "file": "08-reviews-inbox-dark.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The reviews inbox filtered to one app, with a review open on the right."
+  },
+  {
+   "name": "14-lifecycle-watches",
+   "title": "Lifecycle",
+   "caption": "Vitals on one axis, each change marked, and a reading of what moved after it.",
+   "theme": "light",
+   "file": "14-lifecycle-watches-light.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The Lifecycle page: a chart of visits, installs, crashes and tracker events with a release marked, and a panel that reads the numbers after it."
+  },
+  {
+   "name": "14-lifecycle-watches",
+   "title": "Lifecycle",
+   "caption": "Vitals on one axis, each change marked, and a reading of what moved after it.",
+   "theme": "dark",
+   "file": "14-lifecycle-watches-dark.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The Lifecycle page: a chart of visits, installs, crashes and tracker events with a release marked, and a panel that reads the numbers after it."
+  },
+  {
+   "name": "16-lifecycle-outside",
+   "title": "Outside events",
+   "caption": "Blog posts, social posts and website commits on lanes of their own, labelled as outside Kiln.",
+   "theme": "light",
+   "file": "16-lifecycle-outside-light.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The Lifecycle chart with visits, installs, uninstalls and crash lines, a lane of releases, and one lane each for outside blog, social and website events."
+  },
+  {
+   "name": "16-lifecycle-outside",
+   "title": "Outside events",
+   "caption": "Blog posts, social posts and website commits on lanes of their own, labelled as outside Kiln.",
+   "theme": "dark",
+   "file": "16-lifecycle-outside-dark.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The Lifecycle chart with visits, installs, uninstalls and crash lines, a lane of releases, and one lane each for outside blog, social and website events."
+  },
+  {
+   "name": "15-sources",
+   "title": "Sources",
+   "caption": "Outside sources and number lines are added in settings: a website, a feed, a webhook, a CSV.",
+   "theme": "light",
+   "file": "15-sources-light.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The custom sources settings page listing a blog feed and a social posts source, each with its status and what it reads."
+  },
+  {
+   "name": "15-sources",
+   "title": "Sources",
+   "caption": "Outside sources and number lines are added in settings: a website, a feed, a webhook, a CSV.",
+   "theme": "dark",
+   "file": "15-sources-dark.webp",
+   "width": 1600,
+   "height": 1000,
+   "alt": "The custom sources settings page listing a blog feed and a social posts source, each with its status and what it reads."
+  }
+ ]
+}

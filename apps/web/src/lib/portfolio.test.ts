@@ -134,6 +134,46 @@ test('the latest release is the newest version, with ties going to the more publ
   assert.equal(liveRelease([release({ status: 'in_review' })]), null);
 });
 
+test('the latest release is never a version the store made before the live one (115.1 beside the live 2.0.1, whatever state it reports)', () => {
+  const april = Date.UTC(2026, 3, 28);
+  const nov = Date.UTC(2026, 10, 5);
+  for (const old of ['live', 'rolling_out', 'halted', null] as const) {
+    const releases = [
+      release({ platform: 'ios', version: '115.1', status: old, storeUpdatedAt: april }),
+      release({ platform: 'ios', version: '2.0.1', status: 'live', storeUpdatedAt: nov }),
+    ];
+    assert.equal(latestRelease(releases, 'ios')?.version, '2.0.1', String(old));
+  }
+  // without a time on both the number decides, as before
+  assert.equal(
+    latestRelease(
+      [
+        release({ platform: 'ios', version: '115.1', status: null }),
+        release({ platform: 'ios', version: '2.0.1', status: 'live', storeUpdatedAt: nov }),
+      ],
+      'ios',
+    )?.version,
+    '115.1',
+  );
+  // a version in review is on its way: it stays the latest release
+  assert.equal(
+    latestRelease(
+      [
+        release({ platform: 'ios', version: '115.1', status: null, storeUpdatedAt: april }),
+        release({ platform: 'ios', version: '2.0.1', status: 'live', storeUpdatedAt: nov }),
+        release({
+          platform: 'ios',
+          version: '2.0.2',
+          status: 'in_review',
+          storeUpdatedAt: nov + 1,
+        }),
+      ],
+      'ios',
+    )?.version,
+    '2.0.2',
+  );
+});
+
 test('a higher build wins a tie and a missing build loses it', () => {
   const a = release({ version: '1.0.0', build: '9' });
   const b = release({ version: '1.0.0', build: '10' });

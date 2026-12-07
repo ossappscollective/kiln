@@ -217,7 +217,6 @@
   "fixup.dropped.identical": "Das Repository enthält den Store-Text bereits.",
   "fixup.dropped.missingInStore": "Der Store hat dafür keinen Wert mehr.",
   "fixup.dropped.other": "Er kann derzeit nicht übernommen werden.",
-  "fixup.dropped.overLimit": "Der Store-Text überschreitet sein Limit und wurde daher nicht übernommen.",
   "fixup.dropped.repoAhead": "Das Repository wurde geändert, nachdem es mit dem Store übereinstimmte; die Übernahme würde das rückgängig machen.",
   "fixup.field.added": "Neu in der Übernahme",
   "fixup.field.dropped": "Ausgelassen",

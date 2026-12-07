@@ -14,6 +14,7 @@ import {
   type RolloutState,
   type RolloutTarget,
   type StoreBuild,
+  StoreError,
   type StoreVersion,
   type SubmitApplyInput,
   type SubmitResult,
@@ -477,6 +478,14 @@ export class Side {
       };
     }
     const v = this.editableVersion();
+    // No version in Prepare for Submission (Demo Focus on iOS): the store answers "no editable version", as App Store Connect does, so the build step
+    // shows the create-version form (docs/adr/0031-create-app-store-version.md, docs/adr/0081-version-bar.md).
+    if (v === undefined && this.app.key === 'focus')
+      throw new StoreError(
+        'appstoreconnect',
+        'no_editable_version',
+        'App Store Connect has no version in Prepare for Submission.',
+      );
     const b = this.attached ? this.builds.find((x) => x.number === this.attached) : undefined;
     return {
       store: 'appstoreconnect',
@@ -852,21 +861,36 @@ export class DemoWorld {
         state: nextState,
         releaseType: 'MANUAL',
       };
-      side.versions = [vLive, vNext];
+      // Demo Focus on iOS is the app where nothing is in flight: the version on the store is the newest version, a newer build waits in
+      // TestFlight ("Create release 1.7.0 from TestFlight build 906", docs/adr/0080-stale-builds.md), and the store still lists two builds from
+      // months ago (numbered 115.1, a higher number than the live version and older than its build): they are hidden by default.
+      const quiet = app.key === 'focus' && platform === 'ios';
+      // The store also still lists the old 115.1 version (April, replaced by the newer ones): it is history, and it must not stop the create-version
+      // form from offering the version of the newest build (docs/adr/0081-version-bar.md: the bar is the live 1.6.2, not the number 115.1).
+      const vOld: Version = {
+        id: `v-${idPart}-1151`,
+        versionString: '115.1',
+        state: 'REPLACED_WITH_NEW_VERSION',
+        releaseType: 'MANUAL',
+      };
+      side.versions = quiet ? [vOld, vLive] : [vLive, vNext];
       side.release.versions = side.versions;
       side.draft.version =
-        nextState === 'PREPARE_FOR_SUBMISSION' || nextState === 'REJECTED' ? vNext : null;
+        !quiet && (nextState === 'PREPARE_FOR_SUBMISSION' || nextState === 'REJECTED')
+          ? vNext
+          : null;
       if (nextState === 'IN_REVIEW') side.submit.submitted = false;
-      const b = platform === 'macos' ? 900 : app.key === 'weather' ? 410 : 165;
+      const b = quiet ? 903 : platform === 'macos' ? 900 : app.key === 'weather' ? 410 : 165;
       side.builds = [
         mkBuild(b, prev(live), 60),
         mkBuild(b + 2, live, 20),
-        mkBuild(b + 3, next, 3),
+        mkBuild(b + 3, next, quiet ? 0.2 : 3),
+        ...(quiet ? [mkBuild(1015001, '115.1', 224), mkBuild(1015002, '115.1', 223)] : []),
         ...(app.key === 'notes' && platform === 'ios'
           ? [mkBuild(b + 4, next, 1), mkBuild(b + 5, next, 0, false)]
           : []),
       ];
-      side.attached = String(b + 3);
+      side.attached = quiet ? null : String(b + 3);
       side.release.build = {
         id: `b-${b + 3}`,
         buildNumber: String(b + 3),
@@ -907,14 +931,14 @@ export class DemoWorld {
     // Reviews are only read from the record that owns them (a macOS record that shares the App Store id owns none).
     const count =
       platform === 'macos'
-        ? app.key === 'focus'
+        ? 0
+        : app.key === 'focus'
           ? 24
-          : 0
-        : app.key === 'notes'
-          ? platform === 'ios'
-            ? 70
-            : 58
-          : 44;
+          : app.key === 'notes'
+            ? platform === 'ios'
+              ? 70
+              : 58
+            : 44;
     side.reply.reviews = makeReviews({ app, platform, count, now: t0 });
   }
 

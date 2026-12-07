@@ -1,4 +1,5 @@
 import type { JobHandler } from '../../jobs.ts';
+import { reportAdvance, reportStep, reportTotal } from '../../services/job-progress.ts';
 import type { ServerModule } from '../module.ts';
 import { testflightRoutes } from './routes.ts';
 import { syncTestflight } from './service.ts';
@@ -73,6 +74,9 @@ export function createTestflightAfterReviews(ctx: Omit<TestflightContext, 'limit
 export const reviewThenTestflight =
   (reviews: JobHandler, testflight: JobHandler): JobHandler =>
   async (payload, job) => {
+    reportTotal(2);
+    reportStep('reviews');
     await reviews(payload, job);
+    reportAdvance('testflight');
     await testflight(payload, job);
   };

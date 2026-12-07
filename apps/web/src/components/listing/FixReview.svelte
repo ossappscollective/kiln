@@ -43,8 +43,8 @@
     if (open) problem = '';
   });
 
-  const count = (fix: Fix, text: string) => `${formatNumber(lengthOf(text, fix.unit))}${fix.limit !== null ? ` / ${formatNumber(fix.limit)}` : ''}`;
-  const unitName = (fix: Fix) => (fix.unit === 'bytes' ? t('listing:fix.bytes') : t('listing:fix.characters'));
+  const count = (fix: Fix, text: string) => `${formatNumber(lengthOf(text))}${fix.limit !== null ? ` / ${formatNumber(fix.limit)}` : ''}`;
+  const unitName = () => t('listing:fix.characters');
 
   async function stage() {
     if (busy || fixes.length === 0) return;
@@ -83,7 +83,7 @@
         {#if fix.after !== null}
           <div class="pair">
             <div>
-              <p class="label">{t('listing:fix.before')} <span class="num">{count(fix, fix.before)} {unitName(fix)}</span></p>
+              <p class="label">{t('listing:fix.before')} <span class="num">{count(fix, fix.before)} {unitName()}</span></p>
               <p class="value" lang={fix.locale}>
                 {#if fix.field === 'keywords'}
                   {#each termMarks(fix.before, fix.removed) as m, i (i)}{#if i > 0},{/if}{#if m.removed}<del><span class="visually-hidden">{t('listing:fix.removedTerm')}</span>{m.term}</del>{:else}{m.term}{/if}{/each}
@@ -93,7 +93,7 @@
               </p>
             </div>
             <div>
-              <p class="label">{t('listing:fix.after')} <span class="num">{count(fix, fix.after)} {unitName(fix)}</span></p>
+              <p class="label">{t('listing:fix.after')} <span class="num">{count(fix, fix.after)} {unitName()}</span></p>
               <p class="value" lang={fix.locale}>
                 {#if fix.field === 'keywords'}{fix.after}{:else}<DiffText from={fix.before} to={fix.after} side="to" fromName={t('listing:fix.before')} toName={t('listing:fix.after')} />{/if}
               </p>

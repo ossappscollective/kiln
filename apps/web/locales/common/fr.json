@@ -12,8 +12,6 @@
   "boot.unreachableHint": "Vérifiez que le serveur est en cours d’exécution, puis réessayez.",
   "boot.unreachableTitle": "Impossible de joindre le serveur",
   "copy.failed": "Échec de la copie",
-  "diff.bytes": "{{before}} → {{after}} octets",
-  "diff.bytesLimit": "{{before}} → {{after}} sur {{limit}} octets",
   "diff.capped": "Modification importante : certaines parties sont affichées en blocs entiers.",
   "diff.changes": "Modifications",
   "diff.chars": "{{before}} → {{after}} caractères",

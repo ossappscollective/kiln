@@ -1,6 +1,6 @@
 # ADR 0011: ASO, keyword ranks and competitors from public store data
 
-Status: implemented and tested against fakes on SQLite (Postgres paths are written and share the migration and
+Status: implemented and tested against fakes on SQLite (Postgres paths are written and share the migration and (Amended by [ADR 0082](0082-keywords-in-characters.md): the keyword field is counted in characters, not bytes.)
 drift tests, but were not run here). **Never run against the real Apple or Google services**: the test environment had
 no network. The facts that were not verified are listed under [UNVERIFIED](#unverified) and in
 [api/aso](../api/aso.md#unverified).

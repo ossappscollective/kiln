@@ -209,16 +209,23 @@ test('keyword field: budget, duplicates, words already in the name, wasted space
   assert.deepEqual(report.duplicates, ['reminder']);
   assert.deepEqual(report.inTitleOrSubtitle, ['Habit', 'tracker']);
   assert.equal(report.compacted, 'streak,reminder,planner');
-  assert.equal(report.savedBytes, report.bytes - report.compactedBytes);
-  assert.ok(report.separatorBytes >= 3);
+  assert.equal(report.savedCharacters, report.characters - report.compactedCharacters);
+  assert.ok(report.separatorCharacters >= 3);
   assert.equal(report.overBudget, false);
   const over = analyzeKeywordField('é'.repeat(60), {});
-  assert.equal(over.bytes, 120);
   assert.equal(over.characters, 60);
-  assert.equal(over.overBudget, true);
-  assert.equal(over.remaining, -20);
+  assert.equal(over.overBudget, false, 'accented letters are one character each, not two bytes');
+  assert.equal(over.remaining, 40);
+  const long = analyzeKeywordField('é'.repeat(101), {});
+  assert.equal(long.overBudget, true);
+  assert.equal(long.remaining, -1);
+  assert.equal(
+    analyzeKeywordField('é'.repeat(101), { held: 'é'.repeat(101) }).overBudget,
+    false,
+    'what the store holds is never over',
+  );
   const listing = listingFit({ platform: 'ios', locale: 'en-US', fields: IOS, keywords: [] });
-  assert.equal(listing.keywordField?.bytes, 'streak,reminder,planner'.length);
+  assert.equal(listing.keywordField?.characters, 'streak,reminder,planner'.length);
   assert.equal(
     listingFit({ platform: 'android', locale: 'en', fields: { title: 'x' }, keywords: [] })
       .keywordField,

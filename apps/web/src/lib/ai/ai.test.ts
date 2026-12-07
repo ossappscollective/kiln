@@ -337,7 +337,7 @@ const listingProposal: AiProposal = {
       reason: 'Fits.',
       length: 13,
       limit: 100,
-      unit: 'bytes',
+      unit: 'characters',
       acceptable: true,
       flags: ['trimmed'],
     },
@@ -367,7 +367,7 @@ test('listing text becomes rows with a meter, the trimmed and over limit flags, 
     limit: 100,
     remaining: 87,
     over: false,
-    unit: 'bytes',
+    unit: 'characters',
     percent: 13,
   });
   assert.equal(rows[1]?.meter?.over, true);

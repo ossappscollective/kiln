@@ -143,6 +143,14 @@ export const experimentsOperations: Draft[] = [
     description:
       'Reads the stored copy; asks no store. `api` is false for Google Play, whose API has no store listing experiments or custom store listings: `experiments` and `customPages` are then empty and only `notes` (the manual tracker) is used. Apple: experiments with their treatments, and custom product pages with versions, locales and media counts. Results (impressions, conversion, confidence) are NOT available: Apple’s API has none; they are in App Store Connect.',
     risk: 'read',
+    mcp: {
+      tool: 'list_experiments',
+      description:
+        'Product Page Optimization experiments, custom product pages and the manual tracker notes of an app, as of the last sync: name, state, traffic share, dates and which locales and screenshot sets each treatment holds.',
+      units:
+        "`api: false` for Google Play (its API has no store listing experiments): only `notes` is used. Results (impressions, conversion, confidence) are NOT available from Apple's API: look at App Store Connect, or at get_app_timeline around the start and end dates. Dates are YYYY-MM-DD or epoch milliseconds as the field says.",
+      untrusted: ['name', 'note', 'url', 'title', 'description'],
+    },
     access: { action: 'aso.read' },
     appScope: { kind: 'param', name: 'appId' },
     responses: {

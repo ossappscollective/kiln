@@ -341,7 +341,7 @@ export type AiAuditField = {
   label: string;
   length: number;
   limit: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   percent: number | null;
   empty: boolean;
 };
@@ -425,7 +425,7 @@ export type AiVariant = {
 export type AiVariantField = {
   field: string;
   limit: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   /** Several alternatives for one field. A person picks at most one per field. */
   variants: AiVariant[];
 };

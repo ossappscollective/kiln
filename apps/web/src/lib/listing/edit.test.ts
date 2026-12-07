@@ -7,6 +7,7 @@ import {
   editableFields,
   fieldIdForSource,
   fieldInfo,
+  lengthOf,
   measureField,
   notStageableReason,
   sameText,
@@ -23,7 +24,7 @@ test('each store lists its main text fields with limits and whether a draft push
     ['name', 'subtitle', 'keywords', 'promotional_text', 'description'],
   );
   assert.equal(ios.find((f) => f.id === 'keywords')?.limit, 100);
-  assert.equal(ios.find((f) => f.id === 'keywords')?.unit, 'bytes');
+  assert.equal(ios.find((f) => f.id === 'keywords')?.unit, 'characters');
   assert.equal(ios.find((f) => f.id === 'name')?.stageable, false);
   assert.equal(ios.find((f) => f.id === 'subtitle')?.stageable, false);
   assert.equal(ios.find((f) => f.id === 'promotional_text')?.stageable, true);
@@ -41,14 +42,21 @@ test('each store lists its main text fields with limits and whether a draft push
   assert.equal(fieldInfo('android', 'title')?.limit, 30);
 });
 
-test('the counter counts bytes for the keyword field and characters elsewhere, and says what is left or over', () => {
+test('the counter counts characters for every field, the keyword field too, and says what is left or over', () => {
   const kw = fieldInfo('ios', 'keywords');
   assert.ok(kw);
   const m = measureField(kw, 'abc,é');
-  assert.equal(m.used, 6, 'é is two bytes');
-  assert.equal(m.remaining, 94);
+  assert.equal(m.used, 5, 'é is one character, not two bytes');
+  assert.equal(m.remaining, 95);
   assert.equal(m.over, false);
-  assert.equal(m.text, '6 of 100 bytes, 94 left');
+  assert.equal(m.text, '5 of 100 characters, 95 left');
+  // 100 accented characters fit; 101 do not; the text the store holds is never over, whatever it measures
+  assert.equal(measureField(kw, 'é'.repeat(100)).over, false);
+  const long = measureField(kw, 'é'.repeat(101));
+  assert.equal(long.over, true);
+  assert.equal(long.text, '1 over the limit of 100 characters');
+  assert.equal(measureField(kw, 'é'.repeat(101), 'é'.repeat(101)).over, false);
+  assert.equal(measureField(kw, 'é'.repeat(102), 'é'.repeat(101)).over, true);
   const title = fieldInfo('android', 'title');
   assert.ok(title);
   const over = measureField(title, 'x'.repeat(33));
@@ -165,4 +173,10 @@ test('stageThenClose: closes after a stage, stays open with the reason when it f
     () => 'x',
   );
   assert.deepEqual(late, { close: true, problem: '' });
+});
+
+test('the fix review counts what the editor counts: characters, so 100 accented letters are 100', () => {
+  assert.equal(lengthOf('é'.repeat(100)), 100);
+  assert.equal(lengthOf('😀'), 1);
+  assert.equal(lengthOf('  notes,é \n'), 7);
 });

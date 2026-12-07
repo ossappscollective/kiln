@@ -41,7 +41,10 @@ export type TrainInput = {
 /** The facts of a pipeline the trains need. Pure. */
 export function trainInputOf(data: Pick<AppPipeline, 'app' | 'pipeline'>): TrainInput {
   const { pipeline } = data;
-  const version = pipeline.latest.version;
+  // The version that is LIVE is not a release on its way: a CI run that failed or runs, or a build nobody took, is the train of a build
+  // (`build:<app>`), not "Version 2.0.1 on iOS is on its way (ci failed)" about what is already on the store.
+  const latest = pipeline.latest.version;
+  const version = latest !== null && latest.status === 'live' ? null : latest;
   const build = pipeline.latest.build;
   return {
     appId: data.app.id,

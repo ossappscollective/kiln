@@ -10,7 +10,7 @@ import {
   tidyKeywords,
   tidyText,
 } from './fixes.ts';
-import { countBytes } from './listing.ts';
+import { countCharacters } from './listing.ts';
 
 const apple = (fields: Record<string, string>, locale = 'en-US') => ({
   platform: 'ios' as const,
@@ -65,7 +65,7 @@ test('already valid input yields no fix and no unfixable finding', () => {
   );
 });
 
-test('over the byte limit: whole trailing terms go, names the exact terms, and the result passes checkListing', () => {
+test('over the limit: whole trailing terms go, names the exact terms, and the result passes checkListing', () => {
   const keywords = [
     'journal',
     'diary',
@@ -83,11 +83,11 @@ test('over the byte limit: whole trailing terms go, names the exact terms, and t
     'calendar',
     'project',
   ].join(',');
-  assert.ok(countBytes(keywords) > 100);
+  assert.ok(countCharacters(keywords) > 100);
   const input = apple({ ...page, keywords });
   const fit = proposeFixes(input).find((f) => f.id === 'keywords_fit');
   assert.ok(fit?.after);
-  assert.ok(countBytes(fit.after) <= 100);
+  assert.ok(countCharacters(fit.after) <= 100);
   assert.equal(
     fit.after,
     keywords.split(',').slice(0, fit.after.split(',').length).join(','),
@@ -128,16 +128,16 @@ test('terms the name or subtitle already index are dropped first, wherever they 
     language: 'en',
     name: 'Pocket Notes Pro',
     subtitle: 'Write, plan and remember',
-    maxBytes: 100,
+    max: 100,
   });
   assert.ok(out);
   assert.equal(out.removed[0], 'notes');
   assert.ok(!out.value.split(',').includes('notes'));
-  assert.ok(countBytes(out.value) <= 100);
+  assert.ok(countCharacters(out.value) <= 100);
 });
 
-test('bytes, not characters: multibyte terms count their UTF-8 bytes and a word is never cut', () => {
-  const terms = [
+test('characters, not bytes: Japanese terms count one character each and a word is never cut', () => {
+  const base = [
     '日記',
     '手帳',
     'メモ',
@@ -157,20 +157,26 @@ test('bytes, not characters: multibyte terms count their UTF-8 bytes and a word 
     '予約',
     '年表',
   ];
+  const terms = base.concat(base.map((t) => `${t}表`));
   const value = terms.join(',');
-  assert.ok(Array.from(value).length < 100 && countBytes(value) > 100);
-  const out = fitKeywords(value, { language: 'ja', maxBytes: 100 });
-  assert.ok(out && countBytes(out.value) <= 100);
+  assert.ok(countCharacters(value) > 100);
+  const out = fitKeywords(value, { language: 'ja', max: 100 });
+  assert.ok(out && countCharacters(out.value) <= 100);
   for (const t of out.value.split(','))
     assert.ok(terms.indexOf(t) >= 0, 'every kept term is whole');
   assert.equal(
-    countBytes(out.value) + 0,
-    countBytes(terms.slice(0, out.value.split(',').length).join(',')),
+    out.value,
+    terms.slice(0, out.value.split(',').length).join(','),
+    'only trailing terms were dropped',
   );
+  // 100 Japanese characters is a fine field (it was 300 bytes and was cut to a third)
+  const fits = terms.slice(0, 20).join(',');
+  assert.ok(countCharacters(fits) <= 100);
+  assert.equal(fitKeywords(fits, { language: 'ja', max: 100 })?.value, fits);
 });
 
 test('never an empty result: one term that alone is over the limit cannot be fixed automatically', () => {
-  assert.equal(fitKeywords('x'.repeat(120), { language: 'en', maxBytes: 100 }), null);
+  assert.equal(fitKeywords('x'.repeat(120), { language: 'en', max: 100 }), null);
   const out = analyzeFixes(apple({ ...page, keywords: 'x'.repeat(120) }));
   assert.deepEqual(out.fixes, []);
   assert.deepEqual(out.cannot, [{ locale: 'en-US', field: 'keywords', code: 'too_long' }]);

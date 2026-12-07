@@ -281,3 +281,49 @@ test('patches over a pipeline read: the obsolete draft is not the flow, a stall 
   assert.equal(stallLeftBehind({ evidence: [{ kind: 'build', id: '70' }] }, a), true);
   assert.equal(stallLeftBehind({ evidence: [{ kind: 'run', id: '1' }] }, a), false);
 });
+
+// ---------------------------------------------------------------------------------------------
+// The Lyynk case (docs/adr/0080-stale-builds.md)
+
+const APR = Date.UTC(2026, 3, 28);
+const NOV = Date.UTC(2026, 10, 3);
+const DEC = Date.UTC(2026, 11, 4);
+
+const lyynkReleases = (): R[] => [
+  rel('old', '115.1', 'live', '1015001', { storeUpdatedAt: APR }),
+  rel('real', '2.0.1', 'live', '1017001', { storeUpdatedAt: NOV }),
+];
+const lyynkBuilds = (): StoreBuildFact[] => [
+  flight('1015001', '115.1', { uploadedAt: APR, expired: true }),
+  flight('1017001', '2.0.1', { uploadedAt: NOV }),
+  flight('1017018', '2.0.2', { uploadedAt: DEC }),
+];
+
+test('Lyynk: store live 2.0.1 beside a stale 115.1: live is 2.0.1 and TestFlight 2.0.2 is the release to create', () => {
+  const a = ios(lyynkReleases(), lyynkBuilds());
+  assert.equal(a.live?.version, '2.0.1');
+  assert.equal(a.best?.version, '2.0.2');
+  assert.equal(a.best?.buildNumber, '1017018');
+  assert.equal(a.plan?.kind, 'create_release');
+  const april = a.candidates.find((c) => c.buildNumber === '1015001');
+  assert.equal(april?.obsolete, true);
+  assert.equal(april?.reason, 'older_than_live');
+  // the live release's own build is the same as live
+  assert.equal(a.candidates.find((c) => c.buildNumber === '1017001')?.reason, 'same_as_live');
+});
+
+test('Lyynk: an April build numbered 115.1 is older than 2.0.1 even when 115.1 is the only version string that looks newer', () => {
+  const a = ios(
+    [rel('real', '2.0.1', 'live', '1017001', { storeUpdatedAt: NOV })],
+    [flight('1015001', '115.1', { uploadedAt: APR, expired: false })],
+  );
+  assert.equal(a.best, null, 'an old build is never offered');
+  assert.equal(a.plan, null);
+  assert.equal(a.candidates[0]?.reason, 'older_than_live');
+});
+
+test('Lyynk: the same rows in another order give the same answer', () => {
+  const a = ios(lyynkReleases().reverse(), lyynkBuilds().reverse());
+  assert.equal(a.plan?.kind, 'create_release');
+  assert.equal(a.plan?.candidate.buildNumber, '1017018');
+});

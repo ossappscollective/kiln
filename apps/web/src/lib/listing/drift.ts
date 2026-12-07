@@ -1,4 +1,4 @@
-import { measureField } from '@kiln/core';
+import { isOverLimit, measureField } from '@kiln/core';
 import { formatDisplayName, formatList, formatNumber } from '../i18n/format.ts';
 import { k, t } from '../i18n/t.ts';
 import type { BadgeTone } from '../portfolio.ts';
@@ -78,32 +78,28 @@ export function statusDetail(field: Pick<DriftField, 'status' | 'missingIn'>): s
 export type Usage = {
   count: number;
   limit: number | null;
-  unit: 'characters' | 'bytes';
+  unit: 'characters';
   over: boolean;
 };
 
-/** The size of a value against the field's limit, counted as the store counts it. */
+/**
+ * The size of a value against the field's limit, counted as the store counts it. `held` is the text the store holds for the field: a
+ * value identical to it is never over (`isOverLimit` of core), so the store's own side passes itself as `held`.
+ */
 export function usage(
   value: string | null,
   limit: number | null,
-  unit: 'characters' | 'bytes',
+  unit: 'characters',
+  held?: string | null,
 ): Usage {
-  const count = value === null ? 0 : measureField({ unit }, value);
-  return { count, limit, unit, over: limit !== null && count > limit };
+  const count = value === null ? 0 : measureField(value);
+  return { count, limit, unit, over: value !== null && isOverLimit(limit, value, held) };
 }
 
 /** "27 / 30 characters", "12 characters" without a limit. */
 export function usageText(u: Usage): string {
-  const bytes = u.unit === 'bytes';
-  if (u.limit === null) {
-    return bytes
-      ? t('listing:drift.usage.bytes', { count: u.count })
-      : t('listing:drift.usage.characters', { count: u.count });
-  }
-  const used = formatNumber(u.count);
-  return bytes
-    ? t('listing:drift.usage.bytesOf', { count: u.limit, used })
-    : t('listing:drift.usage.charactersOf', { count: u.limit, used });
+  if (u.limit === null) return t('listing:drift.usage.characters', { count: u.count });
+  return t('listing:drift.usage.charactersOf', { count: u.limit, used: formatNumber(u.count) });
 }
 
 // ---------------------------------------------------------------------------------------------

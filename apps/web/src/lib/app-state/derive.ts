@@ -1,6 +1,7 @@
 import { can, type Platform, platformLabel, type Role, supports } from '@kiln/core';
 import type { AttentionItem } from '../app-attention.ts';
 import { appAddress, type PlatformScope } from '../app-scope.ts';
+import { formatList } from '../i18n/format.ts';
 import { t } from '../i18n/t.ts';
 import {
   chooseNextStep,
@@ -719,6 +720,24 @@ export function deriveAppState(facts: AppFacts, scope: PlatformScope): AppState 
     headline = step.title;
     reason = step.text;
     primaryAction = step.rows.length > 0 ? NONE() : flowPrimary();
+    // Nothing waits but a Google Play release sits in a testing track: promoting it IS the next step, and starting the next release the
+    // other way (not the quiet line under the card). Only over the idle "Start release": a flow that has its own next step keeps it.
+    if (
+      promotion !== null &&
+      promotion.offer.enabled &&
+      step.rows.length === 0 &&
+      primaryAction.action === 'start_release'
+    ) {
+      const { option } = promotion;
+      headline = t('state:promote.headline', { version: option.version });
+      reason = t('state:promote.reason', {
+        count: option.codes.length,
+        track: option.fromLabel,
+        codes: formatList(option.codes),
+      });
+      secondaryActions = [primaryAction];
+      primaryAction = promotion.offer;
+    }
   }
 
   // ---- Platforms

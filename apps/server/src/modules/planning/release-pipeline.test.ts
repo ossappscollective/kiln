@@ -192,3 +192,39 @@ dbTest(
     assert.equal((await get(`/apps/${quiet}/release/pipeline`)).status, 200);
   },
 );
+
+dbTest(
+  'pipeline: a stale 115.1 beside the real 2.0.1 is not what is live, and its failed April run is not "ci failed" (docs/adr/0080-stale-builds.md)',
+  async (db) => {
+    const t = await bootCi(db);
+    const now = Date.now();
+    const april = now - 220 * 24 * HOUR;
+    const november = now - 40 * 24 * HOUR;
+    const app = await t.seedApp('ios', [
+      { version: '115.1', build: '1015001', status: 'live', uploadedAt: april },
+      { version: '2.0.1', build: '1017001', status: 'live', uploadedAt: november },
+    ]);
+    await t.db.execute(
+      `INSERT INTO workflow_runs
+       (id, workspace_id, repository_id, app_id, run_id, workflow, workflow_path, status, conclusion, head_sha, branch, event, run_number, url, started_at, run_updated_at, synced_at)
+     VALUES ('wr9', ?, ?, ?, '9', 'iOS release', '.github/workflows/ios.yml', 'completed', 'failure', ?, 'main', 'workflow_dispatch', 9, 'https://github.com/acme/app/actions/runs/9', ?, ?, ?)`,
+      [
+        t.workspaceId,
+        t.repositoryId,
+        app,
+        '2'.repeat(40),
+        april + HOUR,
+        april + 2 * HOUR,
+        april + 2 * HOUR,
+      ],
+    );
+    await t.db.execute(
+      'INSERT INTO ci_run_apps (run_ref, app_id, workspace_id, created_at) VALUES (?, ?, ?, ?)',
+      ['wr9', app, t.workspaceId, april],
+    );
+    const p = (await t.call(t.owner, 'GET', `/apps/${app}/release/pipeline`)).body.pipeline;
+    assert.equal(p.latest.version.version, '2.0.1');
+    assert.equal(p.state, 'live');
+    assert.equal(p.waitingOn, null);
+  },
+);

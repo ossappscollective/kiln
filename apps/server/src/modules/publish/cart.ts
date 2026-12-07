@@ -231,7 +231,7 @@ export async function loadCart(
         publishable: true,
         reason: null,
         version: sha(['listing', t.id, t.valueHash]),
-        counts: { length: measureField({ unit: t.unit }, t.value) },
+        counts: { length: measureField(t.value) },
         thumbs: [],
         problems: t.problems
           .filter((p) => p.severity !== 'info')
@@ -510,7 +510,7 @@ export type CartDetail = {
     before: string | null;
     after: string;
     limit: number | null;
-    unit: 'characters' | 'bytes';
+    unit: 'characters';
     truncated: boolean;
   };
   /** Graphics: the images of the set the last store read held (null: there was no read) and the staged files, in order. */

@@ -4,12 +4,12 @@
   <ins> and <del> AND by underline / strike-through, never by colour alone. Shows the character count before -> after with the
   store limit when it is known, the words added and removed, and a copy button for each side.
   Props: before, after (strings; null counts as empty), beforeLabel, afterLabel (what each side is: "Store", "Repository",
-  "Staged"), limit? (number or null) with unit? ('characters' | 'bytes'), layout (bindable: 'inline' | 'side', default inline),
+  "Staged"), limit? (number or null; counted in characters, and a text identical to `before` is never over it), layout (bindable: 'inline' | 'side', default inline),
   mode? (diff mode of lib/diff/text-diff.ts, default auto).
   Pure view: no request, nothing is changed.
 -->
 <script lang="ts">
-  import { measureField } from '@kiln/core';
+  import { isOverLimit, measureField } from '@kiln/core';
   import { k, t } from '../../lib/i18n/t.ts';
   import { diffText, type DiffMode, sidesOf, statsLine } from '../../lib/diff/text-diff.ts';
   import Button from './Button.svelte';
@@ -21,7 +21,6 @@
     beforeLabel,
     afterLabel,
     limit = null,
-    unit = 'characters',
     layout = $bindable('inline'),
     mode = 'auto',
   }: {
@@ -30,7 +29,6 @@
     beforeLabel: string;
     afterLabel: string;
     limit?: number | null | undefined;
-    unit?: 'characters' | 'bytes' | undefined;
     layout?: 'inline' | 'side' | undefined;
     mode?: DiffMode | 'auto' | undefined;
   } = $props();
@@ -39,19 +37,18 @@
   const a = $derived(after ?? '');
   const diff = $derived(diffText(b, a, { mode }));
   const sides = $derived(sidesOf(diff.segments));
-  const size = (s: string) => measureField({ unit: unit ?? 'characters' }, s);
+  const size = (s: string) => measureField(s);
   const COUNTER = {
     chars: k('common:diff.chars'),
-    bytes: k('common:diff.bytes'),
     charsLimit: k('common:diff.charsLimit'),
-    bytesLimit: k('common:diff.bytesLimit'),
   };
   const counter = $derived(
     limit === null || limit === undefined
-      ? t(COUNTER[unit === 'bytes' ? 'bytes' : 'chars'], { before: size(b), after: size(a) })
-      : t(COUNTER[unit === 'bytes' ? 'bytesLimit' : 'charsLimit'], { before: size(b), after: size(a), limit }),
+      ? t(COUNTER.chars, { before: size(b), after: size(a) })
+      : t(COUNTER.charsLimit, { before: size(b), after: size(a), limit }),
   );
-  const over = $derived(limit !== null && limit !== undefined && size(a) > limit);
+  // The store's own text (`before`) is never over: the store holds it.
+  const over = $derived(limit !== null && limit !== undefined && isOverLimit(limit, a, before));
   const words = $derived(statsLine(diff.stats));
 </script>
 

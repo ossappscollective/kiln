@@ -7,7 +7,14 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/*.svelte", "!**/src-tauri/gen", "!docs/design/mockups", "!site/dist"]
+    "includes": [
+      "**",
+      "!**/*.svelte",
+      "!**/src-tauri/gen",
+      "!docs/design/mockups",
+      "!site/dist",
+      "!scripts/demo-static/fixture"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

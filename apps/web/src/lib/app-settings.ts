@@ -217,8 +217,10 @@ export const appSettingsPartIds = {
   listing: 'listing',
   integrations: 'integrations',
   defaults: 'defaults',
+  releaseLinks: 'release-links',
   playReleases: 'play-releases',
   playBucket: 'play-bucket',
+  sources: 'sources',
   notifications: 'notifications',
   ai: 'ai',
   aiPrivacy: 'ai-privacy',
@@ -255,6 +257,7 @@ export function appSettingsGroups(input: AppSettingsInput): RailGroup[] {
       label: t(k('app:settings.group.releases')),
       entries: [
         entry(ids.defaults, t(k('app:settings.part.defaults'))),
+        entry(ids.releaseLinks, t(k('app:settings.part.releaseLinks'))),
         ...(input.android ? [entry(ids.playReleases, t(k('app:settings.part.playReleases')))] : []),
       ],
     },
@@ -263,6 +266,7 @@ export function appSettingsGroups(input: AppSettingsInput): RailGroup[] {
       label: t(k('app:settings.group.data')),
       entries: [
         ...(input.android ? [entry(ids.playBucket, t(k('app:settings.part.playBucket')))] : []),
+        entry(ids.sources, t(k('app:settings.part.sources'))),
         entry(ids.notifications, t(k('app:settings.part.notifications'))),
         ...(input.ai
           ? [

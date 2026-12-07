@@ -42,6 +42,11 @@ const ALLOWED: Partial<Record<CredentialKind, readonly Spec[]>> = {
     { key: 'keyId', label: 'Key ID', field: 'keyId', max: 64 },
   ],
   translate_azure: [{ key: 'region', label: 'Region', field: 'region', max: 40 }],
+  // An error tracker: its address (a public address, not a secret) and the backend a person named. The token is never allowed.
+  error_tracker: [
+    { key: 'baseUrl', label: 'Address', field: 'baseUrl', max: 200 },
+    { key: 'backend', label: 'Backend', field: 'backend', max: 20 },
+  ],
 };
 
 /** Field names that must never reach a response, whatever the kind. Used to reject a value that repeats one. */

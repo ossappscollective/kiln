@@ -1,7 +1,7 @@
 <!--
   UsedKeywords: "Keywords your listing uses now", the first thing on Insights, Keywords. For each app in scope and one locale at a time it
   shows what the STORED store listing says today (the copy the last sync stored: nothing here contacts a store):
-    - App Store: the entries of the hidden 100 byte keyword field, plus the words and phrases of the title and the subtitle.
+    - App Store: the entries of the hidden 100 character keyword field, plus the words and phrases of the title and the subtitle.
     - Google Play: Play has NO keyword field, so the words and phrases are DERIVED here from the title, the short description and the full
       description. The view says so in plain words.
   Each keyword says where it appears (title, subtitle, keyword field, description), whether it is already tracked and its latest rank, and,
@@ -128,7 +128,7 @@
         entry && locale !== null
           ? usedKeywords({
               platform: app.platform,
-              locales: [entry],
+              locales: [{ ...entry, held: entry.fields }],
               tracked: mine.map((k) => ({ id: k.id, term: k.term, country: k.country, locale: k.locale, state: k.state, rank: k.rank })),
               ...(search[`${app.id}|${locale}`] ? { searchTerms: search[`${app.id}|${locale}`] } : {}),
               ...(countries ? { countries } : {}),
@@ -300,7 +300,7 @@
                       {#if stagedFlag(s.app, used.locale, f.info.id)}<Badge tone="info">{t('aso:used.staged')}</Badge>{/if}
                     </td>
                     <td class="num" class:over={f.meter.over} title={f.meter.text}>
-                      {#if f.meter.limit !== null}{f.meter.unit === 'bytes' ? t('aso:used.sizeBytes', { used: f.meter.used, limit: f.meter.limit }) : t('aso:used.size', { used: f.meter.used, limit: f.meter.limit })}{:else}{f.meter.used}{/if}
+                      {#if f.meter.limit !== null}{t('aso:used.size', { used: f.meter.used, limit: f.meter.limit })}{:else}{f.meter.used}{/if}
                     </td>
                     <td class="act">
                       <Button size="sm" icon="edit" onclick={() => edit(s.app, used.locale, f.info.id)} title={f.info.stageable ? t('aso:used.editField', { field: f.info.lower }) : t('aso:used.workOut', { field: f.info.lower })}>

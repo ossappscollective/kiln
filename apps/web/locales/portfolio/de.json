@@ -378,6 +378,7 @@
   "status.halted.label": "Angehalten",
   "status.inReview.description": "Wartet auf die Prüfung durch den Store.",
   "status.inReview.label": "In Prüfung",
+  "status.inTrack.description": "Tester können sie erhalten. Sie ist nicht in der Produktion.",
   "status.live.description": "Für Nutzer verfügbar.",
   "status.live.label": "Live",
   "status.propagating.description": "Veröffentlicht, aber im Store noch nicht sichtbar.",

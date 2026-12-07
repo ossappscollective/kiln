@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { APP_STORE_KEYWORD_BYTES } from '../aso/aso.ts';
+import { APP_STORE_KEYWORD_LIMIT } from '../aso/aso.ts';
 import { evaluateDraftContent } from '../listing/draft-readiness.ts';
 import {
   APP_STORE_FIELD_SPECS,
   countCharacters,
   measureField,
+  normalizeStoreText,
   PLAY_CHANGELOG_SPEC,
   PLAY_FIELD_SPECS,
+  sameListingText,
   validateListing,
 } from '../listing/listing.ts';
 import { PLAY_NOTES_LIMIT } from '../release/play-release-checks.ts';
@@ -20,11 +22,9 @@ import {
   checkTextField,
   emptyRequiredTexts,
   fieldSpecOf,
-  normalizeStoreText,
   notesLengthOf,
   releaseNotesLimitOf,
   requiredFieldsOf,
-  sameListingText,
   textLimitOf,
   validateListingText,
 } from './text.ts';
@@ -43,7 +43,7 @@ test('the limits come from the specs, never typed again', () => {
   assert.deepEqual(t('app_store', 'release_notes'), [4000, 'characters', true]);
   assert.deepEqual(t('app_store', 'description'), [4000, 'characters', true]);
   assert.deepEqual(t('google_play', 'full_description'), [4000, 'characters', true]);
-  assert.deepEqual(t('app_store', 'keywords'), [100, 'bytes', true]);
+  assert.deepEqual(t('app_store', 'keywords'), [100, 'characters', true]);
   assert.deepEqual(t('app_store', 'subtitle'), [30, 'characters', true]);
   assert.deepEqual(t('google_play', 'title'), [30, 'characters', true]);
   assert.deepEqual(t('google_play', 'short_description'), [80, 'characters', true]);
@@ -57,24 +57,24 @@ test('the limits come from the specs, never typed again', () => {
   assert.equal(PLAY_NOTES_LIMIT, 500);
   assert.equal(PLAY_RELEASE_NOTES_LIMIT, 500);
   assert.equal(APP_STORE_RELEASE_NOTES_LIMIT, 4000);
-  assert.equal(APP_STORE_KEYWORD_BYTES, APP_STORE_FIELD_SPECS.keywords.maxLength);
+  assert.equal(APP_STORE_KEYWORD_LIMIT, APP_STORE_FIELD_SPECS.keywords.maxLength);
 });
 
 test('ONE counting unit: code points, trimmed. 480 code points with 30 emoji are 480, not the 510 UTF-16 units', () => {
   const note = `${'x'.repeat(450)}${'\u{1F600}'.repeat(30)}`;
   assert.equal(note.length, 510); // the web release-notes row counted this
-  assert.equal(measureField(PLAY_CHANGELOG_SPEC, note), 480);
+  assert.equal(measureField(note), 480);
   assert.equal(countCharacters(note), 480);
   // trimmed: a trailing newline or leading spaces are not counted (countCharacters on the raw value counted them)
-  assert.equal(measureField(PLAY_CHANGELOG_SPEC, `${'x'.repeat(500)}\n`), 500);
+  assert.equal(measureField(`${'x'.repeat(500)}\n`), 500);
   assert.equal(countCharacters(`${'x'.repeat(500)}\n`), 501);
-  assert.equal(measureField(PLAY_CHANGELOG_SPEC, '  hi  '), 2);
-  assert.equal(measureField(PLAY_CHANGELOG_SPEC, ''), 0);
-  // keywords are bytes (2 bytes for an accent)
-  assert.equal(measureField(APP_STORE_FIELD_SPECS.keywords, 'café,x '), 'café,x'.length + 1);
+  assert.equal(measureField('  hi  '), 2);
+  assert.equal(measureField(''), 0);
+  // keywords are characters too: an accent is one, commas and spaces inside count
+  assert.equal(measureField('café,x '), 'café,x'.length);
   // every surface agrees on the note at the limit: the listing validator, readiness and the staged view
   const text = note + 'y'.repeat(20); // 500 code points, 530 UTF-16 units
-  assert.equal(measureField(PLAY_CHANGELOG_SPEC, text), 500);
+  assert.equal(measureField(text), 500);
   const play = validateListing({
     googlePlay: { locales: {}, changelogs: { 'en-US': { '1': text } } },
   });

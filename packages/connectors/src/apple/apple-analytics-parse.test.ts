@@ -46,6 +46,10 @@ test('report names map to the four reports; Standard and Detailed are told apart
   assert.equal(appleReportKindFromName('App Store Downloads Detailed'), 'downloads');
   assert.equal(appleReportKindFromName('App Sessions Standard'), 'sessions');
   assert.equal(appleReportKindFromName('App Crashes'), 'crashes');
+  assert.equal(
+    appleReportKindFromName('App Store Installations and Deletions Standard'),
+    'installations_deletions',
+  );
   assert.equal(appleReportKindFromName('App Crashes Expanded'), undefined);
   assert.equal(appleReportKindFromName('App Sessions Context'), undefined);
   assert.equal(appleReportKindFromName('App Store Purchases Standard'), undefined);
@@ -61,6 +65,8 @@ test('a header alone identifies each report', () => {
   assert.equal(kind(fx.DOWNLOADS_TSV), 'downloads');
   assert.equal(kind(fx.SESSIONS_TSV), 'sessions');
   assert.equal(kind(fx.CRASHES_TSV), 'crashes');
+  // Download Type and Counts are in both; the Event column (and no Page Type) tells Installations and Deletions from Downloads.
+  assert.equal(kind(fx.DELETIONS_TSV), 'installations_deletions');
   assert.equal(kind('Date\tCount\tBuild\tRelease Type\n2026-11-10\t1\t5\tRelease\n'), undefined);
 });
 
@@ -119,6 +125,34 @@ test('sessions and crashes: by app version, with the sample note', () => {
   assert.equal(find(c.points, '2026-11-10', 'crashes'), 17);
   assert.equal(find(c.points, '2026-11-10', 'crashes', 'app_version:2.4.0'), 14);
   assert.equal(find(c.points, '2026-11-11', 'crashes', 'app_version:2.4.1'), 5);
+});
+
+test('installations and deletions: only Delete rows count, by app version, with the estimate note (UNVERIFIED shape)', () => {
+  const r = mapAppleTable(parseTable(fx.DELETIONS_TSV), {
+    platform: 'ios',
+    reportName: 'App Store Installations and Deletions Standard',
+  });
+  assert.equal(r.kind, 'installations_deletions');
+  // 11-10: 9 (iPhone) + 4 (iPad) deleted; the Install row is not a deletion, the Mac row is another platform.
+  assert.equal(find(r.points, '2026-11-10', 'deletions'), 13);
+  assert.equal(find(r.points, '2026-11-10', 'deletions', 'app_version:2.4.1'), 4);
+  assert.equal(find(r.points, '2026-11-11', 'deletions'), 7);
+  assert.equal(
+    r.points.some((p) => p.metric === ('installs' as never)),
+    false,
+  );
+  assert.equal(r.stats.rowsFiltered, 2, 'the install row and the Mac row');
+  assert.ok(r.notes.some((n) => /estimate/.test(n) && /UNVERIFIED/.test(n)));
+  const mac = mapAppleTable(parseTable(fx.DELETIONS_TSV), { platform: 'macos' });
+  assert.equal(find(mac.points, '2026-11-10', 'deletions'), 2);
+  // No Delete row at all is no rows, not an empty success.
+  const none = 'Date\tEvent\tCounts\n2026-11-10\tInstall\t5\n';
+  assert.equal(
+    codeOf(() =>
+      mapAppleTable(parseTable(none), { reportName: 'App Store Installations and Deletions' }),
+    ),
+    'no_rows',
+  );
 });
 
 test('a Detailed report says so; a comma file and a quoted file with other casing still map', () => {

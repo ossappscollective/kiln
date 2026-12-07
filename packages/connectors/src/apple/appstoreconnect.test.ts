@@ -168,6 +168,46 @@ test('listVersions reads appVersionState, falls back to appStoreState, skips oth
   assert.ok(!('lifecycleState' in (versions[3] as object)));
 });
 
+test('listVersions: a replaced version stays out of "live" even when the deprecated appStoreState still says READY_FOR_SALE', async () => {
+  const { fake, connector } = setup();
+  const version = (id: string, versionString: string, attributes: Record<string, string>) => ({
+    type: 'appStoreVersions',
+    id,
+    attributes: { platform: 'IOS', versionString, ...attributes },
+  });
+  fake.on({
+    method: 'GET',
+    match: '/v1/apps/10746822401/appStoreVersions?limit=200',
+    json: {
+      data: [
+        version('v-now', '2.0.1', {
+          appVersionState: 'READY_FOR_DISTRIBUTION',
+          appStoreState: 'READY_FOR_SALE',
+        }),
+        version('v-old', '115.1', {
+          appVersionState: 'REPLACED_WITH_NEW_VERSION',
+          appStoreState: 'READY_FOR_SALE',
+        }),
+        version('v-off', '1.0', {
+          appVersionState: 'REMOVED_FROM_SALE',
+          appStoreState: 'READY_FOR_SALE',
+        }),
+        version('v-legacy', '0.9', { appStoreState: 'READY_FOR_SALE' }),
+      ],
+    },
+  });
+  const versions = await connector.listVersions('10746822401');
+  assert.deepEqual(
+    versions.map((v) => [v.versionString, v.rawState, v.lifecycleState]),
+    [
+      ['2.0.1', 'READY_FOR_DISTRIBUTION', 'live'],
+      ['115.1', 'REPLACED_WITH_NEW_VERSION', undefined],
+      ['1.0', 'REMOVED_FROM_SALE', undefined],
+      ['0.9', 'READY_FOR_SALE', 'live'],
+    ],
+  );
+});
+
 test('listBuilds joins the marketing version and maps processing states', async () => {
   const { fake, connector } = setup();
   fake.on({
@@ -803,4 +843,113 @@ test('listVersionBuilds asks for the build of a version that is not live when th
   });
   const links = await connector.listVersionBuilds('10746822401');
   assert.deepEqual([...links], [['v311', 'b170']]);
+});
+
+const PHASED_PATH =
+  '/v1/apps/10746822401/appStoreVersions?include=appStoreVersionPhasedRelease&limit=200';
+
+test('listVersionReleaseDates takes only the start of a phased release that began; earliestReleaseDate and createdDate are not live dates', async () => {
+  const { fake, connector } = setup();
+  const phased = (id: string) => ({
+    relationships: {
+      appStoreVersionPhasedRelease: { data: { type: 'appStoreVersionPhasedReleases', id } },
+    },
+  });
+  fake.on({
+    method: 'GET',
+    match: PHASED_PATH,
+    json: {
+      data: [
+        {
+          type: 'appStoreVersions',
+          id: 'v-phased',
+          attributes: {
+            createdDate: '2026-09-01T08:00:00Z',
+            earliestReleaseDate: '2026-09-20T00:00:00Z',
+          },
+          ...phased('p1'),
+        },
+        { type: 'appStoreVersions', id: 'v-waiting', ...phased('p2') },
+        { type: 'appStoreVersions', id: 'v-no-start', ...phased('p3') },
+        {
+          type: 'appStoreVersions',
+          id: 'v-all-at-once',
+          attributes: {
+            createdDate: '2026-08-01T08:00:00Z',
+            earliestReleaseDate: '2026-08-10T00:00:00Z',
+          },
+          relationships: { appStoreVersionPhasedRelease: { data: null } },
+        },
+      ],
+      included: [
+        {
+          type: 'appStoreVersionPhasedReleases',
+          id: 'p1',
+          attributes: {
+            phasedReleaseState: 'COMPLETE',
+            startDate: '2026-09-22T07:30:00Z',
+            currentDayNumber: 7,
+          },
+        },
+        {
+          type: 'appStoreVersionPhasedReleases',
+          id: 'p2',
+          attributes: { phasedReleaseState: 'INACTIVE', startDate: '2026-11-01T00:00:00Z' },
+        },
+        {
+          type: 'appStoreVersionPhasedReleases',
+          id: 'p3',
+          attributes: { phasedReleaseState: 'ACTIVE' },
+        },
+      ],
+    },
+  });
+  const dates = await connector.listVersionReleaseDates('10746822401');
+  assert.deepEqual([...dates], [['v-phased', Date.UTC(2026, 8, 22, 7, 30)]]);
+});
+
+test('listVersionReleaseDates gives an empty map when Apple rejects the include', async () => {
+  const { fake, connector } = setup();
+  fake.on({
+    method: 'GET',
+    match: PHASED_PATH,
+    status: 400,
+    json: fx.appleParameterError('include'),
+  });
+  assert.equal((await connector.listVersionReleaseDates('10746822401')).size, 0);
+});
+
+test('listVersions reads createdDate as createdAt, which is not a release date', async () => {
+  const { fake, connector } = setup();
+  fake.on({
+    method: 'GET',
+    match: '/v1/apps/10746822401/appStoreVersions?limit=200',
+    json: {
+      data: [
+        {
+          type: 'appStoreVersions',
+          id: 'v1',
+          attributes: {
+            versionString: '2.0',
+            platform: 'IOS',
+            appVersionState: 'READY_FOR_DISTRIBUTION',
+            createdDate: '2026-09-01T08:00:00Z',
+          },
+        },
+        {
+          type: 'appStoreVersions',
+          id: 'v2',
+          attributes: {
+            versionString: '1.9',
+            platform: 'IOS',
+            appStoreState: 'READY_FOR_SALE',
+            createdDate: 'soon',
+          },
+        },
+      ],
+    },
+  });
+  const versions = await connector.listVersions('10746822401');
+  assert.equal(versions[0]?.createdAt, Date.UTC(2026, 8, 1, 8));
+  assert.ok(!('createdAt' in (versions[1] as object)));
 });

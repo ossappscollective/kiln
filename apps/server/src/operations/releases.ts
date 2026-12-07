@@ -230,7 +230,7 @@ const buildCandidateSchema = z.object({
         .string()
         .nullable()
         .describe(
-          '`not_higher`: the newest version that cannot be edited; the new one has to be higher.',
+          '`not_higher`: the bar, the newest version that cannot be edited and is not older history (live or on its way); the new one has to be higher.',
         ),
     })
     .nullable()

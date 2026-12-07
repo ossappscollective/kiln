@@ -1,0 +1,124 @@
+{
+  "platform": "cocoa",
+  "errors": null,
+  "id": "00000000000000000000000000000e3d",
+  "eventID": "0000000000000000000000000000d190",
+  "projectID": 3,
+  "groupID": "5691",
+  "dateCreated": "2026-11-28T21:11:21.689Z",
+  "dateReceived": "2026-11-28T21:11:29.581Z",
+  "dist": null,
+  "culprit": "?",
+  "packages": {},
+  "type": "error",
+  "message": "Fatal App Hang Fully Blocked: The user or the OS watchdog terminated your app while it blocked the main thread for at least 2000 …",
+  "metadata": {
+    "type": "Fatal App Hang Fully Blocked",
+    "value": "The user or the OS watchdog terminated your app while it blocked the main thread for at least 2000 ms."
+  },
+  "tags": [
+    {
+      "key": "device",
+      "value": "redacted"
+    },
+    {
+      "key": "os.name",
+      "value": "iOS"
+    },
+    {
+      "key": "release",
+      "value": "com.acme.wallet@ios@2.00.1+71"
+    },
+    {
+      "key": "user.id",
+      "value": "redacted"
+    },
+    {
+      "key": "environment",
+      "value": "production"
+    }
+  ],
+  "entries": [
+    {
+      "type": "exception",
+      "data": {
+        "values": [
+          {
+            "type": "Fatal App Hang Fully Blocked",
+            "value": "The user or the OS watchdog terminated your app while it blocked the main thread for at least 2000 ms.",
+            "mechanism": {
+              "data": {},
+              "type": "AppHang",
+              "handled": false
+            },
+            "stacktrace": {
+              "frames": [
+                {
+                  "package": "/redacted/lib.so",
+                  "image_addr": "0x0000000104ec0000",
+                  "instruction_addr": "0x000000010525c3e0",
+                  "inApp": false
+                },
+                {
+                  "package": "/redacted/lib.so",
+                  "image_addr": "0x0000000104ec0000",
+                  "instruction_addr": "0x000000010525cafc",
+                  "inApp": false
+                },
+                {
+                  "package": "/redacted/lib.so",
+                  "image_addr": "0x0000000104ec0000",
+                  "instruction_addr": "0x000000010562e5b8",
+                  "inApp": false
+                },
+                {
+                  "package": "/redacted/lib.so",
+                  "image_addr": "0x0000000104ec0000",
+                  "instruction_addr": "0x000000010562e8c8",
+                  "inApp": false
+                },
+                {
+                  "package": "/redacted/lib.so",
+                  "image_addr": "0x0000000104ec0000",
+                  "instruction_addr": "0x000000010563104c",
+                  "inApp": false
+                },
+                {
+                  "package": "/redacted/lib.so",
+                  "image_addr": "0x0000000104ec0000",
+                  "instruction_addr": "0x00000001057bb840",
+                  "inApp": false
+                }
+              ]
+            }
+          }
+        ],
+        "hasSystemFrames": false
+      }
+    },
+    {
+      "type": "message",
+      "data": {
+        "formatted": "Fatal App Hang Fully Blocked: The user or the OS watchdog terminated your app while it blocked the main thread for at least 2000 …"
+      }
+    }
+  ],
+  "contexts": {
+    "os": {
+      "type": "os",
+      "name": "iOS"
+    }
+  },
+  "context": {},
+  "user": {
+    "id": "redacted"
+  },
+  "sdk": {
+    "name": "sentry.cocoa.nativescript",
+    "version": "redacted"
+  },
+  "title": "Fatal App Hang Fully Blocked: The user or the OS watchdog terminated your app while it blocked the …",
+  "userReport": null,
+  "nextEventID": null,
+  "previousEventID": "0000000000000000000000000000b70f"
+}

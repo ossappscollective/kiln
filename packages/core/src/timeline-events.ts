@@ -3,6 +3,8 @@
 // The timeline's vocabulary: events, the metrics a chart can show, and how events from Kiln and from people are merged
 // (docs/adr/0053-timeline-and-reports.md). Pure; ES2017.
 import { addDays } from './analytics.ts';
+import type { CustomEventInfo } from './custom-sources.ts';
+import type { DateSource } from './release/release-identity.ts';
 import type { DayValues, ImpactKind } from './timeline-impact.ts';
 
 export const kilnEventKinds = [
@@ -14,9 +16,29 @@ export const kilnEventKinds = [
   'experiment_started',
   'experiment_ended',
   'competitor_change',
+  // Derived from the written reviews Kiln stored (lifecycle.ts, docs/adr/0072-lifecycle.md): read by the Lifecycle page only.
+  'review_spike',
+  'rating_shift',
+  // From the error tracker (docs/adr/0075-error-tracker.md): a release only the tracker knows, and a new issue above the volume bar. Lifecycle page only.
+  'tracker_release',
+  'tracker_issue',
 ] as const;
-export const manualEventKinds = ['ad_campaign', 'price_change', 'press', 'other'] as const;
-export const timelineEventKinds = [...kilnEventKinds, ...manualEventKinds] as const;
+export const manualEventKinds = [
+  'ad_campaign',
+  'price_change',
+  'press',
+  'campaign',
+  'feature',
+  'outage',
+  'other',
+] as const;
+/** Marks from outside Kiln (docs/adr/0078-custom-sources.md): one kind, the source is in the event's `custom` part. */
+export const customEventKinds = ['custom'] as const;
+export const timelineEventKinds = [
+  ...kilnEventKinds,
+  ...manualEventKinds,
+  ...customEventKinds,
+] as const;
 export type KilnEventKind = (typeof kilnEventKinds)[number];
 export type ManualEventKind = (typeof manualEventKinds)[number];
 export type TimelineEventKind = (typeof timelineEventKinds)[number];
@@ -32,7 +54,7 @@ export type TimelineEvent = {
   /** YYYY-MM-DD (UTC). */
   day: string;
   kind: TimelineEventKind;
-  origin: 'kiln' | 'manual';
+  origin: 'kiln' | 'manual' | 'custom';
   /** Kiln events only. */
   label: EventLabel | null;
   /** Manual events only: the title the person wrote (up to 120 characters). */
@@ -45,6 +67,10 @@ export type TimelineEvent = {
   liveDay: string | null;
   /** True for a change that reaches an App Store listing only with a version (`liveDay` is null until that version is out). */
   waitsForRelease: boolean;
+  /** Release events only: where `day` came from (`releaseDate`). `first_seen` is the day Kiln noticed the version, an approximate date. */
+  dateSource?: DateSource;
+  /** `custom` events only: the source the marks came from, the count of the day and where it is from. */
+  custom?: CustomEventInfo;
 };
 
 const kindRank: Record<TimelineEventKind, number> = {
@@ -56,10 +82,18 @@ const kindRank: Record<TimelineEventKind, number> = {
   experiment_started: 5,
   experiment_ended: 6,
   competitor_change: 7,
-  ad_campaign: 8,
-  price_change: 9,
-  press: 10,
-  other: 11,
+  review_spike: 8,
+  rating_shift: 9,
+  tracker_release: 10,
+  tracker_issue: 11,
+  ad_campaign: 12,
+  price_change: 13,
+  press: 14,
+  campaign: 15,
+  feature: 16,
+  outage: 17,
+  other: 18,
+  custom: 19,
 };
 
 /** Is it a change of the store page that could move the download rate (graphics or listing text)? */
@@ -182,7 +216,8 @@ export type TimelineMetric = {
   days: number;
 };
 
-const dayMap = (s: SeriesLike | undefined): Map<string, number> => {
+/** The days of a daily series that have a value (a monthly series has none). */
+export const dayMap = (s: SeriesLike | undefined): Map<string, number> => {
   const m = new Map<string, number>();
   if (s && s.cadence !== 'monthly')
     for (const p of s.points) if (p.value !== null) m.set(p.date, p.value);

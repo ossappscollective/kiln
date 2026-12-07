@@ -1,4 +1,13 @@
-import { PLATFORMS, type Platform, type StagedProblem, type StoreId, supports } from '@kiln/core';
+import {
+  isPreparingStatus,
+  PLATFORMS,
+  type Platform,
+  type ReleaseState,
+  type StagedProblem,
+  type StoreId,
+  sameVersion,
+  supports,
+} from '@kiln/core';
 import { type Database, nullableNumber, oneOf, type Sql } from '@kiln/db';
 import { getApp, type ManagedApp } from '../../services/apps.ts';
 import { type Failure, failure } from '../../services/repositories.ts';
@@ -178,6 +187,26 @@ const append = <T>(map: Map<string, T[]>, key: string, value: T) => {
   else map.set(key, [value]);
 };
 
+/**
+ * Whether the version a push record wrote its draft to has left "Prepare" in the stored releases (submitted, in review, approved, live):
+ * the record is the memory of a draft that does not exist any more, so it is not pending. Happens when the version was submitted in App
+ * Store Connect itself, which never passes through the submit step that deletes the record. A store with no version to name (Google Play:
+ * its draft is a release in a track, judged by `draftReleasesOf`), a record with no version string and a version the stored rows do not
+ * know all keep the record: nothing is guessed. Reads only; the record itself is left for the next push or submit to replace.
+ */
+async function isPastPrepare(sql: Sql, record: PushRecord): Promise<boolean> {
+  if (supports(record.platform, 'releaseTracks') || record.versionString === null) return false;
+  const rows = await sql.query(
+    "SELECT version, status FROM app_releases WHERE app_id = ? AND platform = ? AND track = ''",
+    [record.appId, record.platform],
+  );
+  const mine = rows.filter((r) => sameVersion(String(r.version), record.versionString));
+  return (
+    mine.length > 0 &&
+    mine.every((r) => r.status !== null && !isPreparingStatus(String(r.status) as ReleaseState))
+  );
+}
+
 export async function loadPendingFacts(
   sql: Sql,
   input: { workspaceId: string; appId?: string; now: number },
@@ -200,7 +229,7 @@ export async function loadPendingFacts(
     args(workspaceId),
   )) {
     const record = await loadPush(sql, String(r.app_id), oneOf(r.platform, PLATFORMS, 'platform'));
-    if (record) pushes.set(record.appId, record);
+    if (record && !(await isPastPrepare(sql, record))) pushes.set(record.appId, record);
   }
 
   const releases = new Map<string, ReleaseFact[]>();

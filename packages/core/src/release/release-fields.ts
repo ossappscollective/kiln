@@ -326,7 +326,7 @@ export function checkReleaseField(
     out.push(problem('error', 'invalid_locale', `${spec.label} has no language.`));
   }
   // The one counting unit (code points, trimmed): `value.length` counted UTF-16 units, so emoji made a note "over".
-  const length = measureField({ unit: 'characters' }, value);
+  const length = measureField(value);
   if (spec.maxLength !== null && length > spec.maxLength) {
     out.push(
       problem(

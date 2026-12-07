@@ -283,13 +283,16 @@ function dispatcher(
   origin: string,
   token: string,
 ): Dispatch {
-  return async ({ method, path, query, body }): Promise<DispatchResult> => {
+  return async ({ method, path, query, body, image }): Promise<DispatchResult> => {
     const url = new URL(path, origin);
     for (const [name, value] of Object.entries(query ?? {})) {
       if (value === undefined) continue;
       url.searchParams.set(name, Array.isArray(value) ? value.join(',') : String(value));
     }
-    const headers = new Headers({ authorization: `Bearer ${token}`, accept: 'application/json' });
+    const headers = new Headers({
+      authorization: `Bearer ${token}`,
+      accept: image ? 'image/*, application/json' : 'application/json',
+    });
     if (host) headers.set('host', host);
     if (body !== undefined) headers.set('content-type', 'application/json');
     const request = new Request(url, {
@@ -305,6 +308,22 @@ function dispatcher(
           timer = setTimeout(() => reject(new Error('timeout')), CALL_TIMEOUT_MS);
         }),
       ]);
+      const type = (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
+      if (image && response.ok && type?.startsWith('image/')) {
+        // A picture is read as bytes and refused above the tool's own cap (the route's cap is larger).
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.byteLength > image.maxBytes)
+          return { status: 413, body: { error: 'payload_too_large' } };
+        return {
+          status: response.status,
+          body: {},
+          binary: {
+            mimeType: type,
+            base64: Buffer.from(bytes).toString('base64'),
+            bytes: bytes.byteLength,
+          },
+        };
+      }
       const text = await response.text();
       if (text.length > MAX_ROUTE_ANSWER)
         return { status: 413, body: { error: 'payload_too_large' } };

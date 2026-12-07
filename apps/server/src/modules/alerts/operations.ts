@@ -144,6 +144,13 @@ export const alertOperations: Operation[] = [
     summary: 'The alert inbox of the caller',
     description: 'Newest first. A token reads the inbox of the person it acts for.',
     risk: 'read',
+    mcp: {
+      tool: 'list_alerts',
+      description:
+        'The alert inbox of the person the token acts for, newest first: rank drops, new low ratings, competitor changes, crash regressions and the like, each with its app and a code for what happened.',
+      units:
+        'Times are epoch milliseconds (UTC). Page with `before` (the time of the last alert you have). `unread` limits to unread ones.',
+    },
     access: { action: 'alerts.read' },
     query: z.object({
       unread: z.string().optional(),

@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ReleaseState } from '../release/lifecycle.ts';
 import {
+  builtBeforeLive,
   isNewerThanLive,
   isObsolete,
   isObsoleteVersion,
+  isOlderThanRelease,
   isPreparingStatus,
   isServingStatus,
   liveOf,
@@ -254,4 +256,130 @@ test('liveOf never mutates its input', () => {
   const copy = releases.slice();
   liveOf(releases, { platform: 'ios' });
   assert.deepEqual(releases, copy);
+});
+
+// The Lyynk case (docs/adr/0080-stale-builds.md): an old release 115.1 and the real one 2.0.1 are both serving; 115.1 is the higher NUMBER.
+const APR = Date.UTC(2026, 3, 28);
+const NOV = Date.UTC(2026, 10, 3);
+const DEC = Date.UTC(2026, 11, 4);
+
+test('iOS: two serving releases: the one the store made later is live, not the higher version number', () => {
+  const stale = apple('115.1', 'live', { build: '1015001', storeUpdatedAt: APR, id: 'stale' });
+  const real = apple('2.0.1', 'live', { build: '1017001', storeUpdatedAt: NOV, id: 'real' });
+  for (const releases of [
+    [stale, real],
+    [real, stale],
+  ]) {
+    const facts = liveOf(releases, { platform: 'ios' });
+    assert.equal(facts.ref?.version, '2.0.1');
+    assert.equal(facts.ref?.builtAt, NOV);
+    assert.deepEqual(
+      facts.serving.map((r) => r.version),
+      ['2.0.1', '115.1'],
+    );
+  }
+  // a real release date outranks an upload time of the other release only when it is later
+  const dated = liveOf(
+    [
+      apple('2.0.0', 'live', { storeUpdatedAt: APR, releasedAt: NOV, id: 'a' }),
+      apple('2.0.1', 'live', { storeUpdatedAt: APR + 1, id: 'b' }),
+    ],
+    { platform: 'ios' },
+  );
+  assert.equal((dated.newestLive as { id: string }).id, 'a');
+});
+
+test('iOS: without a store time on both releases the order is still by version (nothing changes for old rows)', () => {
+  const facts = liveOf([apple('115.1', 'live', { storeUpdatedAt: APR }), apple('2.0.1', 'live')], {
+    platform: 'ios',
+  });
+  assert.equal(facts.ref?.version, '115.1');
+  assert.equal(facts.ref?.builtAt, APR);
+});
+
+test('Google Play: the store time never reorders production releases (the version codes do)', () => {
+  const facts = liveOf(
+    [
+      play('1.9.0', 'production', 'live', ['190'], { storeUpdatedAt: DEC, id: 'a' }),
+      play('1.8.0', 'production', 'live', ['180'], { storeUpdatedAt: NOV, id: 'b' }),
+    ],
+    { platform: 'android' },
+  );
+  assert.equal(facts.ref?.version, '1.9.0');
+});
+
+test('a build uploaded before the live release build is not newer, whatever its version string says', () => {
+  const facts = liveOf([apple('2.0.1', 'live', { build: '1017001', storeUpdatedAt: NOV })], {
+    platform: 'ios',
+  });
+  assert.equal(builtBeforeLive(APR, facts), true);
+  assert.equal(builtBeforeLive(NOV, facts), false);
+  assert.equal(builtBeforeLive(null, facts), false);
+  // 115.1 > 2.0.1 as a number, uploaded in April: older
+  assert.equal(
+    isNewerThanLive({ version: '115.1', buildNumber: '1015001', uploadedAt: APR }, facts),
+    false,
+  );
+  // 2.0.2 uploaded after: newer
+  assert.equal(
+    isNewerThanLive({ version: '2.0.2', buildNumber: '1017018', uploadedAt: DEC }, facts),
+    true,
+  );
+  // no upload time on the build: the version rule stays (115.1 reads as higher)
+  assert.equal(isNewerThanLive({ version: '115.1', buildNumber: '1015001' }, facts), true);
+  // no live build time: the date is never used
+  const bare = liveOf([apple('2.0.1', 'live')], { platform: 'ios' });
+  assert.equal(
+    isNewerThanLive({ version: '115.1', buildNumber: '1', uploadedAt: APR }, bare),
+    true,
+  );
+});
+
+test('isOlderThanRelease: Apple by time (then version and build), Google Play by version code, nothing live: nothing is older', () => {
+  const ios = liveOf([apple('2.0.1', 'live', { build: '1017001', storeUpdatedAt: NOV })], {
+    platform: 'ios',
+  });
+  assert.equal(
+    isOlderThanRelease({ version: '115.1', buildNumber: '1015001', at: APR }, ios),
+    true,
+  );
+  assert.equal(
+    isOlderThanRelease({ version: '2.0.1', buildNumber: '1017001', at: NOV }, ios),
+    true,
+    'the live build itself',
+  );
+  assert.equal(
+    isOlderThanRelease({ version: '2.0.2', buildNumber: '1017018', at: DEC }, ios),
+    false,
+  );
+  assert.equal(
+    isOlderThanRelease({ at: null, version: null, buildNumber: null }, ios),
+    false,
+    'never judged',
+  );
+  const noTime = liveOf([apple('2.0.1', 'live', { build: '10' })], { platform: 'ios' });
+  assert.equal(
+    isOlderThanRelease({ version: '2.0.0', buildNumber: '99', at: APR }, noTime),
+    true,
+    'falls back to version',
+  );
+  assert.equal(
+    isOlderThanRelease({ version: '115.1', buildNumber: '1', at: APR }, noTime),
+    false,
+    'a number alone is not a date',
+  );
+  const android = liveOf([play('1.9.0', 'production', 'live', ['190', '191'])], {
+    platform: 'android',
+  });
+  assert.equal(isOlderThanRelease({ buildNumber: '188', at: null }, android), true);
+  assert.equal(isOlderThanRelease({ buildNumber: '191', at: null }, android), true);
+  assert.equal(isOlderThanRelease({ buildNumber: '192', at: null }, android), false);
+  assert.equal(isOlderThanRelease({ buildNumber: 'x', at: null }, android), false);
+  assert.equal(
+    isOlderThanRelease(
+      { version: '1', buildNumber: '1', at: APR },
+      liveOf([], { platform: 'ios' }),
+    ),
+    false,
+  );
 });

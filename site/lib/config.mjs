@@ -13,7 +13,7 @@ export const site = {
   siteUrl: withSlash(process.env.SITE_URL || 'https://ossappscollective.github.io/kiln/'),
   title: 'Kiln: ship iOS, macOS and Android releases from one open-source place',
   description:
-    'Kiln is a free, self-hosted release manager for iOS, macOS and Android apps: releases, store listings, graphics, ASO, reviews and insights in one place, with your keys kept in an encrypted vault.',
+    'Kiln is a free, self-hosted release manager for iOS, macOS and Android apps: releases, store listings, graphics, ASO, reviews and a Lifecycle view of what moved after each change, in one place, with your keys kept in an encrypted vault.',
 };
 
 /**

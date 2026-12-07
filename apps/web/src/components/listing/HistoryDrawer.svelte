@@ -21,7 +21,7 @@
   import Skeleton from '../ui/Skeleton.svelte';
   import DiffText from './DiffText.svelte';
 
-  type Target = { locale: string; field: string; label: string; limit: number | null; unit: 'characters' | 'bytes' };
+  type Target = { locale: string; field: string; label: string; limit: number | null; unit: 'characters' };
 
   let {
     open = $bindable(false),
@@ -164,7 +164,7 @@
                   <div class="value">{e.value}</div>
                 {/if}
                 {#if e.value !== null}
-                  {@const u = usage(e.value, target.limit, target.unit)}
+                  {@const u = usage(e.value, target.limit, target.unit, e.source === 'store' ? e.value : null)}
                   <p class="meta" class:over={u.over}>{usageText(u)}{#if u.over}<span class="visually-hidden"> {t('listing:history.overLimit')}</span>{/if}</p>
                 {/if}
                 {#if step.previous === undefined && nextCursor === null}

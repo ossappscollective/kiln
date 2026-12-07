@@ -71,7 +71,7 @@ export type CartDetail = {
     before: string | null;
     after: string;
     limit: number | null;
-    unit: 'characters' | 'bytes';
+    unit: 'characters';
     truncated: boolean;
   };
   graphics?: {
@@ -174,10 +174,15 @@ export function toggle(rows: readonly CartRow[], selection: Selection, key: stri
 export const selectAll = (rows: readonly CartRow[]): Selection =>
   new Set(rows.filter(selectable).map((r) => r.key));
 
-/** Drops keys that are no longer in the list (after a refresh), keeping the rest. */
+/**
+ * Drops keys that are no longer in the list (after a refresh), keeping the rest. When nothing is dropped the same set comes back:
+ * the drawer assigns the answer inside an effect that reads the selection, and a new set every time made it run for ever
+ * (`effect_update_depth_exceeded` on every page of an app that has staged changes).
+ */
 export const prune = (rows: readonly CartRow[], selection: Selection): Selection => {
   const keys = new Set(rows.filter(selectable).map((r) => r.key));
-  return new Set([...selection].filter((k) => keys.has(k)));
+  const kept = [...selection].filter((k) => keys.has(k));
+  return kept.length === selection.size ? selection : new Set(kept);
 };
 
 export const selectedRows = (rows: readonly CartRow[], selection: Selection): CartRow[] =>

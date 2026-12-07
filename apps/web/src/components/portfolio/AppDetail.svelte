@@ -44,6 +44,7 @@
   import PlatformBadge from './PlatformBadge.svelte';
   import ReleaseGroupCard from './ReleaseGroupCard.svelte';
   import ReleaseStatus from './ReleaseStatus.svelte';
+  import { testingTrackOf } from '../../lib/play-live.ts';
   import { useNow } from '../../lib/app-state/clock.svelte.ts';
   import { readApp } from '../../lib/app-state/workspace-reads.ts';
 
@@ -243,7 +244,7 @@
             <dt>{t('app:dash.latestRelease')}</dt>
             <dd>
               {#if latest}
-                <span class="latest"><strong>{latest.version}</strong> <ReleaseStatus status={latest.status} rawState={latest.rawState} rolloutFraction={latest.rolloutFraction} sentForReviewAt={latest.sentForReviewAt} /> <a href={releaseHref(app.id, latest.version)} aria-label={t('app:dash.planAndDetailsFor', { version: latest.version })}>{t('app:dash.planAndDetails')}</a></span>
+                <span class="latest"><strong>{latest.version}</strong> <ReleaseStatus status={latest.status} rawState={latest.rawState} rolloutFraction={latest.rolloutFraction} sentForReviewAt={latest.sentForReviewAt} testingTrack={testingTrackOf(latest)} /> <a href={releaseHref(app.id, latest.version)} aria-label={t('app:dash.planAndDetailsFor', { version: latest.version })}>{t('app:dash.planAndDetails')}</a></span>
               {:else}
                 <span class="muted">{t('portfolio:detail.noneYet')}</span>
               {/if}

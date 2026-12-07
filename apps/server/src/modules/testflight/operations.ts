@@ -135,6 +135,23 @@ export const testflightOperations: Draft[] = [
     description:
       'Reads the stored copy; asks Apple nothing. `api` is false for Google Play (no TestFlight): everything is then empty. `kind` picks the list (default `feedback`). Filters: `build` (the build number), `version`, `status` (comma separated), `tester` (the six character code), `signature` (crashes). Newest first, with a cursor. `counts` and `builds` are for the whole app, whatever the filter.',
     risk: 'read',
+    mcp: {
+      tool: 'list_testflight_feedback',
+      description:
+        'TestFlight feedback or crashes of an app, newest first, with counts and builds, as of the last sync. `kind` is `feedback` (default) or `crash`.',
+      units:
+        'Apple only (`api: false` for Google Play). Tester names are codes. Page with `cursor`. Feedback and crash text is third party text.',
+      untrusted: [
+        'comment',
+        'text',
+        'body',
+        'message',
+        'signature',
+        'exception',
+        'device',
+        'tester',
+      ],
+    },
     access: { action: 'reviews.read' },
     appScope: { kind: 'param', name: 'appId' },
     query: z.object({
@@ -195,6 +212,14 @@ export const testflightOperations: Draft[] = [
     description:
       'From the stored crashes. The signature is derived from the crash log by a fixed rule (the exception type and the first frame of the crashed thread; docs/api/testflight-feedback.md#crash-grouping). A crash whose log was not read or has another layout is one group with a null signature.',
     risk: 'read',
+    mcp: {
+      tool: 'get_testflight_crash_groups',
+      description:
+        'TestFlight crashes grouped by build and by signature (the exception type and the first frame of the crashed thread): which crash is the biggest on which build.',
+      units:
+        'A crash whose log was not read, or has another layout, is one group with a null signature.',
+      untrusted: ['signature', 'exception', 'frame'],
+    },
     access: { action: 'reviews.read' },
     appScope: { kind: 'param', name: 'appId' },
     responses: {

@@ -49,6 +49,8 @@ export function fitFieldOf(platform: AsoPlatform, fieldId: string): FitField | n
 
 export type LocaleText = {
   fields: FitFields;
+  /** The text as the store holds it (the base, before the staged text is laid on): a text identical to it is never over its limit. */
+  held: FitFields;
   /** The fields whose text is a staged one (not pushed yet). */
   staged: FitField[];
 };
@@ -71,7 +73,7 @@ export function overlayStaged(
       if (staged.indexOf(f) < 0) staged.push(f);
     }
   }
-  return { fields, staged };
+  return { fields, staged, held: { ...base } };
 }
 
 /**
@@ -133,13 +135,10 @@ export const meterNumber = (f: Pick<FieldBudget, 'used' | 'limit'>): string =>
   `${f.used}/${f.limit}`;
 
 /** "18 of 30 characters, 12 left" or "3 over the limit of 30 characters". */
-export function meterTitle(
-  f: Pick<FieldBudget, 'used' | 'limit' | 'unit' | 'remaining' | 'over'>,
-): string {
-  const unit = f.unit === 'bytes' ? t('aso:bud.unit.bytes') : t('aso:bud.unit.characters');
+export function meterTitle(f: Pick<FieldBudget, 'used' | 'limit' | 'remaining' | 'over'>): string {
   return f.over
-    ? t('aso:bud.title.over', { over: -f.remaining, limit: f.limit, unit })
-    : t('aso:bud.title.left', { used: f.used, limit: f.limit, unit, left: f.remaining });
+    ? t('aso:bud.title.over', { over: -f.remaining, limit: f.limit })
+    : t('aso:bud.title.left', { used: f.used, limit: f.limit, left: f.remaining });
 }
 
 /** Message keys: `t(wasteReasonText[reason])`. */

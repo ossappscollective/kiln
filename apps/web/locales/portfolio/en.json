@@ -378,6 +378,7 @@
   "status.halted.label": "Halted",
   "status.inReview.description": "Waiting for the store to review it.",
   "status.inReview.label": "In review",
+  "status.inTrack.description": "Testers can get it. It is not in production.",
   "status.live.description": "Available to users.",
   "status.live.label": "Live",
   "status.propagating.description": "Released, but not yet visible in the store.",

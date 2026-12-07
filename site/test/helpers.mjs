@@ -67,6 +67,9 @@ export function resolveInternal(outDir, file, ref) {
   if (pathPart === '') target = file;
   else if (pathPart.startsWith('/')) target = path.posix.normalize(pathPart.startsWith(base) ? pathPart.slice(base.length) : pathPart.slice(1));
   else target = path.posix.normalize(path.posix.join(path.posix.dirname(file.split(path.sep).join('/')), pathPart));
+  // The hosted demo (`demo/`) is not made by the site build: the Pages workflow copies the web app's static-demo build there
+  // (scripts/demo-static/assemble.mjs, docs/website.md). A link to it is checked by home.test.mjs, not by looking for a file.
+  if (target === 'demo' || target.startsWith('demo/')) return null;
   const candidates = [target, path.posix.join(target, 'index.html')];
   const found = candidates.find((c) => c !== '' && c !== '.' && existsSync(path.join(outDir, c)) && statSync(path.join(outDir, c)).isFile());
   const resolved = found ?? (target === '' || target === '.' ? 'index.html' : null);

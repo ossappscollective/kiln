@@ -631,7 +631,10 @@ dbTest(
     assert.equal(p.insight, 'listing_audit');
     const sub = p.fields.find((f: { field: string }) => f.field === 'subtitle');
     assert.deepEqual([sub.length, sub.limit, sub.percent], [16, 30, 53], 'counted by the server');
-    assert.equal(p.fields.find((f: { field: string }) => f.field === 'keywords').unit, 'bytes');
+    assert.equal(
+      p.fields.find((f: { field: string }) => f.field === 'keywords').unit,
+      'characters',
+    );
     const cover = Object.fromEntries(p.coverage.map((c: { term: string }) => [c.term, c]));
     assert.deepEqual(
       cover['water reminder'].inFields,
@@ -1022,7 +1025,7 @@ dbTest(
     );
     assert.equal(by.description.acceptable, true, 'a warning, not a block');
     assert.ok(by.keywords.flags.includes('trimmed'));
-    assert.ok(by.keywords.length <= 100 && by.keywords.unit === 'bytes');
+    assert.ok(by.keywords.length <= 100 && by.keywords.unit === 'characters');
     const sent = t.fake.calls[0]?.input as {
       from: string;
       to: string;

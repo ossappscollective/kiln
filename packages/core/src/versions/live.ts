@@ -31,8 +31,15 @@ import { isProductionTrack } from './tracks.ts';
  * GOOGLE PLAY. Only the PRODUCTION track serves users at large; internal, closed and open testing releases reach testers only. An
  * internal release that is `live`/`completed` is therefore NOT what is live (the pipeline used to count it).
  *
- * ORDER. Newest first by VERSION (then build for Apple, then the highest version code for Play), and `statusSince` only breaks a tie. The
- * old `status_since` order let an old draft or a re-synced old release outrank a newer one.
+ * ORDER. Apple: newest first by the STORE'S TIME (when the release went out, else when its build was uploaded: `releasedAt`, `storeUpdatedAt`),
+ * then by VERSION, then build; `statusSince` only breaks a tie. Google Play: the highest version code, then version. The store's time comes
+ * first because a version NUMBER says nothing about which release is the newest one: an app whose old builds were numbered 115.1 and whose
+ * releases are now 2.0.x has a higher version string on the older release (docs/adr/0080-stale-builds.md). Only when both releases carry a
+ * time, and the times differ; releases with no time (a store that gives none, older rows) keep the order by version. The old `status_since`
+ * order let an old draft or a re-synced old release outrank a newer one, so it stays a tie-break only.
+ *
+ * WHAT IS OLDER THAN THE LATEST RELEASE (`builtBeforeLive`, `isOlderThanRelease`): a build is older when the store uploaded it BEFORE the
+ * build of the live release (Apple), or its version code is not above production's (Google Play); never by the version string alone.
  *
  * Pure. ES2017.
  */
@@ -49,6 +56,10 @@ export type ReleaseFact = {
   versionCodes: readonly string[] | null;
   /** When the server first saw the release in its current state. Only a tie-break. */
   statusSince?: number | null | undefined;
+  /** When the store uploaded the build this release uses (Apple; null when the store does not say, Google Play never does). */
+  storeUpdatedAt?: number | null | undefined;
+  /** A real release date the store gave (an App Store phased release's start, the public lookup's date), or null. */
+  releasedAt?: number | null | undefined;
 };
 
 export const SERVING_STATUSES: readonly ReleaseState[] = ['live', 'rolling_out', 'halted'];
@@ -84,7 +95,13 @@ export const topCodeOf = (r: Pick<ReleaseFact, 'versionCodes'>): number | null =
 export const topOfCodes = (codes: readonly string[]): number =>
   Math.max(-1, ...codes.map((c) => Number(c)).filter((n) => Number.isFinite(n)));
 
-export type LiveRef = { version: string; build: string | null; codes: string[] };
+export type LiveRef = {
+  version: string;
+  build: string | null;
+  codes: string[];
+  /** When the store uploaded the live release's build, when it says: the line a build must be after to be newer than this release. */
+  builtAt?: number | null | undefined;
+};
 
 export type LiveFacts<R extends ReleaseFact = ReleaseFact> = {
   platform: Platform;
@@ -100,7 +117,32 @@ export type LiveFacts<R extends ReleaseFact = ReleaseFact> = {
   ref: LiveRef | null;
 };
 
-const since = (r: ReleaseFact): number => r.statusSince ?? 0;
+const since = (r: Pick<ReleaseFact, 'statusSince'>): number => r.statusSince ?? 0;
+
+/** The store's own time for a release (it went out, else its build was uploaded), or null. Only comparable between two releases that have one. */
+export const storeTimeOf = (r: Pick<ReleaseFact, 'releasedAt' | 'storeUpdatedAt'>): number | null =>
+  r.releasedAt ?? r.storeUpdatedAt ?? null;
+
+type MadeFact = Pick<
+  ReleaseFact,
+  'version' | 'build' | 'statusSince' | 'releasedAt' | 'storeUpdatedAt'
+>;
+
+/**
+ * Apple: which of two releases the store made LAST, as a sort order (negative: `a` first). The store's time first, only when both releases
+ * carry one and the times differ; else the version, then the build, then `statusSince` as a tie-break. The one order of "newest" for
+ * releases of an App Store record: `liveOf`, the create-version bar (`versionBarOf`) and the metadata lock read it.
+ */
+export function newestMadeFirst(a: MadeFact, b: MadeFact): number {
+  const ta = storeTimeOf(a);
+  const tb = storeTimeOf(b);
+  if (ta !== null && tb !== null && ta !== tb) return tb - ta;
+  return (
+    compareVersions(b.version, a.version) ||
+    compareBuildNumbers(b.build, a.build) ||
+    since(b) - since(a)
+  );
+}
 
 /**
  * The serving releases of one record and which one is live. `platform` decides the rule (tracks: Google Play, production only).
@@ -117,12 +159,14 @@ export function liveOf<R extends ReleaseFact>(
       if (play) {
         const byCode = (topCodeOf(b) ?? -1) - (topCodeOf(a) ?? -1);
         if (byCode !== 0) return byCode;
+        // Google Play gives no time: the version, then the build.
+        return (
+          compareVersions(b.version, a.version) ||
+          compareBuildNumbers(b.build, a.build) ||
+          since(b) - since(a)
+        );
       }
-      return (
-        compareVersions(b.version, a.version) ||
-        compareBuildNumbers(b.build, a.build) ||
-        since(b) - since(a)
-      );
+      return newestMadeFirst(a, b);
     });
   const withStatus = (s: ReleaseState) => serving.filter((r) => r.status === s);
   const newest = serving[0] ?? null;
@@ -140,6 +184,9 @@ export function liveOf<R extends ReleaseFact>(
             version: newest.version,
             build: newest.build,
             codes: (newest.versionCodes ?? []).slice(),
+            ...(newest.storeUpdatedAt === null || newest.storeUpdatedAt === undefined
+              ? {}
+              : { builtAt: newest.storeUpdatedAt }),
           },
   };
 }
@@ -181,15 +228,78 @@ export function isObsoleteVersion(version: string, live: Pick<LiveFacts, 'ref'>)
   return cmp === -1 || cmp === 0;
 }
 
-/** Whether a build (version and number) is newer than what is live: true, false, or null when it cannot be told. */
+/**
+ * Whether the store uploaded a build BEFORE the build of the live release: such a build is older than the latest release whatever its
+ * version string says (115.1 is a higher number than 2.0.2, and an older build). False when either time is not known (never judged).
+ */
+export function builtBeforeLive(
+  uploadedAt: number | null | undefined,
+  live: Pick<LiveFacts, 'ref'>,
+): boolean {
+  const at = live.ref?.builtAt;
+  return uploadedAt !== null && uploadedAt !== undefined && at !== null && at !== undefined
+    ? uploadedAt < at
+    : false;
+}
+
+/**
+ * Whether a build (version and number) is newer than what is live: true, false, or null when it cannot be told. A build the store
+ * uploaded before the live release's build is never newer (`builtBeforeLive`), whatever its version string.
+ */
 export function isNewerThanLive(
-  build: { version: string | null; buildNumber: string | null },
+  build: {
+    version: string | null;
+    buildNumber: string | null;
+    uploadedAt?: number | null | undefined;
+  },
   live: Pick<LiveFacts, 'ref'>,
 ): boolean | null {
   if (live.ref === null) return true;
+  if (builtBeforeLive(build.uploadedAt, live)) return false;
   const cmp = tryCompareReleases(
     { version: build.version, build: build.buildNumber },
     { version: live.ref.version, build: live.ref.build },
   );
   return cmp === null ? null : cmp === 1;
+}
+
+/** What a list needs to judge one build or file against the latest release. */
+export type DatedBuild = {
+  version?: string | null | undefined;
+  /** The build number, or the Play version code. */
+  buildNumber?: string | null | undefined;
+  /** The store's upload time, or the time CI made the file; null when not known. */
+  at: number | null;
+};
+
+/**
+ * Whether a build or a file is OLDER THAN THE LATEST RELEASE (the one rule of the Overview, the Test builds page and the pipeline: a list
+ * shows builds newer than what is live, the rest is one click away). Apple: made no later than the build of the live release; when a
+ * time is missing, version then build number as a fallback (a version that cannot be read is never judged). Google Play: its version code
+ * is not above production's. Never the version string alone: 115.1 is a higher number than 2.0.2. Nothing live: nothing is older.
+ */
+export function isOlderThanRelease(
+  item: DatedBuild,
+  live: Pick<LiveFacts, 'platform' | 'ref'>,
+): boolean {
+  const ref = live.ref;
+  if (ref === null) return false;
+  if (supports(live.platform, 'releaseTracks')) {
+    const top = topOfCodes(ref.codes);
+    const code = Number(item.buildNumber);
+    return (
+      top >= 0 &&
+      item.buildNumber !== null &&
+      item.buildNumber !== undefined &&
+      Number.isFinite(code) &&
+      code <= top
+    );
+  }
+  const at = ref.builtAt;
+  if (at !== null && at !== undefined && item.at !== null) return item.at <= at;
+  const order = tryCompareReleases(
+    { version: item.version ?? null, build: item.buildNumber ?? null },
+    { version: ref.version, build: ref.build },
+  );
+  return order === -1 || order === 0;
 }

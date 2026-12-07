@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TimelineEvent } from '@kiln/core';
+import { t } from '../i18n/t.ts';
 import { loadShowEvents, markersKey, saveShowEvents } from './markers-pref.ts';
 import {
   entriesOf,
@@ -9,6 +10,8 @@ import {
   filterEntries,
   groupByDay,
   kindCounts,
+  kindIcons,
+  kindLabelKeys,
   MARKER_LINES,
   MAX_MARKERS,
   manualId,
@@ -69,6 +72,38 @@ test('no events: every view is empty and nothing throws', () => {
   assert.deepEqual(groupByDay(entries), []);
   assert.deepEqual(pageOf(entries, PAGE_SIZE), { groups: [], shown: 0, rest: 0 });
   assert.deepEqual(markersFor(entries, ['2026-11-01']), { markers: [], hidden: 0 });
+});
+
+test('an outside event reads as its title, or the commits and marks of the day with the source; the kind has a label and an icon', () => {
+  const custom = (title: string | null, over: Record<string, unknown> = {}) =>
+    ({
+      kind: 'custom' as const,
+      origin: 'custom' as const,
+      title,
+      label: null,
+      custom: {
+        sourceId: 's1',
+        sourceName: 'Website',
+        sourceType: 'git_path' as const,
+        lane: 'Website',
+        colour: null,
+        count: 3,
+        url: null,
+        markLabel: null,
+        items: [],
+        outside: true as const,
+        watch: false,
+        ...over,
+      },
+    }) as Parameters<typeof eventText>[0];
+  assert.equal(eventText(custom(null)), '3 commits in Website');
+  assert.equal(eventText(custom('Dark mode', { sourceType: 'ingest' })), 'Dark mode and 2 more');
+  assert.equal(t(kindLabelKeys.custom), 'Outside Kiln');
+  assert.equal(kindIcons.custom, 'external-link');
+  assert.equal(
+    eventHref({ kind: 'custom', origin: 'custom', version: null, appId: 'a', platform: 'ios' }),
+    null,
+  );
 });
 
 test('events read as sentences: Kiln codes are translated, a person title is kept as written', () => {

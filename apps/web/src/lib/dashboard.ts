@@ -16,6 +16,7 @@ import {
 import { formatList, formatPercent } from './i18n/format.ts';
 import { k, t } from './i18n/t.ts';
 import { appHref, latestRelease, platformRank, type ReleaseLoad } from './portfolio.ts';
+import { testingTrackOf } from './play-live.ts';
 import { dueText, releaseHref } from './release.ts';
 import type { AppSummary, PlanSummary } from './types.ts';
 
@@ -413,7 +414,8 @@ export function buildBoard(input: {
         }),
         href: releaseHref(app.id, latest.version),
       },
-      dashboardBucket(latest.status),
+      // Live only in a Google Play testing track: the testers have it, production does not, so it waits to be promoted (Ready to release).
+      testingTrackOf(latest) !== null ? 'ready_to_release' : dashboardBucket(latest.status),
     );
   }
   for (const column of columns) column.cards.sort(compareCards);

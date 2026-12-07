@@ -7,6 +7,7 @@ import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { demoRequested } from './demo/config.ts';
 import { createWorker } from './jobs.ts';
+import { trackedHandlers } from './modules/activity/kinds.ts';
 import { ADS_SYNC_QUEUE, createAdsSyncHandler } from './modules/ads/sync.ts';
 import { createAlertDeliveryHandler } from './modules/alerts/delivery.ts';
 import { ALERT_PASS_INTERVAL_MS, createAlertRunner } from './modules/alerts/runner.ts';
@@ -33,11 +34,21 @@ import { createChatDeliveryHandler } from './modules/chat/delivery.ts';
 import { CHAT_QUEUE } from './modules/chat/destinations.ts';
 import { CI_POLL_QUEUE, createCiContext, createCiPollHandler } from './modules/ci/service.ts';
 import {
+  CUSTOM_SYNC_QUEUE,
+  createCustomSyncHandler,
+  customSourcesIntervalMs,
+} from './modules/custom-sources/index.ts';
+import {
   createEasStatusHandler,
   EAS_STATUS_QUEUE,
   easStatusIntervalMs,
 } from './modules/eas/status-sync.ts';
 import { createEasPollHandler, EAS_POLL_QUEUE } from './modules/eas/workflows.ts';
+import {
+  createTrackerSyncHandler,
+  TRACKER_SYNC_QUEUE,
+  trackerIntervalMs,
+} from './modules/error-tracker/index.ts';
 import {
   createListingReadHandler,
   DEFAULT_LISTING_TIMEOUT_MS,
@@ -57,6 +68,7 @@ import {
   DEFAULT_TESTFLIGHT_SYNC_TIMEOUT_MS,
   defaultTestflightConnectorFactory,
 } from './modules/testflight/shared.ts';
+import { createWatchHandler, WATCH_QUEUE, watchIntervalMs } from './modules/watches/index.ts';
 import { createEventStreamHub } from './routes/events.ts';
 import {
   createScheduler,
@@ -69,6 +81,7 @@ import {
   APP_SYNC_QUEUE,
   createAppSyncHandler,
   DEFAULT_SYNC_TIMEOUT_MS,
+  defaultCurrentVersionLookup,
   defaultStoreConnectorFactory,
 } from './services/apps.ts';
 import { checkGit, setUpReads } from './services/clone-reads.ts';
@@ -222,7 +235,11 @@ const app = createApp({
   db: database,
   eventStreams,
   webhooks: { allowPrivate: config.webhooksAllowPrivate },
-  appSync: { limiter: syncLimiter, intervalMinutes: config.syncIntervalMinutes },
+  appSync: {
+    limiter: syncLimiter,
+    intervalMinutes: config.syncIntervalMinutes,
+    currentVersionLookup: defaultCurrentVersionLookup,
+  },
   listing: { intervalMs: listingIntervalMs(config.listingIntervalMinutes) },
   reviews: {
     limiter: syncLimiter,
@@ -232,6 +249,7 @@ const app = createApp({
   aso: { sources: asoSources, limits: asoLimits },
   analytics: { intervalMinutes: config.analyticsIntervalMinutes },
   rollout: { enabled: config.storeRolloutEnabled },
+  errorTracker: { net: { allowPrivateUrls: config.trackerAllowPrivateUrls } },
   eas: {
     updateRollout: { enabled: config.easUpdateRolloutEnabled },
     buildsDownloadEnabled: config.buildsDownloadEnabled,
@@ -279,13 +297,15 @@ const app = createApp({
 // Job handlers register here as features add them (repo scans).
 const worker = createWorker({
   sql: database,
-  handlers: {
+  // The jobs of the sync queues show in the activity panel: one run of the progress record around each (modules/activity/kinds.ts).
+  handlers: trackedHandlers({
     [APP_SYNC_QUEUE]: createAppSyncHandler({
       db: database,
       masterKey: config.masterKey,
       now: Date.now,
       connectorFactory: defaultStoreConnectorFactory,
       timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
+      currentVersionLookup: defaultCurrentVersionLookup,
     }),
     // Scheduled reads of the store listing (queued by the scheduler when KILN_LISTING_INTERVAL_MINUTES is set).
     [LISTING_READ_QUEUE]: createListingReadHandler({
@@ -320,6 +340,28 @@ const worker = createWorker({
       db: database,
       masterKey: config.masterKey,
       now: Date.now,
+    }),
+    // The error tracker sync of connected apps, once a day and on demand (read only toward the tracker; docs/api/error-tracker.md).
+    [TRACKER_SYNC_QUEUE]: createTrackerSyncHandler({
+      db: database,
+      masterKey: config.masterKey,
+      now: Date.now,
+      net: { allowPrivateUrls: config.trackerAllowPrivateUrls },
+    }),
+    // The pass of watches over an app: records the changes that reached a store and reads the checkpoints that are due (stored data only; docs/api/watches.md).
+    [WATCH_QUEUE]: createWatchHandler({ db: database, now: Date.now }),
+    // The scheduled and manual reads of custom sources: the commits of a website's folders and the items of a feed (read only toward the outside; docs/api/custom-sources.md).
+    [CUSTOM_SYNC_QUEUE]: createCustomSyncHandler({
+      db: database,
+      now: Date.now,
+      repo: {
+        db: database,
+        masterKey: config.masterKey,
+        now: Date.now,
+        connectorFactory: defaultConnectorFactory,
+        timeoutMs: DEFAULT_REPO_TIMEOUT_MS,
+        reads,
+      },
     }),
     // Apple Ads reports of linked apps (read only toward Apple; docs/api/apple-ads.md). Queued by the sync plan and by hand, never by a timer.
     [ADS_SYNC_QUEUE]: createAdsSyncHandler({
@@ -380,7 +422,7 @@ const worker = createWorker({
         timeoutMs: DEFAULT_REPO_TIMEOUT_MS,
       }),
     ),
-  },
+  }),
   // Several jobs at once, quick and useful ones first (release state, listing, reviews), heavy feeds after and never in every slot.
   concurrency: config.jobConcurrency,
   priority: {
@@ -388,6 +430,9 @@ const worker = createWorker({
     [LISTING_READ_QUEUE]: 0,
     [REVIEW_SYNC_QUEUE]: 1,
     [EAS_STATUS_QUEUE]: 2,
+    [TRACKER_SYNC_QUEUE]: 3,
+    [WATCH_QUEUE]: 3,
+    [CUSTOM_SYNC_QUEUE]: 3,
     [ANALYTICS_SYNC_QUEUE]: 3,
     [ASO_REFRESH_QUEUE]: 3,
     [COMPETITOR_REVIEWS_QUEUE]: 3,
@@ -409,6 +454,9 @@ const scheduler = createScheduler({
   reviewRetentionDays: config.reviewRetentionDays,
   analyticsIntervalMs: analyticsIntervalMs(config.analyticsIntervalMinutes),
   easStatusIntervalMs: easStatusIntervalMs(config.easStatusIntervalMinutes),
+  trackerIntervalMs: trackerIntervalMs(config.trackerIntervalMinutes),
+  watchIntervalMs: watchIntervalMs(config.watchIntervalMinutes),
+  customSourcesIntervalMs: customSourcesIntervalMs(config.customSourcesIntervalMinutes),
   asoIntervalMs: asoLimits.intervalMs,
   asoPlayEnabled: config.asoPlayUnofficialEnabled,
   asoRetentionDays: config.asoRetentionDays,
@@ -459,6 +507,21 @@ if (config.worker === 'inline') {
   if (config.easStatusIntervalMinutes > 0) {
     console.log(
       `Scheduled EAS status reads every ${config.easStatusIntervalMinutes} minutes (read-only; only apps linked to an Expo project)`,
+    );
+  }
+  if (config.trackerIntervalMinutes > 0) {
+    console.log(
+      `Scheduled error tracker syncs every ${config.trackerIntervalMinutes} minutes (read-only; only apps connected to a tracker)`,
+    );
+  }
+  if (config.watchIntervalMinutes > 0) {
+    console.log(
+      `Scheduled watch passes every ${config.watchIntervalMinutes} minutes (stored data only; a workspace can switch watches off with watches.enabled)`,
+    );
+  }
+  if (config.customSourcesIntervalMinutes > 0) {
+    console.log(
+      `Scheduled custom source reads every ${config.customSourcesIntervalMinutes} minutes (read-only; a website's git folders and feeds, inside each source's trailing window)`,
     );
   }
   if (config.asoIntervalMinutes > 0) {

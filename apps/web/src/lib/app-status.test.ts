@@ -63,3 +63,31 @@ test('no release, never synced and not loaded yet say so quietly', () => {
     ],
   );
 });
+
+test('a Google Play release that only serves in a testing track reads with the track, never "Live"', () => {
+  const lines = platformStatusLines([android], {
+    a: [
+      rel({
+        id: 'p',
+        appId: 'a',
+        platform: 'android',
+        version: '2.0.1',
+        status: 'live',
+        track: 'production',
+      }),
+      rel({
+        id: 't',
+        appId: 'a',
+        platform: 'android',
+        version: '2.0.2',
+        status: 'live',
+        track: 'internal',
+      }),
+    ],
+  });
+  assert.deepEqual(
+    [lines[0]?.label, lines[0]?.version, lines[0]?.tone],
+    ['Internal testing', '2.0.2', 'neutral'],
+  );
+  assert.equal(lines[0]?.text, 'Internal testing, version 2.0.2');
+});

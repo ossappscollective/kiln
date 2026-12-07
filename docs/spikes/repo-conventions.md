@@ -88,7 +88,7 @@ Sources: [EAS Metadata](https://docs.expo.dev/eas/metadata/),
 | App Store subtitle     | 30 characters                                              | same                                                                                                                                      |
 | Promotional text       | 170 characters                                             | [Platform version information](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information) |
 | Description            | 4000 characters, required, plain text                      | same                                                                                                                                      |
-| Keywords               | 100 bytes, required; each keyword more than two characters | same                                                                                                                                      |
+| Keywords               | 100 characters, required; each keyword more than two characters | same                                                                                                                                      |
 | What's new             | 4000 characters                                            | same                                                                                                                                      |
 | Support URL            | required, full URL with protocol                           | same                                                                                                                                      |
 | Marketing URL          | optional, full URL with protocol                           | same                                                                                                                                      |
@@ -136,8 +136,8 @@ Sources: [rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-l
   deliver strips on upload, supply does not. The code keeps each file's own convention, and
   for a new file follows the store's other files, or writes none if there are none.
 - **How the stores count length.** Code points are used for characters. Apple does not say
-  whether emoji or combining marks count as one, and whether commas count in the 100 byte keyword
-  limit. The whole keyword string is measured in UTF-8 bytes.
+  whether emoji or combining marks count as one. The keywords are counted in characters like the
+  other texts (commas included; the first reading, UTF-8 bytes, was dropped: docs/adr/0082-keywords-in-characters.md).
 - **Apple name required, What's new required**: not stated on the pages read (the second is
   required for updates in practice). Both are warnings.
 - **Apple URL length (255), description minimum (10)**: from the EAS Metadata schema, not from

@@ -50,6 +50,12 @@ export type DraftLocale = {
   stagedItems?: { texts: number; sets: number } | undefined;
   /** Listing field id -> the draft's value, null when not set. */
   text: Record<string, string | null>;
+  /**
+   * The values the store holds for this locale (its own draft, which it validated when it was saved), null when not set. A text identical to
+   * its held value is never "too long" (`isOverLimit`): `predictDraft` keeps what the store held under the staged values, and a locale read
+   * from the store (`draftContentOf`) holds all its own text. Absent: nothing is known to be held.
+   */
+  held?: Record<string, string | null> | undefined;
   assets: DraftSet[];
 };
 
@@ -185,6 +191,7 @@ export function evaluateDraftContent(content: DraftContent): ReadinessFinding[] 
       for (const problem of checkTextField(spec, locale.text[field], {
         locale: locale.locale,
         field,
+        held: locale.held?.[field] ?? null,
       })) {
         const verified = problem.severity === 'error';
         if (problem.code === 'missing_required') {
@@ -235,7 +242,7 @@ export function evaluateDraftContent(content: DraftContent): ReadinessFinding[] 
     const limit = textLimitOf('google_play', 'release_notes');
     const max = limit?.max ?? null;
     for (const note of content.releaseNotes ?? []) {
-      const count = measureField(PLAY_CHANGELOG_SPEC, note.text);
+      const count = measureField(note.text);
       if (max === null || count <= max) continue;
       const verified = limit?.maxVerified === true;
       out.push({
@@ -329,6 +336,7 @@ export function predictDraft(current: DraftContent, staged: StagedDraftChanges):
     locale: l.locale,
     origin: l.origin ?? 'store',
     text: { ...l.text },
+    held: { ...l.text },
     assets: l.assets.map((s) => ({ ...s, images: s.images.slice() })),
   }));
   const ensure = (code: string): DraftLocale => {

@@ -18,12 +18,13 @@
   import { type PlatformScope, appAddress } from '../../lib/app-scope.ts';
   import { appStateStore } from '../../lib/app-state/app-state-store.svelte.ts';
   import { formatDate, formatDateTime, formatList, formatRelativeTime } from '../../lib/i18n/format.ts';
-  import { t } from '../../lib/i18n/t.ts';
+  import { k, t } from '../../lib/i18n/t.ts';
   import { platformLabel } from '../../lib/portfolio.ts';
   import type { VersionGroup } from '../../lib/releases-table.ts';
   import type { AppBuild, AppSummary, ReleaseSummary } from '../../lib/types.ts';
   import type { CandidateView } from '../../lib/app-state/types.ts';
   import { formatDate as formatDay } from '../../lib/i18n/format.ts';
+  import { dayText } from '../../lib/release-links/release-links.ts';
   import { PLANS_ENABLED } from '../../lib/features.ts';
   import ReleaseRowDetail from './ReleaseRowDetail.svelte';
   import ReleaseStatus from '../portfolio/ReleaseStatus.svelte';
@@ -72,6 +73,14 @@
 
   const rowName = (row: { platform: Parameters<typeof platformLabel>[0]; version: string; track: string | null; trackText: string }): string =>
     row.track ? t('release:rt.rowNameTrack', { platform: platformLabel(row.platform), version: row.version, track: row.trackText }) : t('release:rt.rowName', { platform: platformLabel(row.platform), version: row.version });
+
+  const dayTitleKeys = {
+    store: k('release:rt.dateStore'),
+    tag: k('release:rt.dateTag'),
+    first_seen: k('release:rt.dateFirstSeen'),
+  };
+  const dayTitle = (date: { day: string; source: keyof typeof dayTitleKeys }): string =>
+    t(dayTitleKeys[date.source], { when: dayText(date.day) });
 
   function dateTitle(at: number, source: string | null, platform: Parameters<typeof supports>[0]): string {
     const params = { when: formatDateTime(at), ago: formatRelativeTime(at, { now }) };
@@ -189,7 +198,10 @@
               {#if row.rolloutText}{row.rolloutText}{:else}<span class="muted" title={supports(row.platform, 'phasedRelease') ? t('release:rt.noPhasedShare') : t('release:rt.noShare')}>—</span>{/if}
             </td>
             <td class="muted">
-              {#if row.at !== null}
+              {#if row.date}
+                <time datetime={row.date.day} title={dayTitle(row.date)} data-source={row.date.source}
+                >{dayText(row.date.day)}{#if row.date.source === 'first_seen'}<span class="seen"> {t('release:rt.firstSeen')}</span>{:else if row.date.source === 'tag'}<span class="seen"> {t('release:rt.tag')}</span>{/if}</time>
+              {:else if row.at !== null}
                 <time
                   datetime={new Date(row.at).toISOString()}
                   title={dateTitle(row.at, row.atSource, row.platform)}

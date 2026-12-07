@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { can, tokenForbiddenActions } from '@kiln/core';
 import {
+  actionHint,
   actionLabel,
   ceilingsFor,
   createInput,
@@ -167,6 +168,22 @@ test('usable tokens come first, newest first within each group', () => {
     ['new', 'old', 'expired', 'old-revoked'],
   );
   assert.equal(list[0]?.id, 'old-revoked', 'the input is not changed');
+});
+
+test('the narrow scope for a tool that pushes marks: explicit only, member and above, with a sentence that says what it can do', async () => {
+  const { tokenExplicitOnlyActions } = await import('@kiln/core');
+  assert.ok(tokenExplicitOnlyActions.includes('marks.ingest'));
+  assert.equal(actionLabel('marks.ingest'), 'Add marks only (Zapier, n8n, IFTTT)');
+  assert.equal(actionLabel('sources.write'), 'Change custom sources and their marks');
+  assert.match(actionHint('marks.ingest') ?? '', /narrow scope/);
+  assert.equal(actionHint('apps.read'), null);
+  assert.equal(narrowableActions('member').includes('marks.ingest'), true);
+  assert.equal(
+    narrowableActions('viewer').includes('marks.ingest'),
+    false,
+    'a viewer cannot hold it',
+  );
+  assert.equal(narrowableActions('viewer').includes('sources.write'), false);
 });
 
 test('every action a token may hold has a label of its own', async () => {

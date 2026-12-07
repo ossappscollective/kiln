@@ -124,6 +124,7 @@ const staticNotes: Record<AnalyticsMetric, CoverageNoteCode[]> = {
   downloads_redownload: ['apple_privacy_thresholds'],
   sessions: ['apple_usage_opt_in_only', 'apple_usage_sample_not_total', 'apple_privacy_thresholds'],
   crashes: ['apple_usage_opt_in_only', 'apple_usage_sample_not_total', 'apple_privacy_thresholds'],
+  deletions: ['apple_usage_opt_in_only', 'apple_deletions_estimate', 'apple_privacy_thresholds'],
   sales_units: ['apple_estimates', 'apple_pacific_time', 'apple_in_app_not_included'],
   sales_proceeds: ['apple_estimates', 'apple_proceeds_per_currency', 'apple_pacific_time'],
   sales_gross: [
@@ -176,6 +177,10 @@ const staticNotes: Record<AnalyticsMetric, CoverageNoteCode[]> = {
   rating_average_total: ['google_monthly_files', 'google_rating_average_only'],
   store_listing_visitors: ['google_monthly_files', 'google_legacy_store_listing'],
   store_listing_acquisitions: ['google_monthly_files', 'google_legacy_store_listing'],
+  // The error tracker's own numbers (docs/adr/0075-error-tracker.md); the notes are the Lifecycle page's.
+  crash_free_users: [],
+  crash_free_sessions: [],
+  crash_events: [],
 };
 
 const aggregate = (values: number[], how: MetricAggregation): number | null =>
@@ -609,6 +614,7 @@ const sourceLabels: Record<AnalyticsSource, string> = {
   apple_subscriptions: 'Subscription reports',
   play_earnings: 'Play Console earnings reports',
   play_subscriptions: 'Play Console subscription statistics',
+  error_tracker: 'Error tracker',
 };
 
 async function hasSeveralPlayCredentials(sql: Sql, workspaceId: string): Promise<boolean> {

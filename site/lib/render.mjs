@@ -6,9 +6,11 @@ import { escapeHtml as esc } from './markdown.mjs';
 
 const THEME_COLORS = { light: '#f5f6fd', dark: '#0b0d22' };
 
-// Runs before first paint: marks the page as scripted and applies a stored theme choice (storage can throw).
+// Runs before first paint. It marks the page as scripted ("js"), applies a stored theme choice (storage can throw) and,
+// unless the visitor asks for reduced motion or the address has ?static, switches the home page's motion on ("anim").
+// If the page script has not started after 4 seconds, "anim" is taken away again so nothing stays in a start state.
 const THEME_BOOT =
-  "(function(){var d=document.documentElement;d.classList.add('js');try{var t=localStorage.getItem('kiln-site-theme');if(t==='light'||t==='dark')d.setAttribute('data-theme',t)}catch(e){}})()";
+  "(function(){var d=document.documentElement,c=d.classList;c.add('js');try{var t=localStorage.getItem('kiln-site-theme');if(t==='light'||t==='dark')d.setAttribute('data-theme',t)}catch(e){}try{if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&]static\\b/.test(location.search)){c.add('anim');setTimeout(function(){if(!c.contains('ready'))c.remove('anim')},4000)}}catch(e){}})()";
 
 /** Replace {{name}} with vars[name]; an unknown name is an error, so a typo cannot ship. */
 export function fill(template, vars) {

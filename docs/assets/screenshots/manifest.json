@@ -239,6 +239,150 @@
       "width": 2880,
       "height": 1800,
       "alt": "The Go to an app dialog opened with Cmd+K, a searchable list of apps."
+    },
+    {
+      "name": "14-lifecycle-watches",
+      "title": "Watched changes",
+      "theme": "dark",
+      "file": "14-lifecycle-watches-dark.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The Watching strip of the Lifecycle page and the drawer of a change with the verdicts of its checkpoints, each vital higher, lower or without a clear change."
+    },
+    {
+      "name": "14-lifecycle-watches",
+      "title": "Watched changes",
+      "theme": "light",
+      "file": "14-lifecycle-watches-light.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The Watching strip of the Lifecycle page and the drawer of a change with the verdicts of its checkpoints, each vital higher, lower or without a clear change."
+    },
+    {
+      "name": "15-sources",
+      "title": "Custom sources",
+      "theme": "dark",
+      "file": "15-sources-dark.png",
+      "width": 2880,
+      "height": 2900,
+      "alt": "The Custom sources section of an app: a website followed through git, posts pushed in, and a blog feed, each with its last read."
+    },
+    {
+      "name": "15-sources",
+      "title": "Custom sources",
+      "theme": "light",
+      "file": "15-sources-light.png",
+      "width": 2880,
+      "height": 2900,
+      "alt": "The Custom sources section of an app: a website followed through git, posts pushed in, and a blog feed, each with its last read."
+    },
+    {
+      "name": "16-lifecycle-outside",
+      "title": "Outside events on the Lifecycle page",
+      "theme": "dark",
+      "file": "16-lifecycle-outside-dark.png",
+      "width": 2880,
+      "height": 3000,
+      "alt": "The Lifecycle chart with one extra lane for each outside source: website changes, social posts and blog posts, next to the store vitals."
+    },
+    {
+      "name": "16-lifecycle-outside",
+      "title": "Outside events on the Lifecycle page",
+      "theme": "light",
+      "file": "16-lifecycle-outside-light.png",
+      "width": 2880,
+      "height": 3000,
+      "alt": "The Lifecycle chart with one extra lane for each outside source: website changes, social posts and blog posts, next to the store vitals."
+    },
+    {
+      "name": "17-lifecycle-outside-drawer",
+      "title": "An outside event",
+      "theme": "dark",
+      "file": "17-lifecycle-outside-drawer-dark.png",
+      "width": 2880,
+      "height": 3900,
+      "alt": "The drawer of a social post: the source, the link, and the before and after reading of the vitals, labelled Outside Kiln."
+    },
+    {
+      "name": "17-lifecycle-outside-drawer",
+      "title": "An outside event",
+      "theme": "light",
+      "file": "17-lifecycle-outside-drawer-light.png",
+      "width": 2880,
+      "height": 3900,
+      "alt": "The drawer of a social post: the source, the link, and the before and after reading of the vitals, labelled Outside Kiln."
+    },
+    {
+      "name": "18-lifecycle-issue-growth",
+      "title": "Did an issue grow after the release",
+      "theme": "dark",
+      "file": "18-lifecycle-issue-growth-dark.png",
+      "width": 1244,
+      "height": 1620,
+      "alt": "Two tracker issue leads of the Suspects panel: one that grew after the release (0 to 222 events a day, with bars of the days) and one that stayed about the same (14.5 to 14.3 a day)."
+    },
+    {
+      "name": "18-lifecycle-issue-growth",
+      "title": "Did an issue grow after the release",
+      "theme": "light",
+      "file": "18-lifecycle-issue-growth-light.png",
+      "width": 1244,
+      "height": 1620,
+      "alt": "Two tracker issue leads of the Suspects panel: one that grew after the release (0 to 222 events a day, with bars of the days) and one that stayed about the same (14.5 to 14.3 a day)."
+    },
+    {
+      "name": "19-overview-newer-build",
+      "title": "A newer test build is proposed",
+      "theme": "dark",
+      "file": "19-overview-newer-build-dark.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The overview of Demo Focus on iOS: 1.6.2 is on the store, nothing is in flight, and the next step card offers to create release 1.7.0 from the newest TestFlight build."
+    },
+    {
+      "name": "19-overview-newer-build",
+      "title": "A newer test build is proposed",
+      "theme": "light",
+      "file": "19-overview-newer-build-light.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The overview of Demo Focus on iOS: 1.6.2 is on the store, nothing is in flight, and the next step card offers to create release 1.7.0 from the newest TestFlight build."
+    },
+    {
+      "name": "20-test-builds-older-hidden",
+      "title": "Test builds newer than the latest release",
+      "theme": "dark",
+      "file": "20-test-builds-older-hidden-dark.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The test builds page of Demo Focus on iOS: only the builds newer than the latest release are listed, with a line saying how many older builds are hidden and a link to show them."
+    },
+    {
+      "name": "20-test-builds-older-hidden",
+      "title": "Test builds newer than the latest release",
+      "theme": "light",
+      "file": "20-test-builds-older-hidden-light.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The test builds page of Demo Focus on iOS: only the builds newer than the latest release are listed, with a line saying how many older builds are hidden and a link to show them."
+    },
+    {
+      "name": "21-create-version-bar",
+      "title": "The next version is offered beside an old one",
+      "theme": "dark",
+      "file": "21-create-version-bar-dark.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The build step of Demo Focus on iOS with no version in Prepare for Submission: the create form offers version 1.7.0 and its button is enabled, although the store still lists an old 115.1 version, which is older history and not the bar."
+    },
+    {
+      "name": "21-create-version-bar",
+      "title": "The next version is offered beside an old one",
+      "theme": "light",
+      "file": "21-create-version-bar-light.png",
+      "width": 2880,
+      "height": 1800,
+      "alt": "The build step of Demo Focus on iOS with no version in Prepare for Submission: the create form offers version 1.7.0 and its button is enabled, although the store still lists an old 115.1 version, which is older history and not the bar."
     }
   ]
 }

@@ -2,8 +2,8 @@
   AppNav: the left panel while an app is open. It replaces the workspace navigation, so the whole UI is scoped to the app.
   Top: the app switcher (icon and name; click, focus or Cmd or Ctrl + K opens the searchable list) with the status of the app under
   it: one line per platform with its tint and name and its state ("iOS In review 2.9.0", "Android Live 2.8.1"; lib/app-status.ts).
-  Then the group "This app" with exactly six entries:
-  Overview, Releases, Store listing, Reviews, Insights, Builds (lib/app-nav.ts; the old pages are views inside them and their old
+  Then the group "This app" with exactly eight entries:
+  Overview, Releases, Store listing, Products, Reviews, Insights, Lifecycle, Builds (lib/app-nav.ts; the old pages are views inside them and their old
   addresses redirect). Pending changes is not an entry: it is the pending bar under the page header. At the bottom the workspace:
   All apps, Inbox and Settings, and a collapsed "More" group with the other workspace pages the role may open (Repositories,
   Credentials, Members, API tokens, Webhooks, Audit log, ...). Each app link keeps the platform scope of the address, and the version and

@@ -2,6 +2,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -237,6 +238,8 @@ export const appReleases = sqliteTable(
     storeUpdatedAt: integer('store_updated_at'),
     /** When the sync first saw the version (or track release) in its current state, state name or build (migration 28). */
     statusSince: integer('status_since'),
+    /** A real release date the store API gave (migration 76); null when it gave none. */
+    releasedAt: integer('released_at'),
     syncedAt: integer('synced_at').notNull(),
   },
   (t) => [
@@ -3081,6 +3084,44 @@ export const timelineEvents = sqliteTable(
   ],
 );
 
+/**
+ * Which store version, build, git tag and commit are one release (migration 75, docs/adr/0073-release-identity.md). Ids, names and shas only:
+ * never a commit message, an author or a diff. `source` is `auto` (a rule proposed it, a person confirmed it) or `person`; `confidence` is
+ * `high`, `medium`, `low` or `person`. `tagAt` is when the tag was made (epoch milliseconds), so a release the store has no date for can be dated.
+ */
+export const releaseLinks = sqliteTable(
+  'release_links',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    platform: text('platform').notNull(),
+    /** The store version, as the store writes it. */
+    version: text('version').notNull(),
+    buildNumber: text('build_number'),
+    gitTag: text('git_tag'),
+    /** The commit the tag points to (a full sha). */
+    commitSha: text('commit_sha'),
+    tagAt: integer('tag_at'),
+    /** The release name of an error tracker; unused until that phase. */
+    trackerRelease: text('tracker_release'),
+    source: text('source').notNull(),
+    /** The id of the naming rule that proposed the link; null for a person. */
+    rule: text('rule'),
+    confidence: text('confidence').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('release_links_app_version_idx').on(t.appId, t.platform, t.version),
+    uniqueIndex('release_links_app_tag_idx').on(t.appId, t.platform, t.gitTag),
+    index('release_links_workspace_idx').on(t.workspaceId),
+  ],
+);
+
 /** Insights cards a person dismissed for an app (migration 55, docs/adr/0051-insights.md): the card stays hidden while its fingerprint is the dismissed one. */
 export const insightDismissals = sqliteTable(
   'insight_dismissals',
@@ -3265,5 +3306,347 @@ export const ciArtifactMeta = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.appId, t.artifactId] }),
     index('ci_artifact_meta_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/**
+ * The error tracker (migration 77, docs/adr/0075-error-tracker.md): which project of the workspace's tracker an app record reads, and what Kiln keeps of it. Ids,
+ * counts, dates and short names only: never a stack trace, an event payload or a user. The token is the credential, not a column.
+ */
+export const appTrackerLinks = sqliteTable(
+  'app_tracker_links',
+  {
+    appId: text('app_id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    credentialId: text('credential_id').notNull(),
+    /** sentry, glitchtip or bugsink. */
+    backend: text('backend').notNull(),
+    /** Null for a backend without organisations (Bugsink). */
+    organization: text('organization'),
+    projectId: text('project_id').notNull(),
+    projectSlug: text('project_slug').notNull(),
+    projectName: text('project_name').notNull(),
+    environment: text('environment'),
+    /** JSON of capability to yes, partial or no, as the probe reported it. */
+    capabilities: text('capabilities').notNull(),
+    trackerVersion: text('tracker_version'),
+    verifiedAt: integer('verified_at').notNull(),
+    linkedBy: text('linked_by').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    lastAttemptAt: integer('last_attempt_at'),
+    lastSuccessAt: integer('last_success_at'),
+    /** A code (never the tracker's text). */
+    lastError: text('last_error'),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    /** The newest day the daily series was read for. */
+    lastSeriesDay: text('last_series_day'),
+    /** crash_free, crash_events or none. */
+    seriesKind: text('series_kind'),
+    /** The state of the daily counts step of the sync (migration 80): ok, not_available or failed. */
+    dailyCountsState: text('daily_counts_state'),
+    dailyCountsAt: integer('daily_counts_at'),
+    /** A code (never the tracker's text). */
+    dailyCountsError: text('daily_counts_error'),
+  },
+  (t) => [index('app_tracker_links_workspace_idx').on(t.workspaceId)],
+);
+
+/** The issues kept per app record (migration 77). `title` is untrusted text, capped at 200 characters before it is stored. */
+export const trackerIssues = sqliteTable(
+  'tracker_issues',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    platform: text('platform').notNull(),
+    trackerIssueId: text('tracker_issue_id').notNull(),
+    shortId: text('short_id'),
+    title: text('title').notNull(),
+    firstRelease: text('first_release'),
+    lastRelease: text('last_release'),
+    firstSeen: integer('first_seen'),
+    lastSeen: integer('last_seen'),
+    /** Null when the backend does not report users. */
+    users: integer('users'),
+    events: integer('events').notNull(),
+    level: text('level').notNull(),
+    status: text('status').notNull(),
+    permalink: text('permalink'),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('tracker_issues_app_issue_idx').on(t.appId, t.trackerIssueId),
+    index('tracker_issues_first_seen_idx').on(t.appId, t.firstSeen),
+    index('tracker_issues_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/**
+ * The events per day of a tracker issue (migration 80, docs/adr/0079-tracker-daily-counts.md): one row per issue and UTC day with the count and the moment it was
+ * fetched. A day with no row was not read, it is not zero. Ids, days and numbers only.
+ */
+export const trackerIssueDays = sqliteTable(
+  'tracker_issue_days',
+  {
+    appId: text('app_id').notNull(),
+    trackerIssueId: text('tracker_issue_id').notNull(),
+    day: text('day').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    events: integer('events').notNull(),
+    fetchedAt: integer('fetched_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.appId, t.trackerIssueId, t.day] }),
+    index('tracker_issue_days_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/** The release names the tracker lists for the project and the store version each is linked to (migration 77); null when none fits. */
+export const trackerReleases = sqliteTable(
+  'tracker_releases',
+  {
+    appId: text('app_id').notNull(),
+    name: text('name').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    createdAt: integer('created_at'),
+    releasedAt: integer('released_at'),
+    storeVersion: text('store_version'),
+    /** high, medium or low: how sure the naming rule was. */
+    confidence: text('confidence'),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.appId, t.name] }),
+    index('tracker_releases_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/**
+ * What changed for an app and the follow-up of it (migration 78, docs/adr/0077-watches.md): one row per group of changes that reached the store on the same day.
+ * `liveDay` is null while a change waits for a release. `nextDays` and `nextReadyDay` are the next checkpoint and the first day it can be read (the store's lag
+ * included). Ids, days, numbers and verdicts: never commit text.
+ */
+export const watches = sqliteTable(
+  'watches',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    platform: text('platform').notNull(),
+    liveDay: text('live_day'),
+    nextDays: integer('next_days'),
+    nextReadyDay: text('next_ready_day'),
+    lagDays: integer('lag_days').notNull().default(0),
+    dismissedAt: integer('dismissed_at'),
+    dismissedBy: text('dismissed_by'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    index('watches_app_idx').on(t.appId, t.liveDay),
+    index('watches_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/**
+ * What a watch is about, by an OPEN reference: the event kind as text, the stable event key, a day, a display title and an optional source id. No foreign key
+ * to a release or a listing table, so a new kind of event is a new `kind` value (migration 78). One watch per subject.
+ */
+export const watchSubjects = sqliteTable(
+  'watch_subjects',
+  {
+    watchId: text('watch_id')
+      .notNull()
+      .references(() => watches.id),
+    subjectKey: text('subject_key').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    kind: text('kind').notNull(),
+    day: text('day').notNull(),
+    title: text('title'),
+    labelCode: text('label_code'),
+    /** JSON of the label's parameters. */
+    labelParams: text('label_params'),
+    version: text('version'),
+    sourceId: text('source_id'),
+    waitsForRelease: integer('waits_for_release').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.watchId, t.subjectKey] }),
+    uniqueIndex('watch_subjects_app_key_idx').on(t.appId, t.subjectKey),
+    index('watch_subjects_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/** One checkpoint read (7, 14 or 28 days after the live day): the overall verdict and the changes that overlapped the windows (a JSON of ids, days and titles). */
+export const watchCheckpoints = sqliteTable(
+  'watch_checkpoints',
+  {
+    watchId: text('watch_id')
+      .notNull()
+      .references(() => watches.id),
+    days: integer('days').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    windowDays: integer('window_days').notNull(),
+    early: integer('early').notNull().default(0),
+    overall: text('overall').notNull(),
+    mixed: integer('mixed').notNull().default(0),
+    overlapCount: integer('overlap_count').notNull().default(0),
+    overlaps: text('overlaps'),
+    lagDays: integer('lag_days').notNull().default(0),
+    /** YYYY-MM-DD (UTC) the checkpoint was read. */
+    readDay: text('read_day').notNull(),
+    readAt: integer('read_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.watchId, t.days] }),
+    index('watch_checkpoints_app_idx').on(t.appId, t.readDay),
+    index('watch_checkpoints_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/**
+ * The verdict of one vital at a checkpoint, with its numbers (migration 78). Means and rates times 1,000,000,000 (`*Nano`), a relative change and a confidence times
+ * 10,000 (`*Bp`). Null is no number, never zero.
+ */
+export const watchCheckpointMetrics = sqliteTable(
+  'watch_checkpoint_metrics',
+  {
+    watchId: text('watch_id')
+      .notNull()
+      .references(() => watches.id),
+    days: integer('days').notNull(),
+    metric: text('metric').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    kind: text('kind').notNull(),
+    verdict: text('verdict').notNull(),
+    tone: text('tone'),
+    beforeNano: integer('before_nano'),
+    afterNano: integer('after_nano'),
+    changeBp: integer('change_bp'),
+    confidenceBp: integer('confidence_bp'),
+    beforeDays: integer('before_days').notNull().default(0),
+    afterDays: integer('after_days').notNull().default(0),
+    source: text('source'),
+    delayDays: integer('delay_days').notNull().default(0),
+    /** A comma list of caveat codes. */
+    caveats: text('caveats'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.watchId, t.days, t.metric] }),
+    index('watch_checkpoint_metrics_workspace_idx').on(t.workspaceId),
+  ],
+);
+
+/**
+ * A source of outside events for an app's Lifecycle (migration 79, docs/adr/0078-custom-sources.md): a git path (a website followed through history), an ingest
+ * (marks pushed in) or a feed (RSS or Atom). `config` is JSON without secrets. `shape` is `marks` or `series` (a numeric line, phase L7: its values are `custom_points`). `windowDays` is the trailing
+ * window: only that many days back are read again on a sync.
+ */
+export const customSources = sqliteTable(
+  'custom_sources',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    name: text('name').notNull(),
+    type: text('type').notNull(),
+    shape: text('shape').notNull().default('marks'),
+    config: text('config').notNull().default('{}'),
+    watch: integer('watch').notNull().default(0),
+    colour: text('colour'),
+    lane: text('lane'),
+    enabled: integer('enabled').notNull().default(1),
+    windowDays: integer('window_days').notNull().default(0),
+    lastSyncAt: integer('last_sync_at'),
+    lastErrorCode: text('last_error_code'),
+    truncated: integer('truncated').notNull().default(0),
+    syncState: text('sync_state'),
+    /** The short unit of a series (migration 81). */
+    unit: text('unit'),
+    createdBy: text('created_by'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [index('custom_sources_app_idx').on(t.workspaceId, t.appId)],
+);
+
+/**
+ * A dated point of a custom source (migration 79). `ref` is the commit sha, the feed item's guid or the externalId a webhook sent (unique per source when set);
+ * `title` is NULL for a git mark (Kiln never stores commit text) and untrusted text for the others. `deletedAt` is a soft delete.
+ */
+export const customMarks = sqliteTable(
+  'custom_marks',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => customSources.id),
+    day: text('day').notNull(),
+    at: integer('at'),
+    ref: text('ref'),
+    title: text('title'),
+    url: text('url'),
+    label: text('label'),
+    via: text('via').notNull(),
+    deletedAt: integer('deleted_at'),
+    deletedBy: text('deleted_by'),
+    fetchedAt: integer('fetched_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('custom_marks_source_ref_idx').on(t.sourceId, t.ref),
+    index('custom_marks_source_day_idx').on(t.sourceId, t.day),
+    index('custom_marks_app_day_idx').on(t.workspaceId, t.appId, t.day),
+  ],
+);
+
+/** One value a day of a series source (migration 81, docs/adr/0083-custom-series.md). A day with no row is a gap, not zero; `via` is `ingest`, `manual`, `csv` or `poll`. */
+export const customPoints = sqliteTable(
+  'custom_points',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    appId: text('app_id').notNull(),
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => customSources.id),
+    day: text('day').notNull(),
+    value: real('value').notNull(),
+    via: text('via').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('custom_points_source_day_idx').on(t.sourceId, t.day),
+    index('custom_points_app_idx').on(t.workspaceId, t.appId),
   ],
 );

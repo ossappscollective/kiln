@@ -10,7 +10,16 @@
   import { pageTitle } from '../lib/app-nav.ts';
   import { appSwitchHash, jumpTarget, switcherItems, type SwitcherItem } from '../lib/app-switcher.ts';
   import { breadcrumbItems, charsFor, fitCrumbs } from '../lib/breadcrumb.ts';
-  import { DEMO_BANNER_KEY } from '../lib/demo.ts';
+  import {
+    DEMO_BANNER_KEY,
+    RECORDED_BANNER_KEY,
+    RECORDED_GITHUB_KEY,
+    RECORDED_WEBSITE_KEY,
+    REPOSITORY_URL,
+    siteRootOf,
+    STATIC_DEMO,
+  } from '../lib/demo.ts';
+  import { activityStore } from '../lib/app-state/activity-facade.ts';
   import { alertStore } from '../lib/app-state/alerts-facade.ts';
   import { platformStatusLines } from '../lib/app-status.ts';
   import { t } from '../lib/i18n/t.ts';
@@ -30,6 +39,7 @@
   import type { Me } from '../lib/types.ts';
   import { views } from '../lib/views.ts';
   import AppNav from './app/AppNav.svelte';
+  import ActivityButton from './activity/ActivityButton.svelte';
   import AlertBell from './alerts/AlertBell.svelte';
   import PendingCartButton from './app/PendingCartButton.svelte';
   import AppSwitcher from './app/AppSwitcher.svelte';
@@ -191,6 +201,12 @@
     const space = workspaceId;
     if (space === '' || !workspace || !can(workspace.role, 'alerts.read')) return;
     return untrack(() => alertStore.start(api, space));
+  });
+  // The background activity button's count and list, read while a workspace is open (lib/activity/store.svelte.ts).
+  $effect(() => {
+    const space = workspaceId;
+    if (space === '' || !workspace || !can(workspace.role, 'apps.read')) return;
+    return untrack(() => activityStore.start(api, space));
   });
   const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform ?? '');
   const modKey = isMac ? 'Cmd' : 'Ctrl';
@@ -511,6 +527,13 @@
     {#if demo}
       <p class="demo-bar no-print" role="note" data-testid="demo-banner">{t(DEMO_BANNER_KEY)}</p>
     {/if}
+    {#if STATIC_DEMO}
+      <p class="demo-bar recorded no-print" role="note" data-testid="recorded-banner">
+        <span>{t(RECORDED_BANNER_KEY)}</span>
+        <a href={siteRootOf(location.href)}>{t(RECORDED_WEBSITE_KEY)}</a>
+        <a href={REPOSITORY_URL} rel="noopener noreferrer">{t(RECORDED_GITHUB_KEY)}</a>
+      </p>
+    {/if}
     <header class="topbar no-print">
       <button
         bind:this={menuButton}
@@ -565,6 +588,10 @@
           <span class="go-text">{t('shell:goToApp.text')}</span>
           <kbd aria-hidden="true">{isMac ? '⌘' : 'Ctrl'} K</kbd>
         </button>
+      {/if}
+
+      {#if canApps}
+        <ActivityButton {api} {workspaceId} apps={navSignals.appsOf(workspaceId) ?? []} canRetry={workspace ? can(workspace.role, 'apps.sync') : false} />
       {/if}
 
       {#if workspace && can(workspace.role, 'alerts.read')}
@@ -794,6 +821,23 @@
     color: var(--ink);
     background: var(--warn-bg);
     border-bottom: 1px solid var(--line);
+  }
+
+  /* The hosted demo adds a second bar: it says nothing is saved, and where to go back. */
+  .demo-bar.recorded {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    justify-content: center;
+    color: var(--info-ink);
+    background: var(--info-bg);
+    border-bottom-color: var(--info-line);
+  }
+
+  .demo-bar.recorded a {
+    font-weight: 600;
+    color: inherit;
+    text-decoration: underline;
   }
 
   .ws {

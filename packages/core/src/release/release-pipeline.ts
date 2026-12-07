@@ -1,6 +1,12 @@
 import { type Platform, supports } from '../platform.ts';
 import { compareReleases, tryCompareReleases } from '../versions/compare.ts';
-import { isObsolete, liveOf, type ReleaseFact, topOfCodes } from '../versions/live.ts';
+import {
+  builtBeforeLive,
+  isObsolete,
+  liveOf,
+  type ReleaseFact,
+  topOfCodes,
+} from '../versions/live.ts';
 import type { ReleaseState } from './lifecycle.ts';
 
 /**
@@ -96,6 +102,10 @@ export type PipelineVersionFact = {
   rolloutFraction: number | null;
   /** When this server first saw the version in this state (or with this build). */
   since: number;
+  /** When the store uploaded the build of this version (Apple); null or absent when it does not say. */
+  storeUpdatedAt?: number | null | undefined;
+  /** A real release date the store gave, or null or absent. */
+  releasedAt?: number | null | undefined;
 };
 
 export type PipelineFacts = {
@@ -303,6 +313,8 @@ export function evaluatePipeline(f: PipelineFacts): Pipeline {
       status: v.status,
       versionCodes: v.versionCodes,
       statusSince: v.since,
+      storeUpdatedAt: v.storeUpdatedAt,
+      releasedAt: v.releasedAt,
     })),
     { platform: f.platform },
   );
@@ -318,6 +330,8 @@ export function evaluatePipeline(f: PipelineFacts): Pipeline {
       const code = Number(b.buildNumber);
       return top >= 0 && Number.isFinite(code) && code <= top;
     }
+    // Uploaded before the build of the live release: older than the release, whatever its version string says (115.1 is a higher number than 2.0.2).
+    if (builtBeforeLive(b.uploadedAt, liveFacts)) return true;
     if (b.version === null || b.version === '') return false;
     // Lower than what is live, or not readable (the candidates ignore it too). The live build ITSELF (equal) stays: it is the latest build
     // while nothing newer was uploaded.
@@ -543,7 +557,9 @@ export function evaluatePipeline(f: PipelineFacts): Pipeline {
     lastRun &&
     !lastRun.active &&
     lastRun.conclusion !== null &&
-    FAILED_CONCLUSIONS.indexOf(lastRun.conclusion) !== -1
+    FAILED_CONCLUSIONS.indexOf(lastRun.conclusion) !== -1 &&
+    // A failed run that started before the build of the live release is history, not news (the run behind an old release).
+    (liveFacts.ref?.builtAt == null || lastRun.startedAt >= liveFacts.ref.builtAt)
   )
     [state, since] = ['ci_failed', lastRun.updatedAt];
   else if (liveNewest !== null) [state, since] = ['live', liveNewest.since];

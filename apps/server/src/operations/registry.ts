@@ -1,3 +1,4 @@
+import { activityOperations } from '../modules/activity/operations.ts';
 import { adsOperations } from '../modules/ads/operations.ts';
 import { aiOperations } from '../modules/ai/operations.ts';
 import { alertOperations } from '../modules/alerts/operations.ts';
@@ -8,18 +9,23 @@ import { searchTermsOperations } from '../modules/aso/search-terms-operations.ts
 import { buildsOperations } from '../modules/builds/operations.ts';
 import { chatOperations } from '../modules/chat/operations.ts';
 import { ciOperations } from '../modules/ci/operations.ts';
+import { customSourceOperations } from '../modules/custom-sources/operations.ts';
 import { easOperations } from '../modules/eas/operations.ts';
+import { errorTrackerOperations } from '../modules/error-tracker/operations.ts';
 import { experimentsOperations } from '../modules/experiments/operations.ts';
 import { insightsOperations } from '../modules/insights/operations.ts';
+import { lifecycleOperations } from '../modules/lifecycle/operations.ts';
 import { listingOperations } from '../modules/listing/operations.ts';
 import { monetizationOperations } from '../modules/monetization/operations.ts';
 import { planningOperations } from '../modules/planning/operations.ts';
 import { publishOperations } from '../modules/publish/operations.ts';
 import { ratingsOperations } from '../modules/ratings/operations.ts';
+import { releaseLinksOperations } from '../modules/release-links/operations.ts';
 import { revenueCatOperations } from '../modules/revenuecat/operations.ts';
 import { reviewsOperations } from '../modules/reviews/operations.ts';
 import { testflightOperations } from '../modules/testflight/operations.ts';
 import { timelineOperations } from '../modules/timeline/operations.ts';
+import { watchOperations } from '../modules/watches/operations.ts';
 import { mcpOperations } from './mcp.ts';
 import { meOperations } from './me.ts';
 import type { Operation } from './openapi.ts';
@@ -56,6 +62,11 @@ const drafts: Draft[] = [
   ...monetizationOperations,
   ...experimentsOperations,
   ...timelineOperations,
+  ...lifecycleOperations,
+  ...watchOperations,
+  ...customSourceOperations,
+  ...releaseLinksOperations,
+  ...errorTrackerOperations,
   ...testflightOperations,
   ...insightsOperations,
   ...ratingsOperations,
@@ -67,6 +78,7 @@ const drafts: Draft[] = [
   ...aiOperations,
   ...analyticsOperations,
   ...alertOperations,
+  ...activityOperations,
   ...chatOperations,
   ...stepUpOperations,
   ...twoFactorOperations,

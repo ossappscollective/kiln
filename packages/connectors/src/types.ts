@@ -43,6 +43,8 @@ export type StoreVersion = {
   versionCodes?: string[];
   /** Staged rollout share, 0 to 1, when the store reports one. */
   rolloutFraction?: number;
+  /** Apple only: when the version record was created in App Store Connect (epoch milliseconds). NOT a release date. */
+  createdAt?: number;
 };
 
 export type StoreBuild = {
@@ -119,6 +121,11 @@ export interface StoreConnector {
    * Optional (a test double and Google Play lack it); a failure must not fail the sync, so callers fall back to guessing.
    */
   listVersionBuilds?(appStoreId: string): Promise<Map<string, string>>;
+  /**
+   * Apple only: for each version (by its store id) the date the store itself says it went live, in epoch milliseconds. Only a date the store
+   * gave as a start (a phased release's `startDate`); never a scheduled date, a creation date or a guess. A version with none is absent. Optional.
+   */
+  listVersionReleaseDates?(appStoreId: string): Promise<Map<string, number>>;
   /**
    * Reads the localized listing from the store. Read-only. Optional so that a connector without
    * it (a test double) still works; the listing read is then skipped.

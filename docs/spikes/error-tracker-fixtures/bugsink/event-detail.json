@@ -1,0 +1,27 @@
+{
+  "id": "e0000000-0000-4000-8000-0000000000aa",
+  "event_id": "abc123",
+  "timestamp": "2026-10-20T07:00:00Z",
+  "data": {
+    "release": "com.acme.notes@2.8.0+412",
+    "exception": {
+      "values": [
+        {
+          "type": "EXC_BAD_ACCESS",
+          "mechanism": { "handled": false },
+          "stacktrace": {
+            "frames": [
+              { "filename": "UIKitCore", "in_app": false },
+              {
+                "filename": "Checkout/CheckoutSheet.swift",
+                "function": "present()",
+                "lineno": 88,
+                "in_app": true
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

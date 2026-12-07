@@ -336,3 +336,34 @@ test('listReleases is bounded by maxPages', async () => {
   assert.equal(list.truncated, true);
   assert.equal(calls.length, 2);
 });
+
+test('compareFiles: names only, 100 a page, at most maxPages pages, and a full last page says there may be more', async () => {
+  const files = (from: number, n: number) =>
+    Array.from({ length: n }, (_v, i) => ({
+      filename: `src/f${from + i}.ts`,
+      status: 'modified',
+      patch: 'SECRET',
+    }));
+  const { connector, calls } = fakeGithub({
+    [`${R}/compare/v1...v2`]: (q) => ({
+      json: { files: files((Number(q.get('page')) - 1) * 100, 100) },
+    }),
+  });
+  const cut = await connector.compareFiles('v1', 'v2');
+  assert.equal(cut.files.length, 300);
+  assert.equal(cut.truncated, true);
+  assert.deepEqual(
+    calls.map((c) => c.query.get('page')),
+    ['1', '2', '3'],
+  );
+  assert.ok(calls.every((c) => c.query.get('per_page') === '100'));
+  assert.ok(!JSON.stringify(cut).includes('SECRET'), 'no patch comes back');
+  const one = await connector.compareFiles('v1', 'v2', { maxPages: 1 });
+  assert.equal(one.files.length, 100);
+  assert.equal(one.truncated, true);
+  const { connector: small } = fakeGithub({
+    [`${R}/compare/v1...v2`]: () => ({ json: { files: [{ filename: 'a.ts' }, { nope: 1 }] } }),
+  });
+  assert.deepEqual(await small.compareFiles('v1', 'v2'), { files: ['a.ts'], truncated: false });
+  await assert.rejects(() => small.compareFiles('--bad', 'v2'), GithubError);
+});

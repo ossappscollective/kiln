@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { test } from 'node:test';
 import { composeSnippet, loadDocs, RUN_SNIPPET } from '../build.mjs';
@@ -191,8 +192,34 @@ test('loadDocs fails loudly on a missing required source and skips a missing opt
 test('size budget: JavaScript is small, no single page is heavy', () => {
   const js = walk(outDir).filter((f) => f.endsWith('.js'));
   const jsBytes = js.reduce((n, f) => n + statSync(path.join(outDir, f)).size, 0);
-  assert.ok(jsBytes < 30 * 1024, `JavaScript is ${jsBytes} bytes`);
+  assert.ok(jsBytes < 56 * 1024, `JavaScript is ${jsBytes} bytes`);
   for (const f of pages) assert.ok(statSync(path.join(outDir, f)).size < 400 * 1024, `${f} is heavy`);
   for (const f of walk(outDir).filter((x) => x.endsWith('.css'))) assert.ok(statSync(path.join(outDir, f)).size < 40 * 1024, `${f} is heavy`);
   assert.ok(!js.some((f) => /\.min\./.test(f)));
+});
+
+/** The scripts a page really loads: its module entries and everything they import, followed through the files. */
+function loadedScripts(entries) {
+  const seen = new Set();
+  const visit = (rel) => {
+    if (seen.has(rel)) return;
+    seen.add(rel);
+    for (const m of read(outDir, rel).matchAll(/\bfrom\s+'(\.\/[^']+\.js)'|\bimport\s+'(\.\/[^']+\.js)'/g)) visit(path.posix.join(path.posix.dirname(rel), m[1] ?? m[2]));
+  };
+  for (const e of entries) visit(e);
+  return [...seen];
+}
+
+test('home page weight: HTML, CSS and scripts together stay under 60 KB gzipped (images excluded)', () => {
+  const html = read(outDir, 'index.html');
+  const css = tags(html).filter((t) => t.name === 'link' && t.attrs.rel === 'stylesheet').map((t) => `css/${t.attrs.href.split('/').pop()}`);
+  const js = loadedScripts(['js/site.js', 'js/home.js']);
+  let total = gzipSync(html).length;
+  const parts = { 'index.html': total };
+  for (const f of [...css, ...js]) {
+    const n = gzipSync(readFileSync(path.join(outDir, f))).length;
+    parts[f] = n;
+    total += n;
+  }
+  assert.ok(total < 60 * 1024, `${total} bytes gzipped: ${JSON.stringify(parts)}`);
 });

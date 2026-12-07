@@ -60,6 +60,11 @@ export type StoreVersionRow = {
   state: string;
   /** The version can still be edited (the states the draft push writes to). */
   editable: boolean;
+  /**
+   * When App Store Connect created the version record (`createdDate`, ms), when it says. NOT a release date (a draft is made long before it
+   * goes out): it only orders the versions the App Review Information is copied from (`reviewSourceOrder`), never the create-version bar.
+   */
+  createdAt?: number | null;
 };
 
 /** Every version of the platform as the store lists it. */
@@ -197,11 +202,13 @@ export class AppleVersionConnector {
         const id = text(item.id);
         if (!id || text(a.platform) !== this.#apple) continue;
         const state = (text(a.appVersionState) ?? text(a.appStoreState) ?? '').toUpperCase();
+        const created = Date.parse(text(a.createdDate) ?? '');
         versions.push({
           id,
           versionString: text(a.versionString) ?? null,
           state,
           editable: APPLE_DRAFT_VERSION_STATES.includes(state),
+          createdAt: Number.isNaN(created) ? null : created,
         });
       }
       const links = isRecord(body.links) ? body.links : {};

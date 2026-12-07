@@ -17,7 +17,7 @@ import {
   sitemapXml,
   softwareJsonLd,
 } from './lib/render.mjs';
-import { copyScreenshots, loadScreenshots, screenshotsSection } from './lib/screenshots.mjs';
+import { copyShots, loadShots, showcaseSection } from './lib/screenshots.mjs';
 import { buildSearchIndex } from './lib/search-index.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -119,7 +119,7 @@ export function loadDocs({ repo = repoRoot, groups = docsGroups } = {}) {
   return { pages, groups: outGroups };
 }
 
-export function build({ outDir = path.join(here, 'dist'), repo = repoRoot, screenshotsDir = path.join(repo, 'docs', 'assets', 'screenshots') } = {}) {
+export function build({ outDir = path.join(here, 'dist'), repo = repoRoot, shotsDir = path.join(here, 'static', 'assets', 'shots') } = {}) {
   try {
     rmSync(outDir, { recursive: true, force: true });
   } catch {
@@ -127,6 +127,7 @@ export function build({ outDir = path.join(here, 'dist'), repo = repoRoot, scree
   }
   mkdirSync(outDir, { recursive: true });
   copyTree(path.join(here, 'static'), outDir);
+  rmSync(path.join(outDir, 'assets', 'shots'), { recursive: true, force: true }); // only the files the manifest names are shipped
   write(outDir, '.nojekyll', '');
 
   const { pages, groups } = loadDocs({ repo });
@@ -134,9 +135,9 @@ export function build({ outDir = path.join(here, 'dist'), repo = repoRoot, scree
   const releasesUrl = `${site.repoUrl}/releases/latest`;
   const flat = pages;
 
-  // screenshots: the section exists only when the manifest does
-  const screenshots = loadScreenshots(screenshotsDir);
-  if (screenshots) copyScreenshots(screenshots.shots, screenshotsDir, outDir);
+  // screenshots: the section exists only when the manifest does (see site/tools/optimize-screenshots.py)
+  const shots = loadShots(shotsDir);
+  if (shots) copyShots(shots.shots, shotsDir, outDir);
 
   // home
   const compose = readFileSync(path.join(repo, 'docker-compose.yml'), 'utf8');
@@ -146,7 +147,8 @@ export function build({ outDir = path.join(here, 'dist'), repo = repoRoot, scree
     image: site.image,
     releasesUrl,
     githubApi: 'https://api.github.com/repos/ossappscollective/kiln/releases/latest',
-    screenshots: screenshotsSection(screenshots, './'),
+    adr: `${site.repoUrl}/blob/main/docs/adr`,
+    showcase: showcaseSection(shots, './'),
     runSnippet: esc(RUN_SNIPPET),
     composeSnippet: esc(composeSnippet(compose)),
     releasingNote: hasReleasing
@@ -163,7 +165,7 @@ export function build({ outDir = path.join(here, 'dist'), repo = repoRoot, scree
       description: site.description,
       body: homeBody,
       current: '',
-      styles: ['home.css'],
+      styles: ['home.css', 'stage.css'],
       scripts: ['home.js'],
       jsonLd: softwareJsonLd(releasesUrl),
       hasReleasing,

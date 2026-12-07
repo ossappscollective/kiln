@@ -385,5 +385,11 @@
   "usage.of_other": "{{used}} sur {{count}} caractères utilisés aujourd’hui (UTC), {{percent}}.",
   "usage.unlimited_many": "{{count}} de caractères utilisés aujourd’hui (UTC). Il n’y a pas de limite quotidienne ici.",
   "usage.unlimited_one": "{{count}} caractère utilisé aujourd’hui (UTC). Il n’y a pas de limite quotidienne ici.",
-  "usage.unlimited_other": "{{count}} caractères utilisés aujourd’hui (UTC). Il n’y a pas de limite quotidienne ici."
+  "usage.unlimited_other": "{{count}} caractères utilisés aujourd’hui (UTC). Il n’y a pas de limite quotidienne ici.",
+  "watches.description": "Kiln suit chaque changement qui atteint un store et lit les indicateurs une, deux et quatre semaines plus tard.",
+  "watches.enabledHint": "Activé par défaut. Cela ne lit que des chiffres que Kiln a déjà enregistrés. Une lecture dit ce qui a bougé après un changement, jamais pourquoi, et ne change rien.",
+  "watches.enabledLabel": "Suivre les changements qui atteignent un store",
+  "watches.howSummary": "Comment fonctionne le suivi",
+  "watches.howText": "Une version, une étape de déploiement, de nouveaux visuels ou un texte de fiche devient un suivi le jour où il atteint le store. Après 7, 14 et 28 jours (et une fois passé le délai propre au store), les indicateurs d’avant et d’après sont comparés. Un autre changement dans les mêmes jours est nommé : les chiffres ne permettent pas de distinguer les deux. Le désactiver arrête les nouveaux suivis et les lectures encore dues ; ce qui a été lu reste.",
+  "watches.title": "Suivi des changements"
 }

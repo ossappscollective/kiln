@@ -70,7 +70,10 @@ const notes: Record<Lang, Copy> = {
     promo: 'Nouveau : dossiers partagés. Invitez un ami et écrivez à deux.',
     notes:
       'Les dossiers partagés arrivent. La recherche est aussi plus rapide et un plantage rare au collage de longs textes est corrigé.',
-    keywords: 'notes,carnet,mémo,liste,tâches,journal,synchro,texte,écrire,idées',
+    // Exactly 100 characters and 106 UTF-8 bytes: a regression case of the keywords rule (characters, not bytes), the shape of a store field
+    // Kiln once called "over the limit of 100".
+    keywords:
+      'notes,carnet,mémo,liste,tâches,journal,synchro,texte,écrire,idées,épingler,rappels,étiquette,favoris',
   },
   es: {
     name: 'Demo Notes',
@@ -201,7 +204,7 @@ const focus: Record<Lang, Copy> = {
   },
   fr: {
     name: 'Demo Focus',
-    subtitle: 'Un minuteur dans la barre des menus',
+    subtitle: 'Minuteur de la barre des menus',
     short: 'Un minuteur de concentration discret, dans la barre des menus.',
     description:
       'Demo Focus est un petit minuteur pour celles et ceux qui veulent se mettre au travail.\n\n- Un clic lance une session de 25 minutes\n- Rappels de pause discrets\n- Temps de concentration quotidien et hebdomadaire, sur votre Mac\n- Raccourcis clavier pour tout\n\nSans compte et sans suivi.',
@@ -277,7 +280,7 @@ export const DEMO_APPS: DemoApp[] = [
     name: 'Demo Focus',
     identifier: 'com.demostudio.focus',
     appleId: '6740030303',
-    platforms: ['macos'],
+    platforms: ['ios', 'macos'],
     color: [244, 63, 94],
     accent: [255, 255, 255],
     glyph: 'timer',

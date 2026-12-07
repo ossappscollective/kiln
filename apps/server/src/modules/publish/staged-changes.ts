@@ -243,7 +243,7 @@ const toProblem = (p: {
   message: string;
   limit?: number | undefined;
   actual?: number | undefined;
-  unit?: 'characters' | 'bytes' | undefined;
+  unit?: 'characters' | undefined;
 }): StagedProblem => ({
   severity: p.severity,
   code: p.code,
@@ -363,16 +363,20 @@ function assetProblems(platform: Platform, set: AssetSet): StagedProblem[] {
 const hasError = (problems: readonly StagedProblem[]) =>
   problems.some((p) => p.severity === 'error');
 
-/** Text problems: the limits of the listing, for the staged values (a field not staged is never "missing"). */
+/**
+ * Text problems: the limits of the listing, for the staged values (a field not staged is never "missing"). `held` is what the store holds
+ * for them (the baseline): a staged text identical to it is never too long.
+ */
 function textProblems(
   platform: Platform,
   rows: readonly StagedRow[],
+  held?: ReadonlyMap<string, string>,
 ): Map<string, StagedProblem[]> {
   const values = new Map<string, string>();
   for (const r of rows)
     if (r.kind === 'listing_text' && r.valueText !== null)
       values.set(fieldKey(r.locale, r.target), r.valueText);
-  const found = sideProblems(platform, values);
+  const found = sideProblems(platform, values, held);
   const out = new Map<string, StagedProblem[]>();
   for (const [key, problems] of found) {
     const kept = problems.filter((p) => p.code !== 'missing_required').map(toProblem);
@@ -467,7 +471,14 @@ export async function buildStagedView(
           })
         ).copies.editable
       : null;
-  const problems = textProblems(app.platform, all);
+  const held = new Map<string, string>();
+  if (editable !== null)
+    for (const r of textRows) {
+      const baseline = stagedBaselineOf(editable, r.locale, r.target);
+      if (baseline !== null && baseline.value !== null)
+        held.set(fieldKey(r.locale, r.target), baseline.value);
+    }
+  const problems = textProblems(app.platform, all, held);
   const text: StagedTextView[] = textRows.map((r) => {
     const spec = fieldSpec(app.platform, r.target);
     const mine = problems.get(fieldKey(r.locale, r.target)) ?? [];

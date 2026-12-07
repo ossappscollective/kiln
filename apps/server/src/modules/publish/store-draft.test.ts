@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { StoreError, StoreRateLimitError } from '@kiln/connectors';
 import { dbTest } from '@kiln/db/testing';
 import { bootRepoApp } from '../../repo-test-helpers.ts';
 import { clearRepoSnapshots } from '../../services/repo-snapshot.ts';
 import { clearAssetIndexes } from '../listing/asset-repo.ts';
+import { mapStoreError } from './store-draft.ts';
 import {
   ASC_SECRET,
   bootStaged,
@@ -1057,3 +1059,15 @@ dbTest(
     }
   },
 );
+
+test("a keywords value the store refuses reaches the person with the store's own words, never a guess of ours", () => {
+  const apple =
+    'App Store Connect answered updating the localization with HTTP 409 (ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_LONG: An attribute value is too long. - The provided entity includes an attribute with a value that has too many characters: keywords).';
+  const mapped = mapStoreError(
+    new StoreError('appstoreconnect', 'unexpected', apple, 409),
+    'secret',
+  );
+  assert.equal(mapped.code, 'store_rejected');
+  assert.equal(mapped.failure.status, 422);
+  assert.ok(String(mapped.failure.body.message).includes('too many characters: keywords'));
+});

@@ -239,11 +239,13 @@ export class AppleSubmitConnector implements StoreSubmitConnector {
         const id = text(item.id);
         if (!id || text(a.platform) !== this.#apple) continue;
         const state = (text(a.appVersionState) ?? text(a.appStoreState) ?? '').toUpperCase();
+        const created = Date.parse(text(a.createdDate) ?? '');
         out.push({
           id,
           versionString: text(a.versionString) ?? null,
           state,
           editable: APPLE_DRAFT_VERSION_STATES.includes(state),
+          createdAt: Number.isNaN(created) ? null : created,
         });
       }
       const links = isRecord(body.links) ? body.links : {};
