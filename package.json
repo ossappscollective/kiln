@@ -23,6 +23,9 @@
     "i18n:fix": "node scripts/i18n.mjs fix",
     "i18n:scan": "node scripts/i18n.mjs scan",
     "screenshots": "node scripts/screenshots/capture.mjs",
+    "demo:static:record": "pnpm build && node scripts/demo-static/record.mjs",
+    "demo:static:build": "pnpm --filter @kiln/web build:static-demo && node scripts/demo-static/assemble.mjs --check-demo apps/web/dist-static-demo",
+    "demo:static:serve": "node scripts/demo-static/serve.mjs apps/web/dist-static-demo --prefix /kiln/demo/ --port 8090",
     "site:build": "node site/build.mjs",
     "site:test": "node --test \"site/test/*.test.mjs\"",
     "email:preview": "node --disable-warning=ExperimentalWarning scripts/email-preview.mjs"
