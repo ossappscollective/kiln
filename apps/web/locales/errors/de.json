@@ -266,6 +266,7 @@
   "customSources.tooMany": "Eine App kann höchstens 10 Quellen haben.",
   "customSources.unitOnlySeries": "Nur eine Zahlenreihe hat eine Einheit.",
   "customSources.valueRequired": "Ein Punkt braucht einen Wert.",
+  "demo.readOnly": "Dies ist eine aufgezeichnete Demo: Sie können jeden Bildschirm ansehen, aber nichts, was Sie tun, wird gespeichert.",
   "eas.connectRepoFirst": "Verbinden Sie diese App zuerst mit ihrem Repository: EAS-Workflow-Läufe werden mit den Läufen des Repositorys aufgelistet.",
   "eas.credentialDeleted": "Die Expo-Zugangsdaten dieser Verknüpfung wurden gelöscht. Wählen Sie in den App-Einstellungen andere aus.",
   "eas.groupNoUpdate": "Diese Update-Gruppe hat kein Update für diese Plattform.",

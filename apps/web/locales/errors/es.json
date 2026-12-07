@@ -270,6 +270,7 @@
   "customSources.tooMany": "Una app puede tener como máximo 10 fuentes.",
   "customSources.unitOnlySeries": "Solo una línea de números tiene unidad.",
   "customSources.valueRequired": "Un punto necesita un valor.",
+  "demo.readOnly": "Esta es una demostración grabada: puede ver todas las pantallas, pero nada de lo que haga se guarda.",
   "eas.connectRepoFirst": "Conecta primero esta app a su repositorio: las ejecuciones de flujos de trabajo de EAS se listan junto con las del repositorio.",
   "eas.credentialDeleted": "La credencial de Expo de este vínculo se eliminó. Elige otra en los ajustes de la app.",
   "eas.groupNoUpdate": "Ese grupo de actualizaciones no tiene ninguna actualización para esta plataforma.",

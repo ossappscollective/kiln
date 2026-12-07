@@ -270,6 +270,7 @@
   "customSources.tooMany": "Une app peut avoir au plus 10 sources.",
   "customSources.unitOnlySeries": "Seule une courbe de chiffres a une unité.",
   "customSources.valueRequired": "Un point a besoin d’une valeur.",
+  "demo.readOnly": "Ceci est une démo enregistrée : vous pouvez explorer chaque écran, mais rien de ce que vous faites n'est sauvegardé.",
   "eas.connectRepoFirst": "Connectez d’abord cette application à son dépôt : les exécutions de workflow EAS sont listées avec celles du dépôt.",
   "eas.credentialDeleted": "L’identifiant d’accès Expo de ce lien a été supprimé. Choisissez-en un autre dans les paramètres de l’application.",
   "eas.groupNoUpdate": "Ce groupe de mises à jour n’a pas de mise à jour pour cette plateforme.",

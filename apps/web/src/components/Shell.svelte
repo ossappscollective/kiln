@@ -10,7 +10,15 @@
   import { pageTitle } from '../lib/app-nav.ts';
   import { appSwitchHash, jumpTarget, switcherItems, type SwitcherItem } from '../lib/app-switcher.ts';
   import { breadcrumbItems, charsFor, fitCrumbs } from '../lib/breadcrumb.ts';
-  import { DEMO_BANNER_KEY } from '../lib/demo.ts';
+  import {
+    DEMO_BANNER_KEY,
+    RECORDED_BANNER_KEY,
+    RECORDED_GITHUB_KEY,
+    RECORDED_WEBSITE_KEY,
+    REPOSITORY_URL,
+    siteRootOf,
+    STATIC_DEMO,
+  } from '../lib/demo.ts';
   import { activityStore } from '../lib/app-state/activity-facade.ts';
   import { alertStore } from '../lib/app-state/alerts-facade.ts';
   import { platformStatusLines } from '../lib/app-status.ts';
@@ -519,6 +527,13 @@
     {#if demo}
       <p class="demo-bar no-print" role="note" data-testid="demo-banner">{t(DEMO_BANNER_KEY)}</p>
     {/if}
+    {#if STATIC_DEMO}
+      <p class="demo-bar recorded no-print" role="note" data-testid="recorded-banner">
+        <span>{t(RECORDED_BANNER_KEY)}</span>
+        <a href={siteRootOf(location.href)}>{t(RECORDED_WEBSITE_KEY)}</a>
+        <a href={REPOSITORY_URL} rel="noopener noreferrer">{t(RECORDED_GITHUB_KEY)}</a>
+      </p>
+    {/if}
     <header class="topbar no-print">
       <button
         bind:this={menuButton}
@@ -806,6 +821,23 @@
     color: var(--ink);
     background: var(--warn-bg);
     border-bottom: 1px solid var(--line);
+  }
+
+  /* The hosted demo adds a second bar: it says nothing is saved, and where to go back. */
+  .demo-bar.recorded {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    justify-content: center;
+    color: var(--info-ink);
+    background: var(--info-bg);
+    border-bottom-color: var(--info-line);
+  }
+
+  .demo-bar.recorded a {
+    font-weight: 600;
+    color: inherit;
+    text-decoration: underline;
   }
 
   .ws {

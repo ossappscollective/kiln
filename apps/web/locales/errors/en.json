@@ -266,6 +266,7 @@
   "customSources.tooMany": "An app can have at most 10 sources.",
   "customSources.unitOnlySeries": "Only a line of numbers has a unit.",
   "customSources.valueRequired": "A point needs a value.",
+  "demo.readOnly": "This is a recorded demo: you can look at every screen, but nothing you do is saved.",
   "eas.connectRepoFirst": "Connect this app to its repository first: EAS workflow runs are listed with the runs of the repository.",
   "eas.credentialDeleted": "The Expo credential of this link was deleted. Choose another in the app settings.",
   "eas.groupNoUpdate": "That update group has no update for this platform.",
