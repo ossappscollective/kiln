@@ -1,5 +1,5 @@
-// The hero illustration: a looped sequence (the release stepper advances, the pending changes arrive, a pointer goes to
-// the button, the installs chart is drawn) driven by motion.js, a pause button, and a slight tilt that follows the pointer
+// The hero illustration: a looped sequence (the pending changes arrive, the installs chart is drawn, a pointer goes to
+// the button, the release stepper advances) driven by motion.js, a pause button, and a slight tilt that follows the pointer
 // on devices that have one. Reduced motion: nothing here starts and the illustration shows its final state.
 import { animOn, createPlayer, pauseButton, watchVisible } from './motion.js';
 
