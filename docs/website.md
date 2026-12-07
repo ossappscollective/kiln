@@ -43,8 +43,8 @@ A page can be marked `optional: true`: it is skipped when the file does not exis
 ## Publish with GitHub Pages
 
 1. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**.
-2. Push to `main`. The workflow `.github/workflows/pages.yml` runs when `site/**` or `docs/**` change (or by hand with **Run workflow**), tests the site, builds it and deploys it.
-3. The site appears at `https://<owner>.github.io/<repo>/`.
+2. Push to `main`. The workflow `.github/workflows/pages.yml` runs when `site/**`, `docs/**`, `apps/web/**`, `packages/core/**`, `scripts/demo-static/**` or the lockfile change (or by hand with **Run workflow**). It tests the site and the hosted demo, builds the demo from its committed recording, builds the site, copies the demo to `demo/` and deploys. It needs no server and no secret; `contents: read` for the build and `pages: write` plus `id-token: write` for the deploy job only.
+3. The site appears at `https://<owner>.github.io/<repo>/`, and the demo at `https://<owner>.github.io/<repo>/demo/`.
 
 ### A custom domain
 
@@ -52,9 +52,22 @@ A page can be marked `optional: true`: it is skipped when the file does not exis
 2. Nothing else is needed: the workflow passes the address that `actions/configure-pages` reports (your custom domain when one is set) to the build as `SITE_URL`, so canonical links, the sitemap and `404.html` follow it. For a local build, set `SITE_URL` yourself.
 3. Because every URL on the pages is relative, nothing else changes. With a custom domain the site is served from the root instead of `/kiln/`.
 
+## The hosted demo
+
+`<site>/demo/` is the real web app answering from a recording (the user side is in [demo.md](demo.md#hosted-demo); the recorder is in [scripts/demo-static/README.md](../scripts/demo-static/README.md)). It is not part of the site generator: the site is plain HTML, the demo is the Svelte app.
+
+How the Pages workflow puts them together, in order: install the web app's dependencies (`pnpm install --frozen-lockfile --filter "@kiln/web..."`), test the site (`node --test "site/test/*.test.mjs"`), test the demo (`scripts/demo-static/*.test.mjs` and `apps/web/src/static-demo/*.test.ts`), build the demo (`pnpm demo:static:build`: `vite build --mode static-demo`, output `apps/web/dist-static-demo`, with `base: './'` so it works under any sub-path, and the committed `scripts/demo-static/fixture/demo-fixture.json` copied beside the page), check that a normal `pnpm --filter @kiln/web build` holds no replay code (`assemble.mjs --check-normal`), build the site into `site/dist` as before, and copy the demo to `site/dist/demo/` (`assemble.mjs`, which refuses a demo build that is incomplete, absolute or foreign). No server runs in CI and nothing is recorded there: re-recording is a local step ([demo.md](demo.md#hosted-demo)) whose result is committed.
+
+Rules the site keeps:
+
+- A "Try the demo" button on the home page links to `{{root}}demo/` (the hosted demo); the guide `docs/demo/` still describes the local `pnpm demo`. The site tests (`site/test/home.test.mjs`) check this and that the page says the demo is recorded and read-only. A link to `demo/` is not looked up in the built files (the site build does not make it); every other internal link still is.
+- Markdown in the repository names the hosted demo by its public address (`https://ossappscollective.github.io/kiln/demo/`), because a relative link would be broken on GitHub. The link resolver (`site/lib/links.mjs`) rewrites a link that starts with that address to a relative one, so it stays on the same origin on the site and under a custom domain.
+- The demo is a same-origin sub-path: it makes no third-party request (the site tests' rule), loads its language files and recording from its own folder, and says `noindex`. It is left out of `sitemap.xml`.
+- To look at the whole site with the demo locally: `pnpm demo:static:build && pnpm site:build && node scripts/demo-static/assemble.mjs site/dist apps/web/dist-static-demo && node scripts/demo-static/serve.mjs site/dist --prefix /kiln/ --port 8091`.
+
 ## What is not verified
 
-The home page was looked at in headless Chromium (Playwright) at 1280, 820 and 390 px wide, in light and dark, with and without reduced motion, and its tabs, dialog and pause buttons were driven by script. Not checked: other browsers (Safari and Firefox in particular), a real pointer and real scrolling by hand (the stage follows the chapter near the middle of the window; it was checked by scrolling with a script, not by a person), a Lighthouse run, the Pages deployment itself, and the live GitHub releases lookup (its fallback is static links to the releases page).
+The home page was looked at in headless Chromium (Playwright) at 1280, 820 and 390 px wide, in light and dark, with and without reduced motion, and its tabs, dialog and pause buttons were driven by script. Not checked: the hosted demo on a real Pages deployment (it was served from a sub-path with a local server and driven in headless Chromium), other browsers (Safari and Firefox in particular), a real pointer and real scrolling by hand (the stage follows the chapter near the middle of the window; it was checked by scrolling with a script, not by a person), a Lighthouse run, the Pages deployment itself, and the live GitHub releases lookup (its fallback is static links to the releases page).
 
 ## The home page
 

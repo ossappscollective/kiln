@@ -34,7 +34,7 @@ Kiln is an open-source (Apache-2.0) tool for the work around shipping a mobile a
 - **One place** for App Store Connect, Google Play, GitHub repositories (fastlane and Expo projects), RevenueCat and Expo, instead of five consoles.
 - **Safe by default.** Every write to a store is off until the operator switches it on, previewed, role-checked, and audited.
 - **Yours.** Self-hosted, no account with us, store credentials encrypted at rest with a key only you hold.
-- **Try before you connect.** `pnpm demo` runs the whole product on simulated stores.
+- **Try before you connect.** `pnpm demo` runs the whole product on simulated stores, and the [hosted demo](https://ossappscollective.github.io/kiln/demo/) lets you click through every screen in your browser (a recording: nothing is saved).
 
 ## Features
 
@@ -235,6 +235,8 @@ pnpm install && pnpm demo        # builds the web app, seeds "Demo Studio", serv
 
 Open <http://localhost:8788/demo/login>. `pnpm demo:reset` wipes the demo data and seeds again.
 
+Nothing to install? The website has a [hosted demo](https://ossappscollective.github.io/kiln/demo/): the same web app replaying a recording of this demo, in your browser. Every screen opens; nothing you do is saved. How it is recorded and built: [docs/demo.md](docs/demo.md#hosted-demo).
+
 ## Build from source
 
 <details open>
@@ -270,7 +272,7 @@ cp .env.example .env           # then set KILN_MASTER_KEY=$(openssl rand -base64
 | Typecheck                | `pnpm typecheck`                                                                                                                                                                                 |
 | Lint and format (Biome)  | `pnpm lint` / `pnpm format`                                                                                                                                                                      |
 | Translations             | `node scripts/i18n.mjs check --strict` (also `pnpm i18n:check`, `pnpm i18n:fix`, `pnpm i18n:scan`)                                                                                               |
-| Demo                     | `pnpm demo`, `pnpm demo:reset`                                                                                                                                                                   |
+| Demo                     | `pnpm demo`, `pnpm demo:reset`, `pnpm demo:static:record`, `pnpm demo:static:build`, `pnpm demo:static:serve`                                                                                                                                                                   |
 
 **Postgres tests.** The Postgres cases are skipped unless `KILN_TEST_POSTGRES_URL` is set:
 

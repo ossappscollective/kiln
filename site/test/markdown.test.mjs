@@ -154,6 +154,12 @@ test('links: absolute URLs and fragments are left alone', () => {
   assert.equal(resolve('#section'), '#section');
 });
 
+test('links: the published address of the site (and its hosted demo) is rewritten to the site root', () => {
+  assert.equal(resolve('https://ossappscollective.github.io/kiln/demo/'), '../../demo/');
+  assert.equal(resolve('https://ossappscollective.github.io/kiln/docs/faq/#x', 'docs/x.md', './'), './docs/faq/#x');
+  assert.equal(resolve('https://ossappscollective.github.io/other/demo/'), 'https://ossappscollective.github.io/other/demo/');
+});
+
 test('links: the resolver is applied while rendering', () => {
   const html = md('See [deploy](deployment.md#tls) and [adr](adr/0001.md) and [web](https://x.test).', {
     resolveLink: createLinkResolver({ sourcePath: 'docs/credentials.md', routes, root: '../../', repoUrl }),

@@ -97,3 +97,22 @@ test('honest wording: store writes off by default, never a cause, early release'
   // nothing promises a cause
   assert.ok(!/caused by|because of your release|root cause/i.test(html));
 });
+
+test('every "Try the demo" call to action opens the hosted demo, and the page says it is a recording', () => {
+  const links = tags(html).filter((t) => t.name === 'a' && t.attrs.href === './demo/');
+  assert.ok(links.length >= 3, `hero, demo tile and closing band link to ./demo/ (found ${links.length})`);
+  for (const m of html.matchAll(/<a[^>]*>\s*Try the demo\s*<\/a>/g)) assert.match(m[0], /href="\.\/demo\/"/, 'a "Try the demo" button must open the hosted demo');
+  assert.ok(!/href="\.\/docs\/demo\/"[^>]*>\s*Try the demo/.test(html), 'no "Try the demo" button points at the guide');
+  assert.match(html, /recorded/i);
+  assert.match(html, /read-only/i);
+  assert.match(html, /pnpm demo/, 'the real local demo is still named');
+});
+
+test('the docs say where the hosted demo is, and stay on the same origin', () => {
+  const doc = read(outDir, 'docs/getting-started/index.html');
+  assert.ok(doc.includes('href="../../demo/"'), 'getting started links to the hosted demo with a relative address');
+  assert.ok(!doc.includes('ossappscollective.github.io/kiln/demo/'), 'the published address is rewritten to a relative one');
+  const demoDoc = read(outDir, 'docs/demo/index.html');
+  assert.ok(demoDoc.includes('href="../../demo/"'), 'the demo guide links to the hosted demo');
+  assert.match(demoDoc, /recorded/i);
+});

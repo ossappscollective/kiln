@@ -4,7 +4,9 @@ From a fresh clone to your first synced app. Kiln is early software: it has been
 
 ## 1. Look around first (no accounts needed)
 
-Demo mode runs the whole product on simulated App Store Connect, Google Play, GitHub, AI and analytics. Nothing leaves your machine.
+The quickest look is [the hosted demo](https://ossappscollective.github.io/kiln/demo/): the real web app in your browser, on recorded demo data. Every screen can be opened, nothing you do is saved (it is a recording, not a server).
+
+To change things, run the live demo yourself. Demo mode runs the whole product on simulated App Store Connect, Google Play, GitHub, AI and analytics. Nothing leaves your machine.
 
 ```sh
 git clone https://github.com/ossappscollective/kiln.git

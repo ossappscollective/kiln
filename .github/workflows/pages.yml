@@ -1,4 +1,4 @@
-# Project website (GitHub Pages). How it is built and how to enable Pages: docs/website.md.
+# Project website (GitHub Pages) with the hosted demo under /demo/. How it is built and how to enable Pages: docs/website.md.
 # One-time setup: Settings > Pages > Source: GitHub Actions.
 name: Pages
 
@@ -12,6 +12,13 @@ on:
       - "SECURITY.md"
       - "CONTRIBUTING.md"
       - "docker-compose.yml"
+      # The hosted demo is the web app replaying a committed recording: any change to either rebuilds it.
+      - "apps/web/**"
+      - "packages/core/**"
+      - "scripts/demo-static/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -29,18 +36,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+          cache: pnpm
       - id: pages
         uses: actions/configure-pages@v5
+      # Only the web app and what it needs: the hosted demo is built from the committed recording
+      # (scripts/demo-static/fixture/demo-fixture.json). No server runs here and nothing is recorded.
+      - name: Install the web app's dependencies
+        run: pnpm install --frozen-lockfile --filter "@kiln/web..."
       - name: Test the site generator and the built pages
         run: node --test "site/test/*.test.mjs"
+      - name: Test the hosted demo (replay layer, recorder, assembler)
+        run: |
+          node --test "scripts/demo-static/*.test.mjs"
+          pnpm --filter @kiln/web exec node --import ./src/lib/i18n/test-setup.ts --test "src/static-demo/*.test.ts"
+      - name: Build the hosted demo from the committed recording
+        run: pnpm demo:static:build
+      - name: Check that the normal web build holds no demo code
+        run: |
+          pnpm --filter @kiln/web build
+          node scripts/demo-static/assemble.mjs --check-normal apps/web/dist
       - name: Build the site
         env:
           # The public address of the site (project page, or the custom domain when one is set).
           SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: node site/build.mjs
+      - name: Put the demo under /demo/
+        run: node scripts/demo-static/assemble.mjs site/dist apps/web/dist-static-demo
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/dist

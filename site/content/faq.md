@@ -6,7 +6,7 @@ Straight answers, including the uncomfortable ones.
 
 Not yet. Kiln is early, pre-release software. It is covered by automated tests that run against fixtures, in-process fakes and the simulated stores of demo mode. It has not been run against live App Store Connect, Google Play or GitHub accounts in production, and some store API details were written from documentation and have not been confirmed against a real account. Each feature's design note (the files under `docs/adr` in the repository) ends with an "unverified" list that says exactly what is missing.
 
-That is why every store write is off by default. Start with reading and syncing, try the [demo](../../docs/demo.md), and turn writes on one at a time.
+That is why every store write is off by default. Start with reading and syncing, try the [demo](https://ossappscollective.github.io/kiln/demo/) (recorded, read-only, in your browser) or the [live local demo](../../docs/demo.md), and turn writes on one at a time.
 
 ## What does Kiln do, and what does it not do?
 

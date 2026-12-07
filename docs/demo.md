@@ -7,6 +7,26 @@ Try the whole product in a browser without any real account. Everything the stor
 
 Open http://localhost:8788/demo/login. It signs you in as the demo owner. Other users: `/demo/login?as=admin|member|viewer`.
 
+Want to look first, with nothing installed? [The hosted demo](https://ossappscollective.github.io/kiln/demo/) is the same web app in your browser, on a recording of this demo ([Hosted demo](#hosted-demo)). It is recorded and read-only: every screen opens, nothing you do is saved.
+
+## Hosted demo
+
+The project website has the real web app at `<site>/demo/` (<https://ossappscollective.github.io/kiln/demo/>), with no server behind it: GitHub Pages serves static files only. It is a **recorded demo**.
+
+How it works: a recorder walks the live demo above in headless Chromium and keeps every `GET` answer of the API in one JSON file (the recording, `scripts/demo-static/fixture/demo-fixture.json`, committed). A separate build of the web app (`vite build --mode static-demo`) loads that file at start and replaces `fetch` with a small fake API that answers from it. The normal build contains none of this code: the flag is a build-time constant, and `scripts/demo-static/assemble.mjs --check-normal` proves it.
+
+**What works.** Every screen the recorder reached: all apps, each app and platform (overview, releases and the Prepare release steps, store listing per language, graphics, pending changes and the pending drawer, products, reviews, Insights with its views, ASO keywords, the Lifecycle chart with its ranges, windows, event drawer, watches and custom sources such as the Followers line, test builds, builds and workflows, app settings), the inbox, alerts, settings, credentials, members, API tokens, webhooks and the audit log. The four languages, light and dark, and phone widths work like the real app. The data is the demo's: made up, with the dates shifted so "3 days ago" and the last 90 days of a chart look as they did on the day of the recording.
+
+**What does not.** Changes are not saved: every write (a button that stages, publishes, saves, syncs, signs out) is answered with "This is a recorded demo: you can look at every screen, but nothing you do is saved" and the screen stays as it was. A filter or date range nobody recorded shows the closest recorded one, or an empty list; an address that was never recorded answers "not in the recorded demo". Downloads, the passkey step-up and anything that needs a person to be signed in as another user are not there. To change things, use `pnpm demo`.
+
+**Record it again** (after the UI or the seed data changed; needs `pnpm install`, a one-time `cd scripts/screenshots && npm install && npx playwright install chromium`, or `KILN_SCREENSHOT_CHROMIUM=/path/to/Chromium`):
+
+    pnpm demo:static:record       # builds the web app, boots the demo on a free port in a temporary folder, records, writes the fixture
+    pnpm demo:static:build        # builds apps/web/dist-static-demo from the committed recording and checks it
+    pnpm demo:static:serve        # serves it under /kiln/demo/ like GitHub Pages does: http://127.0.0.1:8090/kiln/demo/
+
+The recorder never touches your data: the server gets its own temporary demo folder, a free port and a small environment (no `.env`, no token, no database), and every write the pages try during the walk is refused. It removes session state and absolute folders and fails, writing nothing, if the recording holds `.kiln-demo` or anything that looks like a credential. Commit the new fixture (check `git diff --stat`: it is one file, about 11 MB, 1 MB gzipped, which is what Pages serves). Details: [scripts/demo-static/README.md](../scripts/demo-static/README.md); how the site is built and deployed: [website.md](website.md#the-hosted-demo).
+
 ## What is simulated
 
 App Store Connect, Google Play, GitHub (repository, workflows, runs), translation, AI (a deterministic built-in provider), analytics and the ASO sources. The data is seeded through the normal API on a virtual clock, so histories (60 days of ranks, 90 days of analytics, audit events) look real. All gated writes are on.
