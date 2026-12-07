@@ -2,15 +2,19 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CUSTOM_ERROR_CODES, type CustomEventInfo } from '@kiln/core';
+import { CUSTOM_ERROR_CODES, CUSTOM_LIMITS, type CustomEventInfo } from '@kiln/core';
+import { formatDay } from '../analytics/analytics.ts';
 import { useLocale } from '../i18n/test-setup.ts';
 import {
   type CustomImportApi,
   type CustomMarkApi,
+  type CustomPointApi,
   type CustomSourceApi,
   type CustomTestApi,
   colourVar,
   createBody,
+  csvCopy,
+  csvImportedText,
   csvIssueText,
   customEventText,
   customLeadText,
@@ -21,10 +25,16 @@ import {
   formFromSource,
   formProblems,
   formValid,
+  importHasEffect,
   importView,
+  importViewOf,
   ingestCurl,
   ingestUrl,
   isHasMarks,
+  isHasPoints,
+  kindIcon,
+  kindText,
+  latestText,
   markEditable,
   markLink,
   markPatch,
@@ -32,8 +42,22 @@ import {
   markTitle,
   nextReadText,
   patchBody,
+  pointBody,
+  pointCsvIssueText,
+  pointFormOf,
+  pointImportView,
+  pointIssueText,
+  pointProblems,
+  pointRows,
+  pointServerProblems,
+  pointsCurl,
+  pointsFrom,
+  pointsUrl,
+  pointViaText,
   pushedSources,
+  SERIES_TYPES,
   serverProblems,
+  seriesValueText,
   sourceColour,
   sourceStatus,
   testBody,
@@ -41,6 +65,7 @@ import {
   testReady,
   testView,
   titlesNote,
+  valueOk,
   viaText,
 } from './custom-sources.ts';
 
@@ -63,6 +88,9 @@ const source = (over: Partial<CustomSourceApi> = {}): CustomSourceApi => ({
   lastErrorCode: null,
   truncated: false,
   marks: { total: 12, live: 12 },
+  points: 0,
+  latest: null,
+  unit: null,
   next: { mode: 'window', from: '2026-11-23' },
   createdAt: 1,
   updatedAt: 2,
@@ -647,6 +675,430 @@ test('the words exist in every language: no English left in the sentences a pers
         dryRun: true,
       }).issues[0]?.text ?? '',
       /sources:|\{\{/,
+      lang,
+    );
+  }
+  useLocale('en');
+});
+
+// ---------------------------------------------------------------------------------------------
+// A line of numbers (docs/adr/0083-custom-series.md)
+
+const line = (over: Partial<CustomSourceApi> = {}): CustomSourceApi =>
+  source({
+    id: 'n1',
+    name: 'Followers',
+    type: 'ingest',
+    shape: 'series',
+    config: {},
+    watch: false,
+    polled: false,
+    windowDays: 0,
+    lastSyncAt: null,
+    marks: { total: 0, live: 0 },
+    points: 40,
+    latest: { day: '2026-11-27', value: 1204 },
+    unit: 'followers',
+    next: { mode: 'none', from: null },
+    ...over,
+  });
+
+const address = (over: Partial<CustomSourceApi> = {}): CustomSourceApi =>
+  line({
+    id: 'n2',
+    type: 'json_url',
+    polled: true,
+    lastSyncAt: NOW - 2 * 3_600_000,
+    config: { url: 'https://api.example.com/stats', path: 'data.followers_count' },
+    ...over,
+  });
+
+test('a number is written with its unit; a day with no number says so and is never 0', () => {
+  assert.equal(seriesValueText(1204, 'followers'), '1,204\u00a0followers');
+  assert.equal(seriesValueText(1204, null), '1,204');
+  assert.equal(seriesValueText(12.5, null), '12.50');
+  assert.equal(seriesValueText(0, 'stars'), '0\u00a0stars', 'zero is a number');
+  assert.equal(seriesValueText(-3, null), '-3');
+  assert.equal(seriesValueText(null, 'followers'), 'No number');
+});
+
+test('the newest number says when it is: today, yesterday, or how many days ago; a line with none says so', () => {
+  const today = '2026-11-30';
+  assert.equal(
+    latestText(line({ latest: { day: '2026-11-30', value: 5 }, unit: null }), today),
+    `Newest number: 5 on ${formatDay('2026-11-30', true)} (today).`,
+  );
+  assert.match(latestText(line({ latest: { day: '2026-11-29', value: 5 } }), today), /yesterday/);
+  assert.match(
+    latestText(line(), today),
+    new RegExp(`1,204\u00a0followers on ${formatDay('2026-11-27', true)} \\(3 days ago\\)\\.`),
+  );
+  assert.equal(latestText(line({ latest: null }), today), 'No number yet.');
+  assert.match(
+    latestText(line({ latest: { day: '2026-12-02', value: 1 } }), today),
+    /today/,
+    'a clock apart reads as today',
+  );
+});
+
+test('a line of numbers is named for what it is, and the way in is one of two', () => {
+  assert.deepEqual([...SERIES_TYPES], ['ingest', 'json_url']);
+  assert.equal(kindText('ingest', 'series'), 'Numbers pushed in or typed');
+  assert.equal(kindText('ingest', 'marks'), 'Pushed in or typed');
+  assert.equal(kindText('json_url', 'series'), 'Number from a JSON address');
+  assert.equal(kindIcon('ingest', 'series'), 'activity');
+  assert.equal(kindIcon('ingest', 'marks'), 'external-link');
+});
+
+test('a line is never offered where a mark is added, and has none of the watch, lane and window fields', () => {
+  const marks = source({ id: 'm', type: 'ingest', polled: false });
+  assert.deepEqual(
+    pushedSources([marks, line(), address()]).map((s) => s.id),
+    ['m'],
+  );
+  const body = createBody({
+    ...emptyForm('ingest', 'series'),
+    name: ' Followers ',
+    unit: ' followers ',
+    colour: 'c2',
+    lane: 'ignored',
+  });
+  assert.deepEqual(body, {
+    name: 'Followers',
+    type: 'ingest',
+    shape: 'series',
+    config: {},
+    unit: 'followers',
+    colour: 'c2',
+  });
+  assert.ok(
+    !('watch' in body) && !('lane' in body) && !('windowDays' in body),
+    'a series sends no watch, lane or window',
+  );
+  assert.equal(createBody({ ...emptyForm('ingest', 'series'), name: 'x' }).unit, null);
+  assert.equal(emptyForm('ingest', 'series').watch, false);
+  // The marks body is what it always was.
+  const marksBody = createBody({
+    ...emptyForm('feed'),
+    name: 'Blog',
+    url: 'https://x.example/feed',
+  });
+  assert.equal(marksBody.shape, undefined);
+  assert.equal(marksBody.windowDays, 3);
+});
+
+test('a JSON address: its form is checked with the core rule, its body carries the address and the dot path, the test and the patch send only what changed', () => {
+  const form = {
+    ...emptyForm('json_url', 'series'),
+    name: 'Followers',
+    url: 'https://api.example.com/stats',
+    path: 'data.followers_count',
+  };
+  assert.deepEqual(formProblems(form), {});
+  assert.equal(formValid(form), true);
+  assert.deepEqual(createBody(form).config, {
+    url: 'https://api.example.com/stats',
+    path: 'data.followers_count',
+  });
+  assert.deepEqual(testBody(form), {
+    type: 'json_url',
+    config: { url: 'https://api.example.com/stats', path: 'data.followers_count' },
+  });
+  assert.equal(testReady({ ...form, name: '' }), true, 'the name does not matter to a test');
+  for (const path of ['', 'a..b', 'a[0]', 'a.*', '__proto__.x', 'a.b.c.d.e.f.g.h.i.j.k', 'a b'])
+    assert.match(formProblems({ ...form, path }).path ?? '', /dots|names/, path);
+  assert.match(formProblems({ ...form, url: 'http://api.example.com/x' }).url ?? '', /https/);
+  assert.match(
+    formProblems({ ...form, url: 'https://u:p@api.example.com/x' }).url ?? '',
+    /user name/,
+  );
+  assert.match(
+    formProblems({ ...form, unit: 'x'.repeat(CUSTOM_LIMITS.unit + 1) }).unit ?? '',
+    /too long/,
+  );
+  assert.equal(
+    formProblems({ ...form, windowDays: 'abc' }).windowDays,
+    undefined,
+    'no window is checked for an address',
+  );
+
+  const was = address({ unit: 'followers' });
+  const same = formFromSource(was);
+  assert.equal(same.path, 'data.followers_count');
+  assert.deepEqual(patchBody(same, was), {});
+  assert.deepEqual(patchBody({ ...same, unit: '' }, was), { unit: null });
+  assert.deepEqual(patchBody({ ...same, unit: 'fans' }, was), { unit: 'fans' });
+  assert.deepEqual(patchBody({ ...same, path: 'data.fans' }, was), {
+    config: { url: 'https://api.example.com/stats', path: 'data.fans' },
+  });
+  assert.ok(
+    !('watch' in patchBody({ ...same, watch: true }, was)),
+    'a line has no watch to change',
+  );
+  assert.equal(formDirty({ ...same, name: 'Fans' }, was), true);
+  // The server's issue on the path becomes a sentence on the field.
+  assert.match(
+    serverProblems({ issues: [{ path: 'config.path', message: 'invalid_json_path' }] }).path ?? '',
+    /dots/,
+  );
+});
+
+test('the dry run of a JSON address says the one number it read, with the unit, and that nothing was stored', () => {
+  const r: CustomTestApi = {
+    type: 'json_url',
+    count: 0,
+    sample: [],
+    truncated: false,
+    cap: null,
+    source: null,
+    feedTitle: null,
+    unknown: 0,
+    reading: { day: '2026-11-30', value: 1204 },
+  };
+  const view = testView(r, 'followers');
+  assert.equal(
+    view.headline,
+    `The address gave 1,204\u00a0followers on ${formatDay('2026-11-30', true)}.`,
+  );
+  assert.deepEqual(view.rows, []);
+  assert.match(view.notes[0] ?? '', /today/);
+  assert.equal(testView({ ...r, reading: null }, null).headline, 'The address gave no number.');
+  assert.equal(testView(r).headline, `The address gave 1,204 on ${formatDay('2026-11-30', true)}.`);
+  // A failure is one of the json_ codes and a sentence of ours, never the raw code.
+  for (const code of [
+    'json_blocked',
+    'json_unreachable',
+    'json_status',
+    'json_too_large',
+    'json_not_json',
+    'json_redirect',
+    'json_path_missing',
+    'json_not_a_number',
+  ]) {
+    const text = testFailureText({ reason: code });
+    assert.ok(text && !text.includes('json_'), code);
+  }
+  assert.match(testFailureText({ reason: 'json_not_a_number' }) ?? '', /number/);
+});
+
+test('the state of a line: the days with a number, the newest number, no marks, no window, and a read writes only today', () => {
+  const pushed = sourceStatus(line(), NOW);
+  assert.equal(pushed.label, 'Pushed in');
+  assert.deepEqual(pushed.facts, [
+    '40 days with a number',
+    'Numbers are pushed in: nothing is read',
+  ]);
+  const read = sourceStatus(address(), NOW);
+  assert.equal(read.label, 'Reading');
+  assert.equal(read.facts[0], '40 days with a number');
+  assert.ok(read.facts.some((f) => /Last good read/.test(f)));
+  assert.ok(read.facts.includes('Writes only today’s number'));
+  assert.ok(!read.facts.some((f) => /mark|again|starts from/.test(f)));
+  assert.equal(sourceStatus(address({ lastErrorCode: 'json_path_missing' }), NOW).label, 'Failing');
+  assert.match(
+    sourceStatus(address({ lastErrorCode: 'json_path_missing' }), NOW).error ?? '',
+    /leads nowhere/,
+  );
+  assert.equal(sourceStatus(address({ enabled: false }), NOW).label, 'Off');
+  assert.match(sourceStatus(line({ truncated: true }), NOW).cut ?? '', /3,660/);
+  assert.equal(sourceStatus(line({ points: 1 }), NOW).facts[0], '1 day with a number');
+});
+
+test('the delete of a line that holds numbers is refused as a loss, like marks', () => {
+  assert.equal(isHasPoints({ status: 409, code: 'has_points' }), true);
+  assert.equal(isHasPoints({ status: 409, code: 'has_marks' }), false);
+  assert.equal(isHasPoints({ status: 500, code: 'has_points' }), false);
+  assert.equal(isHasMarks({ status: 409, code: 'has_points' }), false);
+});
+
+test('the address a tool pushes numbers to, and the call to paste (a placeholder token, today and a number)', () => {
+  const url = pointsUrl('https://kiln.example/', 'w 1', 'a/1', 's1');
+  assert.equal(
+    url,
+    'https://kiln.example/api/workspaces/w%201/apps/a%2F1/custom-sources/s1/points',
+  );
+  const curl = pointsCurl(url, '2026-11-30');
+  assert.match(curl, /Bearer \$KILN_TOKEN/);
+  assert.match(curl, /"day":"2026-11-30","value":1204/);
+  assert.doesNotMatch(curl, /kiln_/, 'a placeholder, never a real token');
+});
+
+test('the list of numbers: newest day first, each in the unit of its line and with how it came', () => {
+  const p = (
+    day: string,
+    value: number,
+    via: CustomPointApi['via'] = 'ingest',
+  ): CustomPointApi => ({ day, value, via, createdAt: 1, updatedAt: 1 });
+  const rows = pointRows(
+    [p('2026-11-28', 1190), p('2026-11-29', 1204.5, 'manual'), p('2026-11-30', 1210, 'poll')],
+    'followers',
+  );
+  assert.deepEqual(
+    rows.map((r) => r.day),
+    ['2026-11-30', '2026-11-29', '2026-11-28'],
+  );
+  assert.equal(rows[0]?.value, '1,210\u00a0followers');
+  assert.equal(rows[1]?.value, '1,204.50\u00a0followers');
+  assert.deepEqual(
+    rows.map((r) => r.via),
+    ['Read from the address', 'Typed by hand', 'Pushed in'],
+  );
+  assert.equal(rows[0]?.dayText, formatDay('2026-11-30', true));
+  assert.equal(pointViaText('csv'), 'A file');
+  assert.equal(pointViaText('something else'), 'something else');
+  assert.equal(pointsFrom('2026-11-30', 1), '2026-08-03', 'the last 120 days, today included');
+  assert.equal(pointsFrom('2026-11-30', 2), '2026-04-05');
+  assert.equal(pointsFrom('2026-11-30', 0), '2026-08-03', 'never fewer than one page');
+});
+
+test('a number typed by hand is checked with the core rule: a day up to today, a plain number, zero and negatives allowed', () => {
+  const today = '2026-11-30';
+  assert.deepEqual(pointProblems({ day: today, value: '1204' }, today), {});
+  assert.deepEqual(pointProblems({ day: '2000-01-01', value: ' -3.5 ' }, today), {});
+  assert.deepEqual(pointProblems({ day: today, value: '0' }, today), {});
+  assert.match(
+    pointProblems({ day: '2026-12-01', value: '1' }, today).day ?? '',
+    /up to today/,
+    'no future day',
+  );
+  assert.match(pointProblems({ day: '1999-12-31', value: '1' }, today).day ?? '', /not valid/);
+  assert.match(pointProblems({ day: '', value: '1' }, today).day ?? '', /Give a day/);
+  assert.match(pointProblems({ day: 'tomorrow', value: '1' }, today).day ?? '', /not valid/);
+  assert.match(pointProblems({ day: today, value: '' }, today).value ?? '', /Give a number/);
+  for (const bad of [
+    '1,204',
+    '12,5',
+    '1 204',
+    '1204 followers',
+    '0x10',
+    'Infinity',
+    'NaN',
+    '1e16',
+    '--1',
+  ])
+    assert.match(pointProblems({ day: today, value: bad }, today).value ?? '', /not a number/, bad);
+  assert.equal(valueOk('1e3'), true);
+  assert.equal(valueOk('1,5'), false);
+  assert.deepEqual(pointBody({ day: today, value: ' 12.5 ' }, today), { day: today, value: 12.5 });
+  assert.equal(pointBody({ day: today, value: 'x' }, today), null);
+  assert.deepEqual(pointFormOf({ day: today, value: 1204.5 }), { day: today, value: '1204.5' });
+  // The server's own sentence codes become a sentence on the right field.
+  assert.match(
+    pointServerProblems({ issues: [{ path: 'value', message: 'invalidValue' }] }).value ?? '',
+    /not a number/,
+  );
+  assert.match(
+    pointServerProblems({ issues: [{ path: 'day', message: 'pointInvalidDay' }] }).day ?? '',
+    /not valid/,
+  );
+  assert.deepEqual(pointServerProblems({ issues: [{ message: 'unknown' }] }), {});
+  assert.equal(pointIssueText('nonsense'), 'This field is not valid.');
+});
+
+test('the import of a file of numbers: the dry run says what a real one would add and replace, and every rejected row has its sentence', () => {
+  const dry = pointImportView({
+    rows: 5,
+    added: 2,
+    replaced: 1,
+    rejected: [
+      { row: 4, issue: 'invalid_value' },
+      { row: 5, issue: 'invalid_day' },
+    ],
+    dryRun: true,
+  });
+  assert.equal(dry.headline, '5 rows checked. Nothing was stored.');
+  assert.deepEqual(dry.lines, [
+    '2 days would be added.',
+    '1 day already has a number and would be replaced.',
+    '2 rows are rejected and will be skipped.',
+  ]);
+  assert.equal(
+    dry.issues[0]?.text,
+    'Line 4: the value is not a number (a dot for decimals, no thousands separator, no unit).',
+  );
+  assert.match(dry.issues[1]?.text ?? '', /up to today/);
+  const done = pointImportView({ rows: 1, added: 1, replaced: 0, rejected: [], dryRun: false });
+  assert.deepEqual(done.lines, ['1 day was added.']);
+  assert.equal(pointCsvIssueText('value_required'), 'no number');
+  assert.equal(pointCsvIssueText('weird'), 'the row is not valid');
+  const many = pointImportView({
+    rows: 40,
+    added: 0,
+    replaced: 0,
+    rejected: Array.from({ length: 25 }, (_, i) => ({ row: i + 2, issue: 'invalid_day' })),
+    dryRun: true,
+  });
+  assert.equal(many.issues.length, 20);
+  assert.equal(many.more, 5);
+  // One view and one rule for either shape.
+  assert.equal(
+    importViewOf({ rows: 1, added: 1, replaced: 0, rejected: [], dryRun: true }).lines[0],
+    '1 day would be added.',
+  );
+  assert.equal(
+    importViewOf({ rows: 1, added: 1, duplicates: 0, rejected: [], dryRun: true }).lines[0],
+    '1 mark would be added.',
+  );
+  assert.equal(
+    importHasEffect({ rows: 1, added: 0, replaced: 2, rejected: [], dryRun: true }),
+    true,
+    'only replacing is still a change',
+  );
+  assert.equal(
+    importHasEffect({ rows: 1, added: 0, replaced: 0, rejected: [], dryRun: true }),
+    false,
+  );
+  assert.equal(
+    importHasEffect({ rows: 1, added: 0, duplicates: 1, rejected: [], dryRun: true }),
+    false,
+  );
+  assert.equal(csvCopy('series', 'Followers').title, 'Import numbers from a CSV file');
+  assert.equal(csvCopy('marks', 'Blog').title, 'Import marks from a CSV file');
+  assert.equal(csvImportedText('series', 3), '3 numbers imported.');
+  assert.equal(csvImportedText('marks', 1), '1 mark imported.');
+});
+
+test('every sentence of a line of numbers exists in every language and none keeps a placeholder or a key', () => {
+  for (const lang of ['de', 'es', 'fr']) {
+    useLocale(lang);
+    const texts = [
+      kindText('ingest', 'series'),
+      seriesValueText(null, null),
+      latestText(line(), '2026-11-30'),
+      sourceStatus(line(), NOW).facts.join(' '),
+      sourceStatus(address(), NOW).facts.join(' '),
+      testView(
+        {
+          type: 'json_url',
+          count: 0,
+          sample: [],
+          truncated: false,
+          cap: null,
+          source: null,
+          feedTitle: null,
+          unknown: 0,
+          reading: { day: '2026-11-30', value: 1 },
+        },
+        'x',
+      ).headline,
+      pointProblems({ day: '2027-01-01', value: 'x' }, '2026-11-30').day ?? '',
+      pointProblems({ day: '2026-11-30', value: 'x' }, '2026-11-30').value ?? '',
+      pointImportView({
+        rows: 2,
+        added: 1,
+        replaced: 1,
+        rejected: [{ row: 2, issue: 'invalid_value' }],
+        dryRun: true,
+      }).lines.join(' '),
+      csvCopy('series', 'S').format,
+      errorText('json_path_missing'),
+    ];
+    for (const text of texts)
+      assert.doesNotMatch(text, /sources:|lifecycle:|\{\{/, `${lang}: ${text}`);
+    assert.notEqual(kindText('ingest', 'series'), 'Numbers pushed in or typed', lang);
+    assert.notEqual(
+      pointIssueText('invalid_value'),
+      'That is not a number. Use digits and a dot for decimals: no thousands separator and no unit.',
       lang,
     );
   }

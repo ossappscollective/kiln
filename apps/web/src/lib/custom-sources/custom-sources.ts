@@ -1,6 +1,7 @@
 /**
  * Custom sources (docs/adr/0078-custom-sources.md, docs/api/custom-sources.md): the pure view model of the "Sources" settings section, the add-source wizard, the marks manager
- * and the words of an outside event on the Lifecycle page. Marks from outside Kiln (a website followed through git, posts pushed in, a feed) are shown next to the store vitals;
+ * and the words of an outside event on the Lifecycle page. A source is marks or a line of numbers (docs/adr/0083-custom-series.md): the forms, the points, the CSV of numbers and the
+ * wording of a number with its unit are here too, so the Lifecycle chart (lib/lifecycle/outside-series.ts) and the settings say a number the same way. Marks from outside Kiln (a website followed through git, posts pushed in, a feed) are shown next to the store vitals;
  * everything in a source (its name, a mark's title and link, a feed title, a commit subject) is UNTRUSTED text: it is only ever drawn as text, and a link only after `markLink`.
  * Nothing here reads the network, the clock or the DOM. Written for the ES2017 web build.
  *
@@ -8,21 +9,30 @@
  * never keeps commit text), so a title is "read now, not stored"; an impact reading is never worded as a cause.
  */
 import {
+  addDays,
   CUSTOM_COLOURS,
   CUSTOM_LIMITS,
   CUSTOM_WINDOW_DAYS,
   type CustomColour,
   type CustomEventInfo,
+  type CustomPointVia,
+  type CustomShape,
   type CustomSourceType,
   checkConfig,
+  cleanPoint,
   compileSubjectFilter,
+  daysBetween,
   defaultWatchFor,
   type FeedConfig,
   type GitPathConfig,
+  hasTrailingWindow,
   isCustomColour,
+  type JsonUrlConfig,
   normalisePathPrefix,
+  type PointIssue,
+  parseSeriesValue,
 } from '@kiln/core';
-import { formatDay } from '../analytics/analytics.ts';
+import { formatDay, formatExact } from '../analytics/analytics.ts';
 import { timeAgo } from '../format.ts';
 import { k, t } from '../i18n/t.ts';
 import type { IconName } from '../icons.ts';
@@ -38,8 +48,8 @@ export type CustomSourceApi = {
   /** UNTRUSTED TEXT. */
   name: string;
   type: CustomSourceType;
-  shape: 'marks' | 'series';
-  config: Partial<GitPathConfig> & Partial<FeedConfig>;
+  shape: CustomShape;
+  config: Partial<GitPathConfig> & Partial<FeedConfig> & Partial<JsonUrlConfig>;
   watch: boolean;
   colour: CustomColour | null;
   /** UNTRUSTED TEXT: a lane label; null is the name. */
@@ -52,6 +62,12 @@ export type CustomSourceApi = {
   lastErrorCode: string | null;
   truncated: boolean;
   marks: { total: number; live: number };
+  /** A series: the days with a stored point (0 for marks). */
+  points: number;
+  /** A series: its newest stored point; null for marks and for a series with none. */
+  latest: { day: string; value: number } | null;
+  /** UNTRUSTED TEXT: the short unit of a series (at most 16 characters); null for none. */
+  unit: string | null;
   next: { mode: 'full' | 'window' | 'none'; from: string | null };
   createdAt: number;
   updatedAt: number;
@@ -91,12 +107,36 @@ export type CustomTestApi = {
   source: 'clone' | 'github' | null;
   feedTitle: string | null;
   unknown: number;
+  /** `json_url`: the number the address gave now and the day a sync would store it on; null for the other types. */
+  reading?: { day: string; value: number } | null | undefined;
 };
 
 export type CustomImportApi = {
   rows: number;
   added: number;
   duplicates: number;
+  rejected: { row: number; issue: string }[];
+  dryRun: boolean;
+};
+
+export type CustomPointApi = {
+  day: string;
+  value: number;
+  via: CustomPointVia;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type CustomPointsApi = {
+  points: CustomPointApi[];
+  total: number;
+  latest: CustomPointApi | null;
+};
+
+export type CustomPointImportApi = {
+  rows: number;
+  added: number;
+  replaced: number;
   rejected: { row: number; issue: string }[];
   dryRun: boolean;
 };
@@ -113,6 +153,10 @@ export type CustomMarkInput = {
 export type CustomSourceBody = {
   name: string;
   type: CustomSourceType;
+  /** `series` for a numeric line; omitted for marks. */
+  shape?: CustomShape;
+  /** A series only. */
+  unit?: string | null;
   config: Record<string, unknown>;
   watch?: boolean;
   colour?: CustomColour | null;
@@ -120,7 +164,7 @@ export type CustomSourceBody = {
   enabled?: boolean;
   windowDays?: number;
 };
-export type CustomSourcePatch = Partial<Omit<CustomSourceBody, 'type'>>;
+export type CustomSourcePatch = Partial<Omit<CustomSourceBody, 'type' | 'shape'>>;
 
 // ---------------------------------------------------------------------------------------------
 // Types and colours
@@ -144,6 +188,20 @@ const typeKeys: Record<CustomSourceType, string> = {
 };
 export const typeText = (type: CustomSourceType): string => t(typeKeys[type]);
 
+/** The two ways a line of numbers comes in: pushed (a webhook, typed by hand, a CSV file) or read from a public JSON address. */
+export const SERIES_TYPES: readonly CustomSourceType[] = ['ingest', 'json_url'];
+
+/** Is the source a line of numbers (a series) rather than dated marks? */
+export const isSeries = (s: Pick<CustomSourceApi, 'shape'>): boolean => s.shape === 'series';
+
+/** The name of a type in a shape: a pushed line is "Numbers pushed in or typed", not the marks' "Pushed in or typed". */
+export const kindText = (type: CustomSourceType, shape: CustomShape): string =>
+  shape === 'series' && type === 'ingest' ? t('sources:series.typePushed') : typeText(type);
+
+/** What a type does in a shape, in a sentence. */
+export const kindHint = (type: CustomSourceType, shape: CustomShape): string =>
+  shape === 'series' && type === 'ingest' ? t('sources:series.typePushedHint') : typeHint(type);
+
 const typeHintKeys: Record<CustomSourceType, string> = {
   git_path: k('sources:type.gitPathHint'),
   ingest: k('sources:type.ingestHint'),
@@ -159,6 +217,10 @@ export const typeIcons: Record<CustomSourceType, IconName> = {
   feed: 'globe',
   json_url: 'globe',
 };
+
+/** The icon of a type in a shape: a pushed line of numbers is a chart, not the marks' arrow. */
+export const kindIcon = (type: CustomSourceType, shape: CustomShape): IconName =>
+  shape === 'series' && type === 'ingest' ? 'activity' : typeIcons[type];
 
 /** The name of the CSS variable (styles/theme.css `--src1` to `--src6`) of a colour token. */
 export const colourVar = (c: CustomColour): string => `var(--src${CUSTOM_COLOURS.indexOf(c) + 1})`;
@@ -182,6 +244,37 @@ const colourKeys: Record<CustomColour, string> = {
 };
 /** The name of a colour for the picker: the colour is never the only carrier. */
 export const colourText = (c: CustomColour): string => t(colourKeys[c]);
+
+// ---------------------------------------------------------------------------------------------
+// The numbers of a line
+
+/**
+ * A number of a line in its unit: "1,204 followers". `null` is "No number", never 0. The unit is UNTRUSTED TEXT (at most 16 characters): it is only ever joined to the number
+ * as text, and every screen draws it as text.
+ */
+export function seriesValueText(value: number | null, unit: string | null | undefined): string {
+  if (value === null) return t('lifecycle:value.none');
+  const text = formatExact('count', value);
+  return unit ? `${text}\u00a0${unit}` : text;
+}
+
+/** How long ago a day was, in words, from the UTC day `today`: "today", "yesterday", "3 days ago". A day after today (a clock apart) reads as today. */
+export function daysAgoText(day: string, today: string): string {
+  const n = Math.max(0, daysBetween(day, today));
+  if (n === 0) return t('sources:series.today');
+  if (n === 1) return t('sources:series.yesterday');
+  return t('sources:series.daysAgo', { count: n });
+}
+
+/** "Newest number: 1,204 followers on 4 Dec 2026 (3 days ago)", or that the line has none yet. */
+export function latestText(s: Pick<CustomSourceApi, 'latest' | 'unit'>, today: string): string {
+  if (!s.latest) return t('sources:series.noLatest');
+  return t('sources:series.latest', {
+    value: seriesValueText(s.latest.value, s.unit),
+    date: formatDay(s.latest.day, true),
+    ago: daysAgoText(s.latest.day, today),
+  });
+}
 
 // ---------------------------------------------------------------------------------------------
 // Links
@@ -268,8 +361,10 @@ export function nextReadText(s: Pick<CustomSourceApi, 'next' | 'enabled' | 'poll
 }
 
 /** "Cut at 5,000 commits" for a git source, "Cut at 200 items" for a feed. */
-export function cutText(s: Pick<CustomSourceApi, 'type' | 'truncated'>): string | null {
+export function cutText(s: Pick<CustomSourceApi, 'type' | 'truncated' | 'shape'>): string | null {
   if (!s.truncated) return null;
+  if (s.shape === 'series')
+    return t('sources:status.cutSeries', { count: CUSTOM_LIMITS.pointsPerSource });
   return s.type === 'feed'
     ? t('sources:status.cutFeed', { count: CUSTOM_LIMITS.feedItems })
     : t('sources:status.cutGit', { count: CUSTOM_LIMITS.gitFirstCommits });
@@ -281,16 +376,25 @@ export const windowText = (days: number): string =>
 
 export function sourceStatus(s: CustomSourceApi, now: number): SourceStatusView {
   const facts: string[] = [];
-  const marksText = t('sources:status.marks', { count: s.marks.live });
-  const hidden = s.marks.total - s.marks.live;
-  facts.push(
-    hidden > 0 ? t('sources:status.marksHidden', { marks: marksText, count: hidden }) : marksText,
-  );
-  if (s.polled) {
-    facts.push(lastReadText(s, now));
-    facts.push(windowText(s.windowDays));
+  if (isSeries(s)) {
+    // A line of numbers: the days it holds and the newest number. A read of a JSON address writes only today's number, so there is no window and no "next read starts from".
+    facts.push(t('sources:status.points', { count: s.points }));
+    if (s.polled) {
+      facts.push(lastReadText(s, now));
+      facts.push(s.enabled ? t('sources:status.todayOnly') : t('sources:status.nextOff'));
+    } else facts.push(t('sources:status.nextPushedSeries'));
+  } else {
+    const marksText = t('sources:status.marks', { count: s.marks.live });
+    const hidden = s.marks.total - s.marks.live;
+    facts.push(
+      hidden > 0 ? t('sources:status.marksHidden', { marks: marksText, count: hidden }) : marksText,
+    );
+    if (s.polled) {
+      facts.push(lastReadText(s, now));
+      facts.push(windowText(s.windowDays));
+    }
+    facts.push(nextReadText(s));
   }
-  facts.push(nextReadText(s));
   const failing = s.polled && s.enabled && s.lastErrorCode !== null;
   let label: string;
   let tone: StatusTone;
@@ -332,7 +436,13 @@ export const watchDefaultText = (type: CustomSourceType): string =>
 
 export type SourceForm = {
   type: CustomSourceType;
+  /** `series`: a line of numbers (a name, a unit, a colour and where the numbers come from); `marks`: dated events. */
+  shape: CustomShape;
   name: string;
+  /** series: the short unit shown next to a number ("followers"); empty is none. */
+  unit: string;
+  /** json_url: the dot path of the one number to read (`data.followers_count`). */
+  path: string;
   /** A lane label; empty is the name. */
   lane: string;
   /** Empty: automatic by place. */
@@ -346,17 +456,20 @@ export type SourceForm = {
   paths: string[];
   branch: string;
   subjectFilter: string;
-  /** feed: https address. */
+  /** feed and json_url: https address. */
   url: string;
 };
 
-export function emptyForm(type: CustomSourceType): SourceForm {
+export function emptyForm(type: CustomSourceType, shape: CustomShape = 'marks'): SourceForm {
   return {
     type,
+    shape,
     name: '',
+    unit: '',
+    path: '',
     lane: '',
     colour: '',
-    watch: defaultWatchFor(type),
+    watch: defaultWatchFor(type, shape),
     windowDays: String(CUSTOM_WINDOW_DAYS[type]),
     repositoryId: '',
     paths: [''],
@@ -369,7 +482,10 @@ export function emptyForm(type: CustomSourceType): SourceForm {
 export function formFromSource(s: CustomSourceApi): SourceForm {
   return {
     type: s.type,
+    shape: s.shape,
     name: s.name,
+    unit: s.unit ?? '',
+    path: s.config.path ?? '',
     lane: s.lane ?? '',
     colour: s.colour ?? '',
     watch: s.watch,
@@ -389,6 +505,7 @@ export const pathRows = (form: Pick<SourceForm, 'paths'>): string[] =>
 /** The `config` of a form as the API takes it. */
 export function configOf(form: SourceForm): Record<string, unknown> {
   if (form.type === 'feed') return { url: form.url.trim() };
+  if (form.type === 'json_url') return { url: form.url.trim(), path: form.path.trim() };
   if (form.type === 'git_path')
     return {
       repositoryId: form.repositoryId === '' ? null : form.repositoryId,
@@ -411,6 +528,8 @@ const problemKeys: Record<string, string> = {
   paths_or_filter_needed: k('sources:problem.pathsOrFilter'),
   invalid_branch: k('sources:problem.invalidBranch'),
   invalid_url: k('sources:problem.invalidUrl'),
+  invalid_json_path: k('sources:problem.invalidJsonPath'),
+  unit_too_long: k('sources:problem.unitTooLong'),
   url_has_credentials: k('sources:problem.urlHasCredentials'),
   invalid_repository: k('sources:problem.invalidRepository'),
 };
@@ -434,7 +553,9 @@ export function formProblems(form: SourceForm): FormProblems {
   if (name === '') out.name = problemText('name_required');
   else if (name.length > CUSTOM_LIMITS.name) out.name = problemText('name_too_long');
   if (form.lane.trim().length > CUSTOM_LIMITS.name) out.lane = problemText('lane_too_long');
-  if (form.type !== 'ingest') {
+  if (form.shape === 'series' && form.unit.trim().length > CUSTOM_LIMITS.unit)
+    out.unit = problemText('unit_too_long');
+  if (hasTrailingWindow(form.type)) {
     const days = form.windowDays.trim() === '' ? null : Number(form.windowDays);
     if (days !== null && !(Number.isInteger(days) && days >= 0 && days <= 30))
       out.windowDays = problemText('window_invalid');
@@ -470,6 +591,16 @@ export const windowOf = (form: SourceForm): number => {
 
 /** The body of `POST .../custom-sources`. */
 export function createBody(form: SourceForm): CustomSourceBody {
+  // A line of numbers has no watch, no lane and no window: it is context, never an event (docs/adr/0083-custom-series.md), so none of them is sent.
+  if (form.shape === 'series')
+    return {
+      name: form.name.trim(),
+      type: form.type,
+      shape: 'series',
+      config: configOf(form),
+      unit: form.unit.trim() === '' ? null : form.unit.trim(),
+      colour: form.colour === '' ? null : form.colour,
+    };
   return {
     name: form.name.trim(),
     type: form.type,
@@ -477,7 +608,7 @@ export function createBody(form: SourceForm): CustomSourceBody {
     watch: form.watch,
     colour: form.colour === '' ? null : form.colour,
     lane: form.lane.trim() === '' ? null : form.lane.trim(),
-    ...(form.type === 'ingest' ? {} : { windowDays: windowOf(form) }),
+    ...(hasTrailingWindow(form.type) ? { windowDays: windowOf(form) } : {}),
   };
 }
 
@@ -488,8 +619,8 @@ export const testReady = (form: SourceForm): boolean =>
 /** The body of a dry run: the type and its config. */
 export const testBody = (
   form: SourceForm,
-): { type: 'git_path' | 'feed'; config: Record<string, unknown> } => ({
-  type: form.type === 'feed' ? 'feed' : 'git_path',
+): { type: 'git_path' | 'feed' | 'json_url'; config: Record<string, unknown> } => ({
+  type: form.type === 'feed' ? 'feed' : form.type === 'json_url' ? 'json_url' : 'git_path',
   config: configOf(form),
 });
 
@@ -501,8 +632,11 @@ export function patchBody(form: SourceForm, source: CustomSourceApi): CustomSour
   if (form.lane.trim() !== was.lane.trim())
     out.lane = form.lane.trim() === '' ? null : form.lane.trim();
   if (form.colour !== was.colour) out.colour = form.colour === '' ? null : form.colour;
-  if (form.watch !== was.watch) out.watch = form.watch;
-  if (source.type !== 'ingest' && windowOf(form) !== source.windowDays)
+  if (source.shape === 'series') {
+    if (form.unit.trim() !== was.unit.trim())
+      out.unit = form.unit.trim() === '' ? null : form.unit.trim();
+  } else if (form.watch !== was.watch) out.watch = form.watch;
+  if (hasTrailingWindow(source.type) && windowOf(form) !== source.windowDays)
     out.windowDays = windowOf(form);
   if (JSON.stringify(configOf(form)) !== JSON.stringify(configOf(was))) out.config = configOf(form);
   return out;
@@ -541,8 +675,22 @@ export type TestView = {
   rows: { day: string; title: string; url: string | null; ref: string }[];
 };
 
-/** The dry run in words: how many marks a first read would store, the newest few, and the notes. Nothing was stored. */
-export function testView(r: CustomTestApi): TestView {
+/**
+ * The dry run in words: how many marks a first read would store, the newest few, and the notes. Nothing was stored. A JSON address gives ONE number: the headline says which
+ * (with the unit of the form) and the note says that only today's value is ever written.
+ */
+export function testView(r: CustomTestApi, unit: string | null = null): TestView {
+  if (r.type === 'json_url')
+    return {
+      headline: r.reading
+        ? t('sources:test.reading', {
+            value: seriesValueText(r.reading.value, unit),
+            date: formatDay(r.reading.day, true),
+          })
+        : t('sources:test.noReading'),
+      notes: r.reading ? [t('sources:test.readingNote')] : [],
+      rows: [],
+    };
   const notes: string[] = [];
   if (r.truncated && r.cap !== null) notes.push(t('sources:test.cut', { count: r.cap }));
   if (r.source === 'github') notes.push(t('sources:test.fromGithub'));
@@ -578,6 +726,10 @@ export const testFailureText = (body: Record<string, unknown> | undefined): stri
 export const isHasMarks = (e: { status: number; code: string }): boolean =>
   e.status === 409 && e.code === 'has_marks';
 
+/** The same for a line of numbers: `409 has_points` (a day already past cannot be read again, not even from a JSON address). */
+export const isHasPoints = (e: { status: number; code: string }): boolean =>
+  e.status === 409 && e.code === 'has_points';
+
 // ---------------------------------------------------------------------------------------------
 // The ingest recipe
 
@@ -599,6 +751,21 @@ export function ingestCurl(url: string, today: string): string {
     kind: 'post',
     externalId: 'post-1',
   });
+  return `curl -X POST "${url}" \\\n  -H "Authorization: Bearer $KILN_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d '${body}'`;
+}
+
+/** The address a tool pushes the numbers of a line to (the same narrow scope as marks: `marks.ingest`). */
+export const pointsUrl = (
+  origin: string,
+  workspaceId: string,
+  appId: string,
+  sourceId: string,
+): string =>
+  `${origin.replace(/\/+$/, '')}/api/workspaces/${encodeURIComponent(workspaceId)}/apps/${encodeURIComponent(appId)}/custom-sources/${encodeURIComponent(sourceId)}/points`;
+
+/** A call to paste that pushes today's number. The token is a placeholder: the real one is made on the API tokens page and is never shown here. */
+export function pointsCurl(url: string, today: string): string {
+  const body = JSON.stringify({ day: today, value: 1204 });
   return `curl -X POST "${url}" \\\n  -H "Authorization: Bearer $KILN_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d '${body}'`;
 }
 
@@ -625,9 +792,9 @@ export function markTitle(m: Pick<CustomMarkApi, 'title' | 'via'>): string {
   return m.via === 'git' ? t('sources:mark.gitNoTitle') : t('sources:mark.noTitle');
 }
 
-/** The sources that take marks by hand: pushed in, and on. */
+/** The sources that take marks by hand: pushed in, marks (never a line of numbers), and on. */
 export const pushedSources = (list: readonly CustomSourceApi[]): CustomSourceApi[] =>
-  list.filter((s) => s.type === 'ingest' && s.enabled);
+  list.filter((s) => s.type === 'ingest' && s.shape !== 'series' && s.enabled);
 
 /** Only an ingest mark is edited; any mark is hidden or brought back. */
 export const markEditable = (
@@ -757,6 +924,187 @@ export function importView(r: CustomImportApi): ImportView {
 
 /** A file is too big for the server before it is sent (256 KiB). */
 export const csvTooLarge = (text: string): boolean => text.length > CUSTOM_LIMITS.csvBytes;
+
+// ---------------------------------------------------------------------------------------------
+// The points of a line (docs/adr/0083-custom-series.md): one number a day, typed, pushed, imported or read from an address
+
+const pointViaKeys: Record<CustomPointVia, string> = {
+  ingest: k('sources:pointVia.ingest'),
+  manual: k('sources:pointVia.manual'),
+  csv: k('sources:pointVia.csv'),
+  poll: k('sources:pointVia.poll'),
+};
+/** How a day's number came: "Pushed in", "Typed by hand", "A file", "Read from the address". */
+export const pointViaText = (via: string): string =>
+  Object.hasOwn(pointViaKeys, via) ? t(pointViaKeys[via as CustomPointVia]) : via;
+
+/** Days of numbers one read of the points list asks for, and so how far "Show earlier days" goes back each time. */
+export const POINTS_DAYS = 120;
+
+/** The first day of the points list after `pages` pages of `POINTS_DAYS` days back from `today` (the list always reaches today). */
+export const pointsFrom = (today: string, pages: number): string =>
+  addDays(today, -(POINTS_DAYS * Math.max(1, pages) - 1));
+
+export type PointRow = {
+  day: string;
+  dayText: string;
+  value: string;
+  via: string;
+  point: CustomPointApi;
+};
+
+/** The rows of the points list, newest day first, each number in the unit of its line. */
+export function pointRows(points: readonly CustomPointApi[], unit: string | null): PointRow[] {
+  return points
+    .map((p) => ({
+      day: p.day,
+      dayText: formatDay(p.day, true),
+      value: seriesValueText(p.value, unit),
+      via: pointViaText(p.via),
+      point: p,
+    }))
+    .reverse();
+}
+
+export type PointForm = { day: string; value: string };
+export const emptyPointForm = (today: string): PointForm => ({ day: today, value: '' });
+export const pointFormOf = (p: Pick<CustomPointApi, 'day' | 'value'>): PointForm => ({
+  day: p.day,
+  value: String(p.value),
+});
+
+const pointProblemKeys: Record<PointIssue, string> = {
+  day_required: k('sources:pointProblem.dayRequired'),
+  invalid_day: k('sources:pointProblem.invalidDay'),
+  value_required: k('sources:pointProblem.valueRequired'),
+  invalid_value: k('sources:pointProblem.invalidValue'),
+};
+/** The sentence of a point problem (the server's `issues[0].message` or ours); an unknown one is the generic one. */
+export const pointIssueText = (issue: string): string =>
+  t(
+    Object.hasOwn(pointProblemKeys, issue)
+      ? pointProblemKeys[issue as PointIssue]
+      : k('sources:pointProblem.invalid'),
+  );
+
+/**
+ * Checks a point form with the core's own rule (the one the server runs: a day from 2000-01-01 up to TODAY, a finite number or a numeric string up to 1e15), so a problem
+ * shows before the request. Problems are by field (`day`, `value`), as sentences of ours.
+ */
+const pointField = (issue: PointIssue): 'day' | 'value' =>
+  issue === 'day_required' || issue === 'invalid_day' ? 'day' : 'value';
+
+export function pointProblems(form: PointForm, today: string): Record<string, string> {
+  const checked = cleanPoint({ day: form.day, value: form.value.trim() }, today);
+  return checked.ok ? {} : { [pointField(checked.issue)]: pointIssueText(checked.issue) };
+}
+
+/** The point a valid form says, with the number parsed (a dot for decimals; no thousands separator, no unit), or null when the form is not valid. */
+export function pointBody(form: PointForm, today: string): { day: string; value: number } | null {
+  const checked = cleanPoint({ day: form.day, value: form.value.trim() }, today);
+  return checked.ok ? checked.point : null;
+}
+
+/** Is a typed value a number the server takes? Used to say so while typing. */
+export const valueOk = (text: string): boolean => parseSeriesValue(text.trim()) !== null;
+
+/** The server's `invalid_request` issues of a point (`issues[0].message`) as the problems of the form: `pointInvalidDay` and the like. */
+const pointServerKeys: Record<string, PointIssue> = {
+  pointDayRequired: 'day_required',
+  pointInvalidDay: 'invalid_day',
+  valueRequired: 'value_required',
+  invalidValue: 'invalid_value',
+};
+export function pointServerProblems(
+  body: Record<string, unknown> | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const issues = body?.issues;
+  if (!Array.isArray(issues)) return out;
+  for (const raw of issues) {
+    if (typeof raw !== 'object' || raw === null) continue;
+    const message = (raw as { message?: unknown }).message;
+    if (typeof message !== 'string' || !Object.hasOwn(pointServerKeys, message)) continue;
+    const issue = pointServerKeys[message] as PointIssue;
+    const field = pointField(issue);
+    if (out[field] === undefined) out[field] = pointIssueText(issue);
+  }
+  return out;
+}
+
+const pointCsvIssueKeys: Record<string, string> = {
+  day_required: k('sources:pcsv.issue.dayRequired'),
+  invalid_day: k('sources:pcsv.issue.invalidDay'),
+  value_required: k('sources:pcsv.issue.valueRequired'),
+  invalid_value: k('sources:pcsv.issue.invalidValue'),
+};
+/** The sentence of a rejected row of a file of points. */
+export const pointCsvIssueText = (issue: string): string =>
+  t(
+    Object.hasOwn(pointCsvIssueKeys, issue)
+      ? (pointCsvIssueKeys[issue] as string)
+      : k('sources:csv.issue.other'),
+  );
+
+/**
+ * The result of an import of points or its dry run in words. Unlike the marks file, a dry run of points says exactly what a real import would do: how many new days, how many
+ * days that already have a number would be replaced, and each rejected line with its sentence.
+ */
+export function pointImportView(r: CustomPointImportApi): ImportView {
+  const lines = [
+    t(r.dryRun ? k('sources:pcsv.wouldAdd') : k('sources:pcsv.added'), { count: r.added }),
+  ];
+  if (r.replaced > 0)
+    lines.push(
+      t(r.dryRun ? k('sources:pcsv.wouldReplace') : k('sources:pcsv.replaced'), {
+        count: r.replaced,
+      }),
+    );
+  if (r.rejected.length > 0) lines.push(t('sources:csv.rejected', { count: r.rejected.length }));
+  return {
+    headline: t(r.dryRun ? k('sources:csv.checked') : k('sources:csv.done'), { count: r.rows }),
+    lines,
+    issues: r.rejected.slice(0, CSV_ISSUES_SHOWN).map((x) => ({
+      line: x.row,
+      text: t('sources:csv.line', { line: x.row, issue: pointCsvIssueText(x.issue) }),
+    })),
+    more: Math.max(0, r.rejected.length - CSV_ISSUES_SHOWN),
+  };
+}
+
+/** What a check or an import of a file answered: marks have `duplicates`, numbers have `replaced`. */
+export type CustomImportOutcome = CustomImportApi | CustomPointImportApi;
+
+/** The result of a check or an import in words, whichever shape answered. */
+export const importViewOf = (r: CustomImportOutcome): ImportView =>
+  'replaced' in r ? pointImportView(r) : importView(r);
+
+/** Would a real import change anything (new days or marks, or days whose number would be replaced)? An import with nothing to do is not offered. */
+export const importHasEffect = (r: CustomImportOutcome): boolean =>
+  r.added > 0 || ('replaced' in r && r.replaced > 0);
+
+export type CsvCopy = { title: string; description: string; format: string; placeholder: string };
+
+/** The words of the import dialog for a shape: marks (a title and a day) or a line of numbers (a day and a value). */
+export function csvCopy(shape: CustomShape, source: string): CsvCopy {
+  return shape === 'series'
+    ? {
+        title: t('sources:pcsv.title'),
+        description: t('sources:pcsv.description', { source }),
+        format: t('sources:pcsv.format'),
+        placeholder: t('sources:pcsv.placeholder'),
+      }
+    : {
+        title: t('sources:csv.title'),
+        description: t('sources:csv.description', { source }),
+        format: t('sources:csv.format'),
+        placeholder: t('sources:csv.placeholder'),
+      };
+}
+
+/** "3 marks imported" or "3 numbers imported". */
+export const csvImportedText = (shape: CustomShape, count: number): string =>
+  shape === 'series' ? t('sources:pcsv.imported', { count }) : t('sources:csv.imported', { count });
 
 // ---------------------------------------------------------------------------------------------
 // An outside event on the Lifecycle page

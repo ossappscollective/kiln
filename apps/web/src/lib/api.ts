@@ -123,6 +123,9 @@ import type {
   CustomMarkApi,
   CustomMarkInput,
   CustomMarksApi,
+  CustomPointApi,
+  CustomPointImportApi,
+  CustomPointsApi,
   CustomSourceApi,
   CustomSourceBody,
   CustomSourcePatch,
@@ -3328,15 +3331,15 @@ export function createApi(options: ApiOptions = {}) {
       sourceId: string,
       deleteMarks = false,
     ) =>
-      request<{ deleted: boolean; deletedMarks: number }>(
+      request<{ deleted: boolean; deletedMarks: number; deletedPoints: number }>(
         'DELETE',
         `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}${deleteMarks ? '?deleteMarks=true' : ''}`,
       ),
-    /** A dry run of a git or feed source: what a first read would store. Nothing is written. */
+    /** A dry run of a git, feed or JSON address source: what a first read would store (for an address, the one number it gives now). Nothing is written. */
     testCustomSource: (
       workspaceId: string,
       appId: string,
-      body: { type: 'git_path' | 'feed'; config: Record<string, unknown> },
+      body: { type: 'git_path' | 'feed' | 'json_url'; config: Record<string, unknown> },
     ) => request<CustomTestApi>('POST', `${customSourcesPath(workspaceId, appId)}/test`, body),
     /** Queues a forced read from the start: the one way past the trailing window. */
     refreshCustomSource: (workspaceId: string, appId: string, sourceId: string) =>
@@ -3417,6 +3420,55 @@ export function createApi(options: ApiOptions = {}) {
         'POST',
         `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/ingest`,
         marks.length === 1 ? marks[0] : { marks },
+      ),
+    // The points of a numeric line (docs/api/custom-sources.md, docs/adr/0083-custom-series.md): one number a day. Reading needs `analytics.read`; typing, correcting, deleting and
+    // importing needs `sources.write`. Pushing points (`POST .../points`) is for tools with a `marks.ingest` token; no screen calls it. A day with no point is absent (a gap), never zero.
+    customPoints: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      query: { from?: string; to?: string } = {},
+    ) => {
+      const q = [
+        query.from ? `from=${encodeURIComponent(query.from)}` : '',
+        query.to ? `to=${encodeURIComponent(query.to)}` : '',
+      ].filter((x) => x !== '');
+      return request<CustomPointsApi>(
+        'GET',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/points${q.length > 0 ? `?${q.join('&')}` : ''}`,
+      );
+    },
+    /** Creates the day or corrects it (a past day may be edited by hand). */
+    setCustomPoint: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      day: string,
+      value: number,
+    ) =>
+      request<{ point: CustomPointApi; replaced: boolean }>(
+        'PUT',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/points/${encodeURIComponent(day)}`,
+        { value },
+      ),
+    /** Deletes the point of a day for good (a hard delete: it can be added again); the day becomes a gap. */
+    deleteCustomPoint: (workspaceId: string, appId: string, sourceId: string, day: string) =>
+      request<{ deleted: boolean }>(
+        'DELETE',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/points/${encodeURIComponent(day)}`,
+      ),
+    /** A dry run (`dryRun: true`) stores nothing and says exactly what a real import would add and replace. */
+    importCustomPoints: (
+      workspaceId: string,
+      appId: string,
+      sourceId: string,
+      csv: string,
+      dryRun: boolean,
+    ) =>
+      request<CustomPointImportApi>(
+        'POST',
+        `${customSourcesPath(workspaceId, appId)}/${encodeURIComponent(sourceId)}/points/csv`,
+        { csv, dryRun },
       ),
     // Release links and the commits of a release (docs/api/release-links.md): the tags are read from the local clone, GitHub as the fall back; the
     // commits are read when asked and never stored. Reading needs `apps.read`, confirming, fixing and removing a link `apps.write`.

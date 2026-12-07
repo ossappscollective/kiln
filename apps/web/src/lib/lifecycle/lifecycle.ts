@@ -11,7 +11,12 @@
  * never read as good by default.
  */
 
-import type { CustomColour, CustomSourceType, TrackerCapabilities } from '@kiln/core';
+import type {
+  CustomColour,
+  CustomSeriesApi,
+  CustomSourceType,
+  TrackerCapabilities,
+} from '@kiln/core';
 import {
   addDays,
   type ImpactCaveat,
@@ -135,6 +140,11 @@ export type LifecycleApi = {
   to: string;
   days: number;
   series: LifecycleSeriesApi[];
+  /**
+   * The numeric lines of the app's outside series sources (docs/adr/0083-custom-series.md), on the same day axis as `series[].points`. NEVER inside `series` (the closed list of
+   * vitals Kiln measures): they are drawn next to the vitals and never merged with one (lib/lifecycle/outside-series.ts). Absent from a server that does not have them.
+   */
+  customSeries?: CustomSeriesApi[] | undefined;
   missing: { id: LifecycleMetricId; reason: 'no_data' | 'source_not_connected' }[];
   setup: string[];
   events: LifecycleEventApi[];
@@ -362,7 +372,7 @@ export function ticksFor(lo: number, hi: number, step = niceStep(hi - lo)): numb
 
 export type Domain = { lo: number; hi: number; ticks: number[] };
 
-function domainOf(all: Values, include: number[], padShare = 0.06): Domain {
+export function domainOf(all: Values, include: number[], padShare = 0.06): Domain {
   const a = present(all).concat(include);
   let lo = Math.min(...a);
   let hi = Math.max(...a);
@@ -418,7 +428,13 @@ const realOf = (s: LifecycleSeriesApi): (number | null)[] => s.points.map((p) =>
  */
 export function oneChart(
   api: Pick<LifecycleApi, 'series'>,
-  options: { shown: ReadonlySet<LifecycleMetricId>; scale: Scale; average: boolean },
+  options: {
+    shown: ReadonlySet<LifecycleMetricId>;
+    scale: Scale;
+    average: boolean;
+    /** Lines of outside series already on this scale (lib/lifecycle/outside-series.ts): they share the axis, so the domain holds their days too. */
+    outside?: readonly Values[] | undefined;
+  },
 ): OneChart {
   const lines: Line[] = [];
   for (const s of api.series) {
@@ -439,6 +455,7 @@ export function oneChart(
   const include = options.scale === 'sigma' ? [-1, 1] : [90, 110];
   const all: (number | null)[] = [];
   for (const l of lines) for (const v of l.values) all.push(v);
+  for (const values of options.outside ?? []) for (const v of values) all.push(v);
   return {
     dates: datesOf(api),
     lines,
@@ -454,6 +471,16 @@ export type Panel = Line & { domain: Domain; split: SplitLine[] };
 
 /** The dash patterns of the version split, in order of the version's rank: the palette keeps its five hues, so the lines differ by pattern and by label. */
 export const SPLIT_DASHES: readonly string[] = ['2 3', '8 3 2 3', '1 4', '10 4'];
+
+/** The y domain of a stacked panel over its values: a count starts at or near zero (`zeroBased`), a rating, a rate or an outside number follows its data. */
+export function panelDomain(a: readonly number[], zeroBased: boolean): Domain {
+  let lo = Math.min(...a);
+  let hi = Math.max(...a);
+  const pad = (hi - lo) * 0.12 || Math.max(Math.abs(hi) * 0.05, 1e-6);
+  lo = zeroBased ? Math.max(0, lo - pad * 2) : lo - pad;
+  hi += pad;
+  return { lo, hi, ticks: ticksFor(lo, hi, niceStep((hi - lo) * 1.2)) };
+}
 
 /** The stacked layout: one panel per vital with its own y axis in real units. Counts start at or near zero; a rating or a rate follows its data. */
 export function stackedPanels(
@@ -480,17 +507,12 @@ export function stackedPanels(
         : [];
     // The domain holds the split too, so a version that does worse than the total is not drawn outside the panel.
     for (const line of split) for (const v of present(line.values)) a.push(v);
-    let lo = Math.min(...a);
-    let hi = Math.max(...a);
-    const pad = (hi - lo) * 0.12 || Math.max(Math.abs(hi) * 0.05, 1e-6);
-    lo = s.unit === 'count' ? Math.max(0, lo - pad * 2) : lo - pad;
-    hi += pad;
     out.push({
       id: s.id,
       color: metricColor[s.id],
       values: real,
       real,
-      domain: { lo, hi, ticks: ticksFor(lo, hi, niceStep((hi - lo) * 1.2)) },
+      domain: panelDomain(a, s.unit === 'count'),
       provisionalFrom: provisionalFrom(s, dates),
       tracker: isTrackerMetricId(s.id),
       split,
