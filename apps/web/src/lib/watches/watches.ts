@@ -9,7 +9,7 @@
  * second cue next to the words, never the only one; the overall chip says better or worse (a vital that moved the wrong way makes it worse), the vitals say
  * higher or lower.
  */
-import type { EventLabel, TimelineEvent } from '@kiln/core';
+import { type EventLabel, lifecycleMetricDefs, type TimelineEvent } from '@kiln/core';
 import { formatDay, formatExact, lagText, sourceLabel } from '../analytics/analytics.ts';
 import { customWatchText } from '../custom-sources/custom-sources.ts';
 import { formatNumber } from '../i18n/format.ts';
@@ -218,15 +218,8 @@ export const latestCheckpoint = (w: Pick<WatchApi, 'checkpoints'>): WatchCheckpo
 // ---------------------------------------------------------------------------------------------
 // Numbers
 
-const unitOf: Record<string, 'count' | 'ratio' | 'rating'> = {
-  visits: 'count',
-  installs: 'count',
-  uninstalls: 'count',
-  crash: 'ratio',
-  rating: 'rating',
-  tracker_crash_free: 'ratio',
-  tracker_crash_events: 'count',
-};
+const unitOf: Record<string, 'count' | 'ratio' | 'rating'> = {};
+for (const d of lifecycleMetricDefs) unitOf[d.id] = d.unit;
 
 const dash = '–';
 const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '');

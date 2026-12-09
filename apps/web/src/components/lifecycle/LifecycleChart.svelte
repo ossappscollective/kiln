@@ -2,7 +2,7 @@
   LifecycleChart: the vitals of one app on one time axis, hand drawn as SVG (no chart library), with the event lane under it. Two layouts:
   "One chart" (one axis, every vital normalised: standard deviations from its own average, or an index of 100 for its first 14 days, so a rate
   and a count can share it; real values are in the tooltip) and "Stacked" (one panel per vital, its own axis in real units, one shared x axis).
-  One colour per vital in both layouts (--s1 to --s5). A line from outside Kiln (a follower count: docs/adr/0083-custom-series.md, `lines`) is its own dotted line in the colour of its
+  One colour per vital in both layouts (--s1 to --s10). A line from outside Kiln (a follower count: docs/adr/0083-custom-series.md, `lines`) is its own dotted line in the colour of its
   source (--src1 to --src6), on the same scale in the one chart and a small panel of its own in the stacked layout, never added to a vital and always named "outside Kiln"; its numbers
   are the real ones (no average). A day with no number is a gap, never a zero: the line breaks (a day alone between two gaps is a dot). The end of a line that the
   store may still change is dashed. Labels at the line ends name each vital (wide screens) and carry the direction that is bad news.

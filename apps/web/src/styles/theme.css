@@ -88,6 +88,11 @@
   --s3: #199e70;
   --s4: #c98500;
   --s5: #d55181;
+  --s6: #8a63d2;
+  --s7: #0f93ab;
+  --s8: #7d9a00;
+  --s9: #b0693a;
+  --s10: #6f84ad;
   /* Custom sources: one colour per outside source (lane markers and legend keys on the Lifecycle page), the same solids on both surfaces */
   --src1: #0c8fa6;
   --src2: #8d5fe0;
@@ -220,6 +225,11 @@
   --s3: #199e70;
   --s4: #c98500;
   --s5: #d55181;
+  --s6: #8a63d2;
+  --s7: #0f93ab;
+  --s8: #7d9a00;
+  --s9: #b0693a;
+  --s10: #6f84ad;
   /* Custom sources: one colour per outside source (lane markers and legend keys on the Lifecycle page), the same solids on both surfaces */
   --src1: #0c8fa6;
   --src2: #8d5fe0;
@@ -351,6 +361,11 @@
     --s3: #199e70;
     --s4: #c98500;
     --s5: #d55181;
+    --s6: #8a63d2;
+    --s7: #0f93ab;
+    --s8: #7d9a00;
+    --s9: #b0693a;
+    --s10: #6f84ad;
   /* Custom sources: one colour per outside source (lane markers and legend keys on the Lifecycle page), the same solids on both surfaces */
   --src1: #0c8fa6;
   --src2: #8d5fe0;
