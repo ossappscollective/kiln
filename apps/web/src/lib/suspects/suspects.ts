@@ -8,7 +8,7 @@
  * is never shown as a probability (no percent sign); what Kiln does not know is said ("no file in the stack", "users not reported", "the stack could not be read"), never a
  * zero; issue titles, commit subjects, author names and file paths are text third parties wrote: plain text here (the screens escape them), already capped by the server.
  */
-import type { LifecycleMetricId } from '@kiln/core';
+import { type LifecycleMetricId, lifecycleMetricIds } from '@kiln/core';
 import { formatDay } from '../analytics/analytics.ts';
 import { parseViewPath } from '../app-scope.ts';
 import { customLeadText, outsideText } from '../custom-sources/custom-sources.ts';
@@ -188,15 +188,7 @@ export type SuspectsApi = {
 // ---------------------------------------------------------------------------------------------
 // The address: `?suspects=<vital>` opens the panel (from the crash regression alert and the Releases page), `&version=` names the release
 
-const VITALS: readonly LifecycleMetricId[] = [
-  'visits',
-  'installs',
-  'uninstalls',
-  'crash',
-  'rating',
-  'tracker_crash_free',
-  'tracker_crash_events',
-];
+const VITALS: readonly LifecycleMetricId[] = lifecycleMetricIds;
 
 export type SuspectsParam = { vital: LifecycleMetricId; version: string | null };
 

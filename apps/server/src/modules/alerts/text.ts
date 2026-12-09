@@ -1,4 +1,4 @@
-import { type Platform, platformLabel } from '@kiln/core';
+import { lifecycleMetricIds, type Platform, platformLabel } from '@kiln/core';
 import { type Translate, translator } from '../../i18n/catalogs.ts';
 import { type Params, SOURCE_LOCALE } from '../../i18n/runtime.ts';
 import type { AlertData } from './catalog-core.ts';
@@ -193,15 +193,7 @@ function testflightSpec(f: Fmt, kind: 'feedback' | 'crash'): Spec {
 }
 
 /** The words of a watch alert (docs/adr/0077-watches.md): the lead vital, the way it moved, by how much, how many more, and whether another change fell in the same days. */
-const WATCH_VITALS = [
-  'visits',
-  'installs',
-  'uninstalls',
-  'crash',
-  'rating',
-  'tracker_crash_free',
-  'tracker_crash_events',
-];
+const WATCH_VITALS: readonly string[] = lifecycleMetricIds;
 function watchSpec(f: Fmt, key: 'verdictWorse' | 'verdictBetter'): Spec {
   const lead = text(f.d.lead);
   const vital = WATCH_VITALS.includes(lead ?? '')

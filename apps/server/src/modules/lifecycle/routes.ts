@@ -57,7 +57,7 @@ export function lifecycleRoutes(ctx: {
             {
               path: 'impact',
               message:
-                'Use a comma list of visits, installs, uninstalls, crash, rating, tracker_crash_free, tracker_crash_events.',
+                'Use a comma list of impressions, visits, tap_rate, installs, conversion, redownloads, sessions, uninstalls, crash, rating, tracker_crash_free, tracker_crash_events.',
             },
           ],
         },
@@ -83,7 +83,7 @@ export function lifecycleRoutes(ctx: {
     if (!isLifecycleMetricId(vital))
       return bad(
         'vital',
-        'Use one of visits, installs, uninstalls, crash, rating, tracker_crash_free, tracker_crash_events.',
+        'Use one of impressions, visits, tap_rate, installs, conversion, redownloads, sessions, uninstalls, crash, rating, tracker_crash_free, tracker_crash_events.',
       );
     const days = c.req.query('days');
     if (

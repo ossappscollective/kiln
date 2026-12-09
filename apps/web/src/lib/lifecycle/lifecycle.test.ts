@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { addDays, type LifecycleMetricId } from '@kiln/core';
+import { addDays, isTrackerMetricId, type LifecycleMetricId } from '@kiln/core';
 import { eventText as eventTextOf } from '../timeline/timeline.ts';
 import {
   assignRows,
@@ -23,6 +24,7 @@ import {
   meanAndSd,
   metricColor,
   metricName,
+  metricOrder,
   normalise,
   noteLines,
   oneChart,
@@ -36,6 +38,7 @@ import {
   sourceLegend,
   sourceLine,
   spreadLabels,
+  startsOff,
   stackedPanels,
   stepDay,
   tableData,
@@ -546,7 +549,7 @@ const trackerSeries = (
     latest: addDays(FROM, 29),
   });
 
-test('the tracker crash vital shares the crash hue (the palette keeps five), is drawn dashed, is named as the tracker, and never merges with the store crash line', () => {
+test('the tracker crash vital shares the crash hue, is drawn dashed, is named as the tracker, and never merges with the store crash line', () => {
   const store = series('crash', (i) => 0.01 + i * 0.0001);
   const tr = trackerSeries('tracker_crash_events', (i) => 3 + (i % 4));
   assert.equal(metricColor.tracker_crash_events, metricColor.crash);
@@ -826,4 +829,25 @@ test('the tooltip names the biggest issues of a day, only while the crash events
     'the line is hidden',
   );
   assert.deepEqual(tooltipIssues({}, '2026-12-04', on), [], 'no tracker block');
+});
+
+test('every vital has a name, a place in the order and its own solid; only the tracker shares one, and every solid is defined in both themes', () => {
+  const store = metricOrder.filter((id) => !isTrackerMetricId(id));
+  const solids = store.map((id) => metricColor[id]);
+  assert.equal(
+    new Set(solids).size,
+    store.length,
+    'one hue per store vital, the palette has room for all',
+  );
+  assert.equal(new Set(metricOrder).size, metricOrder.length);
+  for (const id of metricOrder) assert.ok(metricName({ id, estimate: false }).length > 0, id);
+  for (const id of startsOff) assert.ok(metricOrder.includes(id), id);
+  assert.equal(startsOff.has('conversion'), false, 'the headline funnel is on to start with');
+  const css = readFileSync(new URL('../../styles/theme.css', import.meta.url), 'utf8');
+  for (const solid of solids) {
+    const token = /var\((--s\d+)\)/.exec(solid)?.[1];
+    assert.ok(token, solid);
+    // The light block, the dark block and the dark-by-system block each define it.
+    assert.ok((css.match(new RegExp(`${token}: #`, 'g')) ?? []).length >= 3, token);
+  }
 });

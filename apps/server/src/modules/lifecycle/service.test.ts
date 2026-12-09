@@ -84,8 +84,10 @@ dbTest(
     const today = dateToDay(Date.now());
     const releaseDay = addDays(today, -30);
     const last = await seed(t, db, appId, 'ios', 'apple_analytics', {
+      impressions: () => 20000,
       product_page_views: () => 1000,
       downloads_first_time: (i) => (i < 30 ? 100 : 160),
+      downloads_redownload: () => 20,
       deletions: (i) => (i === 10 ? null : 5),
       // Apple sends crash numbers only on some days: the others are gaps, never zero.
       crashes: (i) => (i % 2 === 0 ? 3 : null),
@@ -115,11 +117,38 @@ dbTest(
     const body = res.body;
     assert.deepEqual(
       body.series.map((s: { id: string }) => s.id),
-      ['visits', 'installs', 'uninstalls', 'crash', 'rating'],
+      [
+        'impressions',
+        'visits',
+        'tap_rate',
+        'installs',
+        'conversion',
+        'redownloads',
+        'sessions',
+        'uninstalls',
+        'crash',
+        'rating',
+      ],
     );
     assert.deepEqual(body.missing, []);
     assert.deepEqual(body.setup, []);
     const by = (id: string) => body.series.find((s: { id: string }) => s.id === id);
+
+    // The funnel: the rates are the ratios of the stored series (the ones Insights draws), a rate is tested as one, and its lag is the later of its two parts.
+    const tap = by('tap_rate');
+    assert.equal(tap.kind, 'ratio');
+    assert.deepEqual(tap.parts, ['product_page_views', 'impressions']);
+    assert.ok(
+      tap.points.every((p: { value: number | null }) => p.value === null || p.value === 0.05),
+    );
+    const conversion = by('conversion');
+    assert.equal(conversion.kind, 'ratio');
+    assert.equal(conversion.source, 'apple_analytics');
+    assert.equal(conversion.delayDays, 3);
+    assert.ok(conversion.points.some((p: { value: number | null }) => p.value === 0.1));
+    assert.ok(conversion.points.some((p: { value: number | null }) => p.value === 0.16));
+    assert.equal(by('impressions').kind, 'count');
+    assert.equal(by('redownloads').parts[0], 'downloads_redownload');
 
     const uninstalls = by('uninstalls');
     assert.equal(uninstalls.estimate, true);
@@ -156,12 +185,19 @@ dbTest(
     const release = body.events.find((e: { kind: string }) => e.kind === 'release');
     assert.equal(release.day, releaseDay);
     assert.deepEqual(Object.keys(release.impact).sort(), [
+      'conversion',
       'crash',
+      'impressions',
       'installs',
       'rating',
+      'redownloads',
+      'sessions',
+      'tap_rate',
       'uninstalls',
       'visits',
     ]);
+    // Installs went up while page views did not: the conversion rate moved, and the rate is tested as one.
+    assert.equal(release.impact.conversion.verdict, 'higher');
     assert.equal(release.impact.installs.verdict, 'higher');
     assert.equal(release.impact.visits.verdict, 'no_clear_difference');
     assert.equal(release.impact.rating.verdict, 'not_tested', 'a level is never tested');
@@ -201,6 +237,8 @@ dbTest(
       res.body.series.map((s: { id: string }) => s.id),
       ['visits', 'installs', 'uninstalls', 'crash', 'rating'],
     );
+    // Google Play has no impressions, tap rate, redownloads or sessions: they are not a gap of its data, so they are not in `missing` either.
+    assert.deepEqual(res.body.missing, [{ id: 'conversion', reason: 'no_data' }]);
     const crash = res.body.series.find((s: { id: string }) => s.id === 'crash');
     assert.deepEqual(crash.parts, ['crash_rate']);
     assert.equal(crash.kind, 'level');
@@ -214,7 +252,11 @@ dbTest(
     const none = await t.call(t.owner, 'GET', `/apps/${other}/lifecycle`);
     assert.equal(none.status, 200);
     assert.deepEqual(none.body.series, []);
-    assert.equal(none.body.missing.length, 5);
+    assert.equal(none.body.missing.length, 6);
+    assert.equal(
+      none.body.missing.some((m: { id: string }) => m.id === 'impressions'),
+      false,
+    );
     assert.ok(
       none.body.setup.includes('analytics_not_connected') ||
         none.body.setup.includes('analytics_no_data_yet'),
@@ -270,7 +312,7 @@ dbTest('lifecycle: rights, validation and the range', async (db) => {
   assert.equal((await t.call(outsider, 'GET', `/apps/${appId}/lifecycle`)).status, 404);
   assert.equal((await t.call(t.owner, 'GET', `/apps/${appId}/lifecycle?days=9`)).status, 400);
   assert.equal(
-    (await t.call(t.owner, 'GET', `/apps/${appId}/lifecycle?impact=sessions`)).status,
+    (await t.call(t.owner, 'GET', `/apps/${appId}/lifecycle?impact=sales_units`)).status,
     400,
   );
   const long = await t.call(
