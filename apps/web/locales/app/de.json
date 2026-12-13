@@ -681,6 +681,7 @@
   "repository.noRepository": "Dieser Eintrag „{{platform}}“ hat kein Repository. Ohne Repository kann der Store-Eintrag nicht mit Dateien verglichen werden.",
   "repository.noTargets": "Keine gespeichert. Die Ordner werden aus dem Repository erkannt.",
   "repository.notScanned": "Noch nicht gescannt",
+  "repository.open": "{name} öffnen",
   "repository.projectType": "Projekttyp",
   "repository.reading": "Repository wird gelesen …",
   "repository.targets": "Ziele des Store-Eintrags",

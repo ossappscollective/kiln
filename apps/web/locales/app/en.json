@@ -681,6 +681,7 @@
   "repository.noRepository": "This {{platform}} record has no repository. Without one, the listing cannot be compared with files.",
   "repository.noTargets": "None saved. The folders are detected from the repository.",
   "repository.notScanned": "Not scanned yet",
+  "repository.open": "Open {name}",
   "repository.projectType": "Project type",
   "repository.reading": "Reading the repository…",
   "repository.targets": "Listing targets",

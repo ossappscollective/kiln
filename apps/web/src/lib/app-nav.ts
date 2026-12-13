@@ -341,6 +341,5 @@ const TITLES: Readonly<Record<AppSection, string>> = {
 /** The name of the page in the header, in the person's language. */
 export const pageTitle = (section: AppSection): string => t(TITLES[section]);
 
-/** Whether the platform control is drawn: not for an app with one platform (nothing to choose) and not on the settings page (they are about the whole app). */
-export const showsScope = (section: AppSection, platformCount: number): boolean =>
-  platformCount > 1 && section !== 'settings';
+/** Whether the platform control is drawn: not for an app with one platform (nothing to choose). Settings has it too: its sections follow the scope. */
+export const showsScope = (_section: AppSection, platformCount: number): boolean => platformCount > 1;

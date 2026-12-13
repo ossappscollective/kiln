@@ -729,6 +729,7 @@
   "repository.noRepository": "Este registro de {{platform}} no tiene repositorio. Sin uno, la ficha no se puede comparar con los archivos.",
   "repository.noTargets": "Ninguno guardado. Las carpetas se detectan a partir del repositorio.",
   "repository.notScanned": "Aún sin analizar",
+  "repository.open": "Abrir {name}",
   "repository.projectType": "Tipo de proyecto",
   "repository.reading": "Leyendo el repositorio…",
   "repository.targets": "Destinos de la ficha",

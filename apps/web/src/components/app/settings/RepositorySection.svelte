@@ -8,6 +8,7 @@
   import { type Role, can } from '@kiln/core';
   import { untrack } from 'svelte';
   import type { Api } from '../../../lib/api.ts';
+  import { requestRepositoryOpen } from '../../../lib/repository-intent.ts';
   import { links, notAvailable } from '../../../lib/app-settings.ts';
   import { platformLabel } from '../../../lib/portfolio.ts';
   import type { AppSummary, CredentialSummary, RepositorySummary, SavedListingTarget } from '../../../lib/types.ts';
@@ -127,6 +128,9 @@
               {/if}
             {/if}
           </dl>
+          <div>
+            <Button size="sm" variant="ghost" icon="git-branch" href={links.repositories} onclick={() => requestRepositoryOpen(repo.id)}>{t('app:repository.open', { name: repo.name })}</Button>
+          </div>
           <div>
             <p class="label">{t('app:repository.targets')}</p>
             {#if targets[app.repositoryId ?? ''] === undefined}
