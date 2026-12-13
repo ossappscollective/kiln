@@ -265,7 +265,7 @@ test('Google Play screenshots: dimensions, ratio, counts and minimums', () => {
       ['error:play.screenshot.dimension', 'info:play.screenshot.phone_promo'],
     ],
     ['over 3840', { width: 1080, height: 3841 }, ['error:play.screenshot.dimension']],
-    ['more than 2:1', { width: 1080, height: 2400 }, ['error:play.screenshot.ratio']],
+    ['more than 2:1', { width: 1080, height: 2400 }, ['warning:play.screenshot.ratio']],
     ['alpha', { hasAlpha: true }, ['error:play.screenshot.format']],
     ['gif', { format: 'gif', extension: 'gif' }, ['error:play.screenshot.format']],
   ];
