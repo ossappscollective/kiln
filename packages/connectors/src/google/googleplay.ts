@@ -70,6 +70,33 @@ export type GooglePlayConnectorOptions = Omit<StoreHttpOptions, 'store'> & {
   apiBase?: string;
 };
 
+/**
+ * The version in a release name. Play Console names a release `26 (1.1.01)` (version code, then version name) when nobody typed a
+ * name, and a person who promotes it to another track often types `1.1.01`: one version, two names, so two rows. The code is only taken
+ * off when it is one of the release's own codes (`1.1 (2)` with code 7 is a name somebody chose); the name is kept as sent otherwise.
+ */
+export function marketingVersionOf(
+  name: string | undefined,
+  versionCodes: readonly string[],
+): string | undefined {
+  if (name === undefined) return undefined;
+  const codeFirst = /^(\d+) \((.+)\)$/.exec(name);
+  if (
+    codeFirst?.[1] !== undefined &&
+    codeFirst[2] !== undefined &&
+    versionCodes.includes(codeFirst[1])
+  )
+    return codeFirst[2];
+  const codeLast = /^(.+) \((\d+)\)$/.exec(name);
+  if (
+    codeLast?.[1] !== undefined &&
+    codeLast[2] !== undefined &&
+    versionCodes.includes(codeLast[2])
+  )
+    return codeLast[1];
+  return name;
+}
+
 /** A release on a track, as `edits.tracks` reports it. */
 export type PlayRelease = {
   name?: string;
@@ -415,7 +442,7 @@ export class GooglePlayConnector implements StoreConnector {
           platform: 'android',
           // Play has no marketing version in the tracks API; the release name is derived from the
           // APK's versionName when unset, so use it, and the version codes when there is none.
-          versionString: release.name ?? codes,
+          versionString: marketingVersionOf(release.name, release.versionCodes) ?? codes,
           rawState: release.status ?? 'statusUnspecified',
           ...(mapped ? { lifecycleState: mapped.state } : {}),
           ...(mapped?.fraction !== undefined ? { rolloutFraction: mapped.fraction } : {}),
