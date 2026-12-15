@@ -877,7 +877,7 @@ export function sourceRows(status: AnalyticsStatus, now: number): SourceRow[] {
       icon: info.icon,
       optional: setup?.optional === true,
       message,
-      error: s.lastError ? storedErrorText(s.lastError.code) : null,
+      error: s.lastError ? storedErrorText(s.lastError.code, s.lastError.detail) : null,
       action: usable(action) ? action : null,
       alternatives,
       range:

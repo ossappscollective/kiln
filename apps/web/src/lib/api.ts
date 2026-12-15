@@ -2968,6 +2968,7 @@ export function createApi(options: ApiOptions = {}) {
           ok: boolean;
           code: string;
           message: string;
+          detail?: string;
           serviceAccountEmail?: string;
         };
       }>('POST', `${analyticsPath(workspaceId, appId)}/access-test`, { source }),

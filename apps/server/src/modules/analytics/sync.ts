@@ -193,10 +193,46 @@ export type Classified = {
   code: AnalyticsErrorCode;
   status: 409 | 422 | 429 | 502 | 504;
   transient: boolean;
+  /** What tells apart the failures one code covers (see `failureDetail`); absent when there is nothing to add. */
+  detail?: string;
 };
+
+/** A code a store names for its own error (`UNEXPECTED_ERROR`, `NOT_AUTHORIZED.x`): shape checked, so free text never gets through. */
+const STORE_CODE = /^[A-Za-z0-9_.-]{1,80}$/;
+
+/**
+ * One short line that says what the store did, for a person who sees "the store did not answer or failed": the HTTP status, the code the
+ * store named for the error and a fixed word for the failures with no status. Built from these parts only, never from the text of the
+ * error (which can hold a URL or a value the store echoed), so it is safe to store and show.
+ */
+export function failureDetail(error: unknown): string | undefined {
+  if (error instanceof SyncTimeout) return 'timed out';
+  const parts: string[] = [];
+  if (error instanceof AnalyticsError) {
+    if (error.status !== undefined) parts.push(`HTTP ${error.status}`);
+  } else if (error instanceof StoreError) {
+    if (error.status !== undefined) parts.push(`HTTP ${error.status}`);
+    const named = (error.details ?? []).find(
+      (d) => d.code !== undefined && STORE_CODE.test(d.code),
+    );
+    if (named?.code) parts.push(named.code);
+    if (error.kind === 'too_large') parts.push('file over the size limit');
+    else if (error.kind === 'network' && error.status === undefined)
+      parts.push('connection failed');
+    else if (error.kind === 'network') parts.push('connection cut off');
+    else if (parts.length === 0) parts.push(error.kind);
+  }
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+}
 
 /** Turns anything a connector throws into a code of the fixed vocabulary. Nothing of the original message is kept. */
 export function classifyAnalyticsError(error: unknown): Classified {
+  const classified = classifyCode(error);
+  const detail = failureDetail(error);
+  return detail === undefined ? classified : { ...classified, detail };
+}
+
+function classifyCode(error: unknown): Classified {
   if (error instanceof SyncTimeout) return { code: 'timeout', status: 504, transient: true };
   if (error instanceof AnalyticsError) {
     switch (error.code) {
@@ -253,7 +289,13 @@ export type SourceResult =
       dayTo: string | null;
       errorCode?: AnalyticsErrorCode;
     }
-  | { source: AnalyticsSource; status: 'failed'; errorCode: AnalyticsErrorCode; transient: boolean }
+  | {
+      source: AnalyticsSource;
+      status: 'failed';
+      errorCode: AnalyticsErrorCode;
+      transient: boolean;
+      errorDetail?: string;
+    }
   | { source: AnalyticsSource; status: 'skipped'; setup: string };
 
 export type AnalyticsSyncResult = {
@@ -1188,8 +1230,15 @@ async function run(
         now: at,
         ok: false,
         errorCode: c.code,
+        ...(c.detail ? { errorDetail: c.detail } : {}),
       }).catch(() => undefined);
-      results.push({ source, status: 'failed', errorCode: c.code, transient: c.transient });
+      results.push({
+        source,
+        status: 'failed',
+        errorCode: c.code,
+        transient: c.transient,
+        ...(c.detail ? { errorDetail: c.detail } : {}),
+      });
     } finally {
       clearTimeout(timer);
       reportAdvance();

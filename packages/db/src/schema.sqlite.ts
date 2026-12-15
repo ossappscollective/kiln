@@ -1775,6 +1775,8 @@ export const analyticsSourceState = sqliteTable(
     lastAttemptAt: integer('last_attempt_at'),
     lastOkAt: integer('last_ok_at'),
     lastErrorCode: text('last_error_code'),
+    /** The short detail of the failure (HTTP status, the code the store named). Migration 82. */
+    lastErrorDetail: text('last_error_detail'),
     oldestDay: text('oldest_day'),
     newestDay: text('newest_day'),
     updatedAt: integer('updated_at').notNull(),

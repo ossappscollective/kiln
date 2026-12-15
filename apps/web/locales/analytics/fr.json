@@ -151,6 +151,7 @@
   "error.bucketNotFound": "Google Cloud Storage ne connaît aucun bucket avec cet identifiant. Copiez-le à nouveau depuis Play Console, Télécharger les rapports, Statistiques, Copier l’URI Cloud Storage : c’est pubsite_prod_rev_ suivi du numéro de votre compte développeur.",
   "error.credentialNotFound": "L’identifiant d’accès de cette application n’existe plus.",
   "error.credentialUnreadable": "L’identifiant d’accès n’a pas pu être déchiffré. Saisissez à nouveau son secret.",
+  "error.detail": "Le store a répondu : {{detail}}.",
   "error.fileTooLarge": "Le fichier dépasse la taille maximale que ce serveur lit.",
   "error.missingColumns": "Le fichier ne contient pas les colonnes dont ce rapport a besoin.",
   "error.noRows": "Le fichier ne contient aucune ligne pour cette application et cette plateforme.",

@@ -169,7 +169,7 @@ Setup codes (`analyticsSetupCodes`): `turn_on_analytics`, `create_report_request
 
 ### Why a source fails: error classes
 
-The stored error of a source (`lastError.code`) is one code of a fixed vocabulary; the server never keeps the store's text. The classes that matter
+The stored error of a source (`lastError.code`) is one code of a fixed vocabulary; the server never keeps the store's text. `lastError.detail` (and `result.detail` of `access-test`) is an optional short line that tells apart what one code covers, for example `store_unavailable` for `HTTP 500 · UNEXPECTED_ERROR`, `connection failed` or `file over the size limit`: the HTTP status, a code the store named (upper case letters, digits, `_.-` only) and a fixed word, never the store's sentence. Absent for a failure with nothing to add and for rows written before it existed. The classes that matter
 for Sales and Play reports (see also [Troubleshooting analytics sources](../troubleshooting-analytics.md)):
 
 | Code                                   | Cause                                                                                                                                                                                                              | Fix                                                      |

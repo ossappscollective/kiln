@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { AnalyticsError, StoreError } from '@kiln/connectors';
 import { addDays } from '@kiln/core';
 import { dbTest } from '@kiln/db/testing';
-import { classifyAnalyticsError, pacificDay } from './sync.ts';
+import { classifyAnalyticsError, failureDetail, pacificDay } from './sync.ts';
 import {
   type AnalyticsBoot,
   ASC_SECRET,
@@ -37,6 +37,70 @@ test('a 4xx the store sends with no meaning of its own is store_rejected, not an
     'store_unavailable',
   );
 });
+
+test('the detail of a failure says what the store did, from safe parts only', () => {
+  const server = new StoreError('appstoreconnect', 'server', 'x', 500, [
+    { code: 'UNEXPECTED_ERROR', title: 'free text with https://x.example/?token=abc' },
+  ]);
+  assert.equal(failureDetail(server), 'HTTP 500 · UNEXPECTED_ERROR');
+  assert.equal(classifyAnalyticsError(server).detail, 'HTTP 500 · UNEXPECTED_ERROR');
+  // A code with spaces or punctuation is the store's sentence, not a code: it is dropped.
+  assert.equal(
+    failureDetail(
+      new StoreError('appstoreconnect', 'server', 'x', 502, [
+        { code: 'something went wrong: ?a=1' },
+      ]),
+    ),
+    'HTTP 502',
+  );
+  assert.equal(
+    failureDetail(new StoreError('appstoreconnect', 'network', 'x')),
+    'connection failed',
+  );
+  assert.equal(
+    failureDetail(new StoreError('appstoreconnect', 'too_large', 'x', 200)),
+    'HTTP 200 · file over the size limit',
+  );
+  assert.equal(failureDetail(new Error('boom')), undefined);
+});
+
+dbTest(
+  'a failed read keeps what the store did next to its code, in the status and in Test access; the next success clears it',
+  async (db) => {
+    const t = await bootAnalytics(db);
+    await t.enable();
+    await t.setSettings({ 'analytics.appleVendorNumber': '85123456' });
+    const id = await t.addApp('ios');
+    const day = addDays(pacificDay(t.now()), -2);
+    t.apple.sales.set(
+      day,
+      new StoreError('appstoreconnect', 'server', 'x', 500, [{ code: 'UNEXPECTED_ERROR' }]),
+    );
+    const result = (await test_(t, id, 'apple_sales')).body.result;
+    assert.deepEqual(
+      [result.ok, result.code, result.detail],
+      [false, 'store_unavailable', 'HTTP 500 · UNEXPECTED_ERROR'],
+    );
+
+    await t.call(t.owner, 'POST', `/apps/${id}/analytics/sync`);
+    const failing = async () => {
+      const status = (await t.call(t.owner, 'GET', `/apps/${id}/analytics/status`)).body;
+      return status.sources.find((s: { source: string }) => s.source === 'apple_sales').lastError;
+    };
+    const error = await failing();
+    assert.equal(error?.code, 'store_unavailable');
+    assert.equal(error?.detail, 'HTTP 500 · UNEXPECTED_ERROR');
+
+    t.apple.sales.clear();
+    await t.call(t.owner, 'POST', `/apps/${id}/analytics/sync`);
+    assert.equal(await failing(), null);
+    const [row] = await t.rows(
+      "SELECT last_error_detail FROM analytics_source_state WHERE app_id = ? AND source = 'apple_sales'",
+      [id],
+    );
+    assert.equal(row?.last_error_detail, null);
+  },
+);
 
 dbTest(
   'the vendor number is per Apple credential: another team keeps its own, the workspace number is the default',

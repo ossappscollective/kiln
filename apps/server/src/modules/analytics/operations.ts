@@ -139,7 +139,9 @@ const productSalesSchema = z.object({
       })
       .nullable(),
     lastOkAt: timestamp.nullable(),
-    lastError: z.object({ code: z.string(), message: z.string() }).nullable(),
+    lastError: z
+      .object({ code: z.string(), message: z.string(), detail: z.string().optional() })
+      .nullable(),
   }),
   products: z.array(
     z.object({
@@ -248,9 +250,11 @@ const statusSchema = z.object({
       lastAttemptAt: timestamp.nullable(),
       lastOkAt: timestamp.nullable(),
       lastError: z
-        .object({ code: z.string(), message: z.string() })
+        .object({ code: z.string(), message: z.string(), detail: z.string().optional() })
         .nullable()
-        .describe('A code of a fixed vocabulary (switch on it) and its sentence.'),
+        .describe(
+          'A code of a fixed vocabulary (switch on it) and its sentence, with the short detail of what the store did when known (for example `HTTP 500`).',
+        ),
       firstDay: day.nullable(),
       lastDay: day.nullable(),
     }),
@@ -558,6 +562,12 @@ export const analyticsOperations: Operation[] = [
             ok: z.boolean(),
             code: z.string(),
             message: z.string(),
+            detail: z
+              .string()
+              .optional()
+              .describe(
+                'What the store did, when the test failed: the HTTP status and the code it named.',
+              ),
             serviceAccountEmail: z.string().optional(),
           }),
         }),
