@@ -342,4 +342,5 @@ const TITLES: Readonly<Record<AppSection, string>> = {
 export const pageTitle = (section: AppSection): string => t(TITLES[section]);
 
 /** Whether the platform control is drawn: not for an app with one platform (nothing to choose). Settings has it too: its sections follow the scope. */
-export const showsScope = (_section: AppSection, platformCount: number): boolean => platformCount > 1;
+export const showsScope = (_section: AppSection, platformCount: number): boolean =>
+  platformCount > 1;

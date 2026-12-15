@@ -272,7 +272,7 @@ cp .env.example .env           # then set KILN_MASTER_KEY=$(openssl rand -base64
 | Typecheck                | `pnpm typecheck`                                                                                                                                                                                 |
 | Lint and format (Biome)  | `pnpm lint` / `pnpm format`                                                                                                                                                                      |
 | Translations             | `node scripts/i18n.mjs check --strict` (also `pnpm i18n:check`, `pnpm i18n:fix`, `pnpm i18n:scan`)                                                                                               |
-| Demo                     | `pnpm demo`, `pnpm demo:reset`, `pnpm demo:static:record`, `pnpm demo:static:build`, `pnpm demo:static:serve`                                                                                                                                                                   |
+| Demo                     | `pnpm demo`, `pnpm demo:reset`, `pnpm demo:static:record`, `pnpm demo:static:build`, `pnpm demo:static:serve`                                                                                    |
 
 **Postgres tests.** The Postgres cases are skipped unless `KILN_TEST_POSTGRES_URL` is set:
 

@@ -19,7 +19,7 @@ to be that, and never presented as a real date.
    1. `store`: a real release date the store API gave (`app_releases.released_at`),
    2. `tag`: the date of the linked git tag (`release_links.tag_at`),
    3. `first_seen`: the day Kiln first saw the version live (`app_releases.status_since`, else `synced_at`).
-   Null when none exists: a gap is a gap.
+      Null when none exists: a gap is a gap.
 2. **Always say where the date came from.** `dateSource` (`store`, `tag`, `first_seen`) is a code from the server on a Lifecycle release event, on a row of the release links list and on
    a release of an app (`date: { day, source, approximate }`). `approximate` is true exactly for `first_seen`. The web shows `first seen <date>` (never a bare date) for it, a note in the
    Lifecycle drawer ("the day Kiln first saw the version live, not a release date; the release may be older") and a source line in the Release links table and on the Releases page.

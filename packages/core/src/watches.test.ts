@@ -117,7 +117,12 @@ test('a watch that read nothing and follows no event any more is removed, one th
     existing: [
       { id: 'w1', liveDay: '2026-11-20', subjectKeys: ['k:release:gone'], evaluated: 0 },
       { id: 'w2', liveDay: '2026-11-18', subjectKeys: ['k:release:old'], evaluated: 1 },
-      { id: 'w3', liveDay: '2026-11-22', subjectKeys: ['k:release:r3', 'k:release:gone2'], evaluated: 0 },
+      {
+        id: 'w3',
+        liveDay: '2026-11-22',
+        subjectKeys: ['k:release:r3', 'k:release:gone2'],
+        evaluated: 0,
+      },
     ],
     events: [ev('k:release:r3', '2026-11-22')],
   });

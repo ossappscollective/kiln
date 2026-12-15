@@ -21,8 +21,8 @@ already draws impressions, tap-through rate and conversion.
    - `conversion` (Apple `downloads_first_time` over `product_page_views`; Google `store_listing_acquisitions` over `store_listing_visitors`, a rate),
    - `redownloads` (Apple `downloads_redownload`),
    - `sessions` (Apple `sessions`, opted-in users only, a sample).
-   Conversion and tap rate are tested as rates (two-proportion test), like the crash rate, and each says in a note which two counts it divides. They are the same ratios as
-   Insights' `product_page_conversion` and `impression_tap_rate`, so the two pages agree.
+     Conversion and tap rate are tested as rates (two-proportion test), like the crash rate, and each says in a note which two counts it divides. They are the same ratios as
+     Insights' `product_page_conversion` and `impression_tap_rate`, so the two pages agree.
 3. **Availability per store family.** A vital definition lists the families that have it (`families`). Google Play has no impressions, tap rate, redownloads or sessions: for an
    Android record they are not asked for, not drawn and **not listed in `missing`** (saying "impressions: no data" would imply Play could have them). For Apple they are listed in
    `missing` when the source delivered no day, like every other vital.

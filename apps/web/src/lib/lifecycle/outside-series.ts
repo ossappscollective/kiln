@@ -25,10 +25,10 @@ import {
   type LifecycleApi,
   normalise,
   type PageState,
-  type Scale,
-  type TableData,
   pageState,
   panelDomain,
+  type Scale,
+  type TableData,
   tableData,
   type Values,
 } from './lifecycle.ts';

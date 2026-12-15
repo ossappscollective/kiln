@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { composeSnippet, loadDocs, RUN_SNIPPET } from '../build.mjs';
 import { docsGroups, site } from '../lib/config.mjs';
 import { builtSite, htmlFiles, ids, read, resolveInternal, tags, walk } from './helpers.mjs';

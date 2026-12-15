@@ -28,17 +28,17 @@ Body: `{ versionString, releaseType? }`. `versionString` is one to three numbers
 READS the versions of the record's platform (the macOS record reads the macOS versions) and writes nothing. A successful read
 also settles an earlier unknown outcome of a create. Returns `{ preview }`:
 
-| Field                          | Meaning                                                                                                                                  |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `app`, `request`               | What is asked, for which record.                                                                                                         |
-| `live`                         | The bar: the newest version the store lists that cannot be edited and is **not older history** (`null` when none). Named `live` since 0031; see below. |
+| Field                          | Meaning                                                                                                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`, `request`               | What is asked, for which record.                                                                                                                                |
+| `live`                         | The bar: the newest version the store lists that cannot be edited and is **not older history** (`null` when none). Named `live` since 0031; see below.          |
 | `suggested`                    | The next patch of `live`, moved up past a number the store already has (`3.1.1` is `3.1.2`, `3.1` is `3.1.1`, `2` is `2.0.1`; `1.0` when no version is listed). |
-| `ignored[]`                    | The versions that cannot be edited and were left out of `live`: the store made them before the live release (`115.1` beside `2.0.1`).   |
-| `versions[]`                   | `{ versionString, state, editable }` of every version of the platform.                                                                   |
-| `checks.blocking` / `warnings` | `{ code, message }`. A blocking check stops the create.                                                                                  |
-| `reviewInformation`            | What the new version would get from the previous version's App Review Information, masked ([review-information](review-information.md)). |
-| `confirmHash`                  | A SHA-256 over the app, the request and the versions as read. `null` while anything blocks.                                              |
-| `reversible`, `note`           | Always `true`; and the sentence "Creates an editable draft version... Nothing is submitted."                                             |
+| `ignored[]`                    | The versions that cannot be edited and were left out of `live`: the store made them before the live release (`115.1` beside `2.0.1`).                           |
+| `versions[]`                   | `{ versionString, state, editable }` of every version of the platform.                                                                                          |
+| `checks.blocking` / `warnings` | `{ code, message }`. A blocking check stops the create.                                                                                                         |
+| `reviewInformation`            | What the new version would get from the previous version's App Review Information, masked ([review-information](review-information.md)).                        |
+| `confirmHash`                  | A SHA-256 over the app, the request and the versions as read. `null` while anything blocks.                                                                     |
+| `reversible`, `note`           | Always `true`; and the sentence "Creates an editable draft version... Nothing is submitted."                                                                    |
 
 **The bar** (`versionBarOf` of `@kiln/core`, [ADR 0081](../adr/0081-version-bar.md)). `live` is the newest readable version that cannot be edited and is not older
 history. It counts the live release (the serving release the store made last, by its time) and every version that is not older than it, and a version **on

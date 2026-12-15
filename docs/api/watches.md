@@ -2,12 +2,12 @@
 
 Watches follow what changed for an app: a week, two weeks and four weeks after a change reached a store, Kiln compares each vital before against after and stores a verdict. A verdict is a **reading** ("moved higher after"), never a cause, and never triggers an action. Decision, rules and judgement calls: docs/adr/0077-watches.md. Everything is read from what Kiln stored; no store is contacted. Operations `listWatches`, `getWatch`, `updateWatch`, `prepareWatchRevert` (openapi.md). The two reads are MCP tools `list_watches` and `get_watch`.
 
-| Route | Needs | Does |
-| --- | --- | --- |
-| `GET /api/workspaces/{workspaceId}/watches` | `analytics.read` | The watches of the workspace or of one app. |
-| `GET .../watches/{watchId}` | `analytics.read` | One watch and whether a revert can be prepared. |
-| `PATCH .../watches/{watchId}` | `aso.write` | Dismiss (stop following) or bring it back. |
-| `POST .../watches/{watchId}/revert` | `changesets.write` | Stage the earlier listing text as **drafts** in the pending cart. Never publishes. |
+| Route                                       | Needs              | Does                                                                               |
+| ------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------- |
+| `GET /api/workspaces/{workspaceId}/watches` | `analytics.read`   | The watches of the workspace or of one app.                                        |
+| `GET .../watches/{watchId}`                 | `analytics.read`   | One watch and whether a revert can be prepared.                                    |
+| `PATCH .../watches/{watchId}`               | `aso.write`        | Dismiss (stop following) or bring it back.                                         |
+| `POST .../watches/{watchId}/revert`         | `changesets.write` | Stage the earlier listing text as **drafts** in the pending cart. Never publishes. |
 
 A token limited to some apps sees and changes only their watches (`404` for another). The workspace switch is the setting `watches.enabled` (on by default; `GET` and `PUT /settings`, docs/api/settings.md); `GET .../watches` answers it as `enabled`.
 

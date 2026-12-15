@@ -4,11 +4,11 @@ import {
   clearChangeSetReview,
   peekChangeSetReview,
   requestChangeSetReview,
-  resolveChangeSetReview,
   requestRepositoryOpen,
+  resolveChangeSetReview,
   reviewHref,
-  takeRepositoryOpen,
   takeChangeSetReview,
+  takeRepositoryOpen,
 } from './repository-intent.ts';
 
 test('a requested review is taken once, then it is gone', () => {
