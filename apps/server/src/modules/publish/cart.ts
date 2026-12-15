@@ -42,7 +42,13 @@ import { storeFor } from '../reviews/sync.ts';
 import { metadataLock } from './metadata-lock.ts';
 import { loadPendingFacts, type PendingFacts } from './pending.ts';
 import { buildStagedView, type StagedContext, unstage } from './staged-changes.ts';
-import { applyDraftPush, DRAFT_ENV, type DraftContext, previewDraftPush } from './store-draft.ts';
+import {
+  applyDraftPush,
+  DRAFT_ENV,
+  type DraftContext,
+  liveLockCheck,
+  previewDraftPush,
+} from './store-draft.ts';
 
 export { DETAIL_IMAGES_MAX };
 
@@ -145,6 +151,9 @@ export type CartContext = {
 };
 
 type Actor = { type: 'user' | 'token' | 'system'; id: string };
+
+/** The cart is read without a caller's identity worth recording; the lock check's credential use is audited as this. */
+const LOCK_CHECK_ACTOR: Actor = { type: 'system', id: 'cart.lock-check' };
 
 const EXCERPT = 140;
 const excerpt = (value: string | null | undefined): string | null => {
@@ -323,7 +332,10 @@ export async function loadCart(
     // The push refuses while anything staged has an error, and it needs its switch and right: say why, per item.
     const invalid = staged.some((i) => i.problems.some((p) => p.severity === 'error'));
     // The push refuses a locked app (a live version): every staged item says so, whatever else is true of it.
-    const locked = (await metadataLock(db, workspaceId, app)).locked;
+    // A stored "locked" is checked against the store first: a version made since the last sync must not block the cart.
+    const locked = (
+      await metadataLock(db, workspaceId, app, liveLockCheck(ctx.draft, workspaceId, app, LOCK_CHECK_ACTOR))
+    ).locked;
     for (const i of staged) {
       const own = i.problems.some((p) => p.severity === 'error');
       const reason: CartReason | null = !ctx.draft.draftEnabled
