@@ -171,7 +171,7 @@ export async function readSuspects(
   if (!isLifecycleMetricId(input.vital))
     return badInput(
       'vital',
-      'Use one of visits, installs, uninstalls, crash, rating, tracker_crash_free, tracker_crash_events.',
+      'Use one of impressions, visits, tap_rate, installs, conversion, redownloads, sessions, uninstalls, crash, rating, tracker_crash_free, tracker_crash_events.',
     );
   const vital: LifecycleMetricId = input.vital;
   const today = dateToDay(ctx.now());

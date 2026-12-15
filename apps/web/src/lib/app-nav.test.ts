@@ -476,5 +476,6 @@ test('page titles, and the platform control only where it means something', () =
   assert.equal(showsScope('releases', 2), true);
   assert.equal(showsScope('releases', 3), true);
   assert.equal(showsScope('releases', 1), false);
-  assert.equal(showsScope('settings', 2), false);
+  assert.equal(showsScope('settings', 2), true);
+  assert.equal(showsScope('settings', 1), false);
 });

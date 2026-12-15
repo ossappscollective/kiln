@@ -165,8 +165,13 @@ export function eventDayText(
 
 /** The vitals in the order the page lists them. */
 export const metricOrder: readonly LifecycleMetricId[] = [
+  'impressions',
   'visits',
+  'tap_rate',
   'installs',
+  'conversion',
+  'redownloads',
+  'sessions',
   'uninstalls',
   'crash',
   'rating',
@@ -174,14 +179,30 @@ export const metricOrder: readonly LifecycleMetricId[] = [
   'tracker_crash_events',
 ];
 
-/** One colour per measure in both layouts: the validated categorical palette of the page (`--s1` to `--s5`, styles/theme.css). */
+/**
+ * The vitals that start switched OFF: the steps that explain the headline numbers rather than being them (the rate between two funnel steps is already
+ * the conversion; redownloads and the opted-in sessions are context). Their chips are there, with their names, one press away. A person's choice
+ * stays across reads (docs/adr/0084-lifecycle-funnel.md).
+ */
+export const startsOff: ReadonlySet<LifecycleMetricId> = new Set<LifecycleMetricId>([
+  'tap_rate',
+  'redownloads',
+  'sessions',
+]);
+
+/** One colour per measure in both layouts: the categorical palette of the page (`--s1` to `--s10`, styles/theme.css), one solid per vital that can be drawn. */
 export const metricColor: Record<LifecycleMetricId, string> = {
   visits: 'var(--s1)',
   crash: 'var(--s2)',
   installs: 'var(--s3)',
   uninstalls: 'var(--s4)',
   rating: 'var(--s5)',
-  // The tracker's crash vital is the same hue as the store's crash rate, NOT a sixth one: the page keeps its five. It is told apart by its dashed line, its own name
+  impressions: 'var(--s6)',
+  tap_rate: 'var(--s7)',
+  conversion: 'var(--s8)',
+  redownloads: 'var(--s9)',
+  sessions: 'var(--s10)',
+  // The tracker's crash vital is the same hue as the store's crash rate. It is told apart by its dashed line, its own name
   // ("Tracker: ...") and its own source on every label, never by colour alone (docs/adr/0075-error-tracker.md).
   tracker_crash_free: 'var(--s2)',
   tracker_crash_events: 'var(--s2)',
@@ -191,6 +212,11 @@ export const metricColor: Record<LifecycleMetricId, string> = {
 export const isTrackerMetric = (id: LifecycleMetricId): boolean => isTrackerMetricId(id);
 
 const metricKeys: Record<LifecycleMetricId, string> = {
+  impressions: k('lifecycle:metric.impressions'),
+  tap_rate: k('lifecycle:metric.tapRate'),
+  conversion: k('lifecycle:metric.conversion'),
+  redownloads: k('lifecycle:metric.redownloads'),
+  sessions: k('lifecycle:metric.sessions'),
   visits: k('lifecycle:metric.visits'),
   installs: k('lifecycle:metric.installs'),
   uninstalls: k('lifecycle:metric.uninstalls'),
@@ -232,6 +258,10 @@ const noteKeys: Record<string, string> = {
   crash_days_withheld: k('lifecycle:note.crashDaysWithheld'),
   crash_rate_per_session: k('lifecycle:note.crashRatePerSession'),
   uninstalls_estimate: k('lifecycle:note.uninstallsEstimate'),
+  tap_rate_views_over_impressions: k('lifecycle:note.tapRateViewsOverImpressions'),
+  conversion_first_time_downloads: k('lifecycle:note.conversionFirstTimeDownloads'),
+  conversion_acquisitions: k('lifecycle:note.conversionAcquisitions'),
+  sessions_opted_in_sample: k('lifecycle:note.sessionsOptedInSample'),
   tracker_sdk_only: k('lifecycle:note.trackerSdkOnly'),
   tracker_events_not_a_rate: k('lifecycle:note.trackerEventsNotARate'),
   tracker_events_counted: k('lifecycle:note.trackerEventsCounted'),

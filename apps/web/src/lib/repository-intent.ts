@@ -51,3 +51,17 @@ export function resolveChangeSetReview<T extends { id: string }>(
   const repository = repositories.find((item) => item.id === intent.repositoryId);
   return repository ? { repository, changeSetId: intent.changeSetId } : { missing: true };
 }
+
+let pendingOpen: string | null = null;
+
+/** Remembers which repository to open next on the Repositories screen (the link from an app's settings). */
+export function requestRepositoryOpen(repositoryId: string): void {
+  pendingOpen = repositoryId;
+}
+
+/** The repository waiting to be opened, cleared. Null when there is none. */
+export function takeRepositoryOpen(): string | null {
+  const id = pendingOpen;
+  pendingOpen = null;
+  return id;
+}

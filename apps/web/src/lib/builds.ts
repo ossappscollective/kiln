@@ -148,7 +148,11 @@ export type BuildsQuery = {
 };
 
 /** What the Overview reads: the store builds newer than the latest release, newest first (no GitHub and no App Store Connect read). */
-export const SUMMARY_QUERY: BuildsQuery = { sources: 'store', window: 'release', limit: BUILDS_PAGE_SIZE };
+export const SUMMARY_QUERY: BuildsQuery = {
+  sources: 'store',
+  window: 'release',
+  limit: BUILDS_PAGE_SIZE,
+};
 
 /** The query string of a query (`?a=1&b=2`, or '' for none), keys in a fixed order so a cache key is stable. */
 export function buildsQueryString(q: BuildsQuery = {}): string {

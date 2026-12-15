@@ -5,7 +5,7 @@ import { StoreError, StoreRateLimitError } from '../errors.ts';
 import * as fx from '../store.fixtures.ts';
 import { StoreHttp } from '../store-http.ts';
 import { GoogleTokenProvider, parseServiceAccount } from './google-auth.ts';
-import { GooglePlayConnector } from './googleplay.ts';
+import { GooglePlayConnector, marketingVersionOf } from './googleplay.ts';
 
 const T0 = Date.UTC(2026, 10, 18, 12, 0, 0);
 const key = fx.googleKeyPem();
@@ -253,8 +253,8 @@ test('listVersions maps each release on each track', async () => {
       v.versionCodes?.join('+'),
     ]),
     [
-      ['internal', '2.1.0 (211)', 'completed', 'live', undefined, '211'],
-      ['beta', '2.1.0 (211)', 'draft', 'draft', undefined, '211'],
+      ['internal', '2.1.0', 'completed', 'live', undefined, '211'],
+      ['beta', '2.1.0', 'draft', 'draft', undefined, '211'],
       ['production', '2.1.0', 'inProgress', 'rolling_out', 0.2, '211'],
       ['production', '2.0.0', 'completed', 'live', undefined, '200+201'],
       ['alpha', 'halted one', 'halted', 'halted', 0.5, '150'],
@@ -263,6 +263,18 @@ test('listVersions maps each release on each track', async () => {
   );
   assert.ok(versions.every((v) => v.platform === 'android' && v.appStoreId === PKG));
   assert.ok(!('lifecycleState' in (versions[5] as object)), 'an unknown status is not guessed');
+});
+
+test('marketingVersionOf takes the version out of the name Play Console gives a release', () => {
+  assert.equal(marketingVersionOf('26 (1.1.01)', ['26']), '1.1.01');
+  assert.equal(marketingVersionOf('1.1.01 (26)', ['26']), '1.1.01');
+  assert.equal(marketingVersionOf('1.1.01', ['26']), '1.1.01');
+  assert.equal(
+    marketingVersionOf('1.1 (2)', ['7']),
+    '1.1 (2)',
+    'a code that is not the release’s own stays',
+  );
+  assert.equal(marketingVersionOf(undefined, ['26']), undefined);
 });
 
 test('listBuilds lists bundles and APKs by version code, newest first', async () => {

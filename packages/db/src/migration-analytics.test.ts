@@ -111,6 +111,7 @@ dbTest(
       'app_id',
       'last_attempt_at',
       'last_error_code',
+      'last_error_detail', // migration 82
       'last_ok_at',
       'newest_day',
       'oldest_day',

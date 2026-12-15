@@ -28,7 +28,7 @@
   import { eligibleChoices, type EditableRelease, type ReleaseCandidates, type PlayCandidates, type BuildCandidate, type ChosenBuildLine, chosenBuildLine, chosenCodeLines } from '../../../lib/release-candidates.ts';
   import { type Promote } from '../../../lib/play-promote.ts';
   import type { StepPrefill } from '../../../lib/release-stepper.ts';
-  import { type PromoteNotesState, noteRows, notesFactsOf, promoteNotesFill, releaseNotesView, unsavedLocales } from '../../../lib/release-notes.ts';
+  import { type PromoteNotesState, noteRows, notesFactsOf, notesOfHistory, promoteNotesFill, releaseNotesView, unsavedLocales, withoutStaleStaged } from '../../../lib/release-notes.ts';
   import type { PendingItem } from '../../../lib/pending.ts';
   import { type AppPipeline } from '../../../lib/release-pipeline.ts';
   import {
@@ -240,10 +240,13 @@
     try {
       const out = await releaseFactsStore.readNotesHistory(api, workspaceId, app.id, { platform: app.platform, track: p.from, codes: p.codes, limit: 100 });
       if (mine !== seq) return;
+      // Text left staged by an earlier release does not keep the notes of this one out of the editors.
+      const everything = await releaseFactsStore.readNotesHistory(api, workspaceId, app.id, { platform: app.platform }).then((r) => r.history, () => null);
+      if (mine !== seq) return;
       const fill = promoteNotesFill({
         history: out.history,
         drafts,
-        staged: stagedNotes(stagedStore.view(app.id), app.platform),
+        staged: everything === null ? stagedNotes(stagedStore.view(app.id), app.platform) : withoutStaleStaged(stagedNotes(stagedStore.view(app.id), app.platform), everything, notesOfHistory(out.history)),
         locales,
         platform: app.platform });
       drafts = fill.drafts;

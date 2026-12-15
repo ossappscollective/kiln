@@ -1,3 +1,4 @@
+import { appAddress, isPlatformScope } from './app-scope.ts';
 import { k, t } from './i18n/t.ts';
 
 /**
@@ -67,6 +68,28 @@ const HINTS: Record<SyncKind, string> = {
   testflight: k('app:sync.hint.testflight'),
   ads: k('app:sync.hint.ads'),
 };
+/** The link that goes straight to the screen where a failing source is fixed: the credentials, the app settings, or Insights, Data sources. */
+const FIX_LABELS: Record<SyncKind, string> = {
+  app: k('app:sync.fix.appSettings'),
+  reviews: k('app:sync.fix.credentials'),
+  eas: k('app:sync.fix.credentials'),
+  analytics: k('app:sync.fix.dataSources'),
+  products: k('app:sync.fix.credentials'),
+  testflight: k('app:sync.fix.credentials'),
+  ads: k('app:sync.fix.credentials'),
+};
+
+const withQuery = (address: string, query: string): string =>
+  `${address}${address.includes('?') ? '&' : '?'}${query}`;
+
+/** Where to fix a source of this app; the platform scope of the row is kept so the page opens on the right store. */
+export function fixHref(kind: SyncKind, appId: string, platform: string): string {
+  const scope = isPlatformScope(platform) ? platform : null;
+  if (kind === 'app') return withQuery(appAddress(appId, 'settings', scope), 'section=stores');
+  if (kind === 'analytics')
+    return withQuery(appAddress(appId, 'insights', scope), 'section=sources');
+  return '#/credentials';
+}
 export const kindLabel = (kind: SyncKind): string => t(LABELS[kind]);
 
 export type SourceInput = { appId: string; platform: string; kind: SyncKind; reading: Reading };
@@ -80,6 +103,8 @@ export type SourceRow = {
   lastReadAt: number | null;
   /** What to try when the source failed or was never read; null when all is well. */
   hint: string | null;
+  /** The link to the screen where it is fixed, next to the hint; null when there is no hint. */
+  fix: { href: string; label: string } | null;
 };
 
 /** The rows of the list: a source that needs a look first, then the order of `SYNC_KINDS`, then the platform. `runs` is keyed `appId:kind`. */
@@ -89,6 +114,7 @@ export function buildSourceRows(
 ): SourceRow[] {
   const rows = inputs.map((i): SourceRow => {
     const state = sourceState(i.reading, runs[`${i.appId}:${i.kind}`]);
+    const needsLook = state === 'failed' || state === 'never';
     return {
       key: `${i.appId}:${i.kind}`,
       appId: i.appId,
@@ -97,7 +123,10 @@ export function buildSourceRows(
       label: kindLabel(i.kind),
       state,
       lastReadAt: i.reading.lastReadAt,
-      hint: state === 'failed' || state === 'never' ? t(HINTS[i.kind]) : null,
+      hint: needsLook ? t(HINTS[i.kind]) : null,
+      fix: needsLook
+        ? { href: fixHref(i.kind, i.appId, i.platform), label: t(FIX_LABELS[i.kind]) }
+        : null,
     };
   });
   const weight = (s: SourceState) => (s === 'failed' ? 0 : s === 'never' ? 1 : 2);

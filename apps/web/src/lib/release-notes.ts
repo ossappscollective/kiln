@@ -283,6 +283,103 @@ export function useTestFlightNotes(drafts: Drafts, notes: TestNotes | undefined)
   return { drafts: next, filled, skipped };
 }
 
+export type AutoFill = { drafts: Drafts; filled: string[]; texts: Record<string, string> };
+export type TestFlightAutoFill = AutoFill;
+
+/**
+ * Notes of the chosen build put in the editors by themselves: a language is filled only when the person has typed nothing in it (no
+ * draft) and staged nothing, or when its draft still is what an earlier fill put there (the build was changed). Text the person wrote or
+ * staged is never touched; the text the store carried over from the last version is not theirs and is shown over. Only the shown
+ * `locales` are filled. `earlier` is what the last fill wrote (`texts` of its result).
+ */
+export function autoFillNotes(input: {
+  drafts: Drafts;
+  staged: Readonly<Record<string, string>>;
+  locales: readonly string[];
+  notes: readonly { locale: string; text: string }[];
+  earlier: Readonly<Record<string, string>>;
+}): AutoFill {
+  const drafts: Drafts = { ...input.drafts };
+  const texts: Record<string, string> = {};
+  const filled: string[] = [];
+  const match = (list: readonly string[], locale: string): string | undefined =>
+    list.filter((l) => localeKey(l) === localeKey(locale))[0];
+  for (const n of input.notes) {
+    const key = match(input.locales, n.locale);
+    const text = clean(n.text);
+    if (key === undefined || text === '' || texts[key] !== undefined) continue;
+    const stagedKey = match(Object.keys(input.staged), key);
+    if (stagedKey !== undefined && clean(input.staged[stagedKey] as string) !== '') continue;
+    const draftKey = match(Object.keys(input.drafts), key);
+    if (draftKey !== undefined && input.drafts[draftKey] !== input.earlier[key]) continue;
+    drafts[draftKey ?? key] = text;
+    texts[key] = text;
+    filled.push(key);
+  }
+  return filled.length === 0 ? { drafts: input.drafts, filled, texts } : { drafts, filled, texts };
+}
+
+/** Every text of a history read with the language it was used in. */
+export function notesOfHistory(
+  history: Pick<NotesHistory, 'notes'>,
+): { locale: string; text: string }[] {
+  return history.notes.flatMap((note) =>
+    note.locales.map((locale) => ({ locale, text: note.text })),
+  );
+}
+
+/**
+ * The staged texts that still count as the person's own. A staged text that is exactly a text an EARLIER release used (it is in the
+ * `all` history) while the release being prepared has a different one (`wanted`) is what was left staged by the last release, not
+ * something written for this one: it is dropped here so the fill can put the right text in the editor. Nothing is unstaged by this;
+ * the staged text stays until the new one is staged over it.
+ */
+export function withoutStaleStaged(
+  staged: Readonly<Record<string, string>>,
+  all: Pick<NotesHistory, 'notes'>,
+  wanted: readonly { locale: string; text: string }[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [locale, text] of Object.entries(staged)) {
+    const mine = clean(text);
+    const next = wanted.filter((w) => localeKey(w.locale) === localeKey(locale))[0];
+    const earlier = notesOfHistory(all).some(
+      (n) => localeKey(n.locale) === localeKey(locale) && clean(n.text) === mine,
+    );
+    if (mine !== '' && earlier && next !== undefined && clean(next.text) !== mine) continue;
+    out[locale] = text;
+  }
+  return out;
+}
+
+/** The TestFlight notes of the chosen build (App Store), put in the editors by `autoFillNotes`. */
+export function autoFillTestFlightNotes(input: {
+  drafts: Drafts;
+  staged: Readonly<Record<string, string>>;
+  locales: readonly string[];
+  notes: TestNotes | undefined;
+  earlier: Readonly<Record<string, string>>;
+}): TestFlightAutoFill {
+  if (!input.notes?.read) return { drafts: input.drafts, filled: [], texts: { ...input.earlier } };
+  return autoFillNotes({ ...input, notes: input.notes.locales });
+}
+
+/**
+ * Google Play: the notes of the release that holds one of the chosen version codes, per language (the history is newest first, so the
+ * newest release holding a code wins). Nothing for a code no release holds yet.
+ */
+export function notesOfCodes(
+  history: Pick<NotesHistory, 'notes'>,
+  codes: readonly string[],
+): { locale: string; text: string }[] {
+  const out: { locale: string; text: string }[] = [];
+  for (const note of history.notes) {
+    if (!note.uses.some((u) => (u.versionCodes ?? []).some((c) => codes.indexOf(c) >= 0))) continue;
+    for (const locale of note.locales) out.push({ locale, text: note.text });
+  }
+  return out;
+}
+
 /** The sentence under "Use TestFlight notes". Says plainly when there is nothing to use. */
 export function testFlightLine(notes: TestNotes | undefined, buildLabel: string): string {
   const build = buildLabel;

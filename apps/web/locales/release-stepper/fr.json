@@ -459,6 +459,7 @@
   "sn.buildsNotRead": "Les builds n’ont pas encore été lus. Choisissez le build à la première étape.",
   "sn.chooseLanguage": "Choisissez une langue qui contient du texte.",
   "sn.chooseNote": "Choisir un texte le place dans l’éditeur et remplace le contenu existant. Rien n’est préparé tant que vous ne préparez pas les notes.",
+  "sn.codesFilled": "{{filled}} rempli à partir de la version Google Play avec les codes de version {{codes}}. Pas encore préparé.",
   "sn.copiedReplacing_many": "Texte {{locale}} copié vers {{count}} de langues, en remplaçant {{replaced}}. Pas encore préparé.",
   "sn.copiedReplacing_one": "Texte {{locale}} copié vers {{count}} langue, en remplaçant {{replaced}}. Pas encore préparé.",
   "sn.copiedReplacing_other": "Texte {{locale}} copié vers {{count}} langues, en remplaçant {{replaced}}. Pas encore préparé.",

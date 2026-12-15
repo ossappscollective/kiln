@@ -855,7 +855,8 @@ function checkPlay(a: AssetFacts, out: AssetProblem[], w: ReturnType<typeof wher
       if (short < 320 || long > 3840)
         out.push(problem('play.screenshot.dimension', 'error', `It is ${sizeText(a)}.`, w));
       else if (long > short * 2)
-        out.push(problem('play.screenshot.ratio', 'error', `It is ${sizeText(a)}.`, w));
+        // Google documents the 2:1 limit; a warning (not an error) until it is seen whether the store refuses such a screenshot.
+        out.push(problem('play.screenshot.ratio', 'warning', `It is ${sizeText(a)}.`, w));
       if (a.device === 'wear' && (width !== height || short < 384)) {
         out.push(problem('play.screenshot.wear', 'warning', `It is ${sizeText(a)}.`, w));
       }

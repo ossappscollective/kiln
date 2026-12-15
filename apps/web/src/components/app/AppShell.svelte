@@ -1,7 +1,7 @@
 <!--
   AppShell: an open app. Everything below the workspace is scoped to it: one slim header, then the page the address names (the
   left panel is AppNav, drawn by the shell). The header is the name of the page and the app, the platform control (only for an app
-  on several platforms, and not on the settings page), the version and locale pickers on the pages they apply to (Releases and Store
+  on several platforms), the version and locale pickers on the pages they apply to (Releases and Store
   listing, AppHeaderRow) and a small Status button (StatusPopover) that holds the store chips, the bundle ids, the last sync and
   what each source last read. The page's Sync (SyncButton, split: this page's sources, or more from its menu) sits beside it. While the app has changes waiting, a button in the top bar (next to the account menu) shows how many and opens the pending cart (PendingCart, PendingCartButton).
   The records of the two stores that are one product are shown as one app (lib/app-groups.ts).

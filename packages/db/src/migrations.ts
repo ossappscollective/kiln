@@ -3,6 +3,7 @@ import { aiFeatureMigrations } from './migrations-ai-features.ts';
 import { alertEmailMigrations } from './migrations-alert-email.ts';
 import { alertMigrations } from './migrations-alerts.ts';
 import { analyticsBucketMigrations } from './migrations-analytics-bucket.ts';
+import { analyticsErrorDetailMigrations } from './migrations-analytics-error-detail.ts';
 import { analyticsVendorMigrations } from './migrations-analytics-vendor.ts';
 import { appleAdsMigrations } from './migrations-apple-ads.ts';
 import { chatMigrations } from './migrations-chat.ts';
@@ -1888,4 +1889,5 @@ export const migrations: Migration[] = [
   ...customSourceMigrations,
   ...trackerDailyCountsMigrations,
   ...customSeriesMigrations,
+  ...analyticsErrorDetailMigrations,
 ];

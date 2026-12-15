@@ -48,7 +48,7 @@
       const { result } = await api.testAnalyticsAccess(workspaceId, app.id, source);
       outcome = {
         ok: result.ok,
-        text: result.code === 'ok' ? t('analytics:guide.testOk') : result.code === 'no_report_yet' ? t('analytics:guide.testNoReport') : storedErrorText(result.code),
+        text: result.code === 'ok' ? t('analytics:guide.testOk') : result.code === 'no_report_yet' ? t('analytics:guide.testNoReport') : storedErrorText(result.code, result.detail),
         ...(result.serviceAccountEmail ? { email: result.serviceAccountEmail } : {}),
       };
     } catch (e) {

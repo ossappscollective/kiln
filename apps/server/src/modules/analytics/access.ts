@@ -65,6 +65,8 @@ export type AccessTestResult = {
   ok: boolean;
   code: AccessTestCode;
   message: string;
+  /** What the store did when the test failed (`HTTP 500`, the code it named); absent when it passed or there is nothing to add. */
+  detail?: string;
   /** Google: the address to invite in Play Console (the service account's `client_email`, not a secret). */
   serviceAccountEmail?: string;
 };
@@ -79,6 +81,7 @@ const done = (
   source: AccessTestSource,
   code: AccessTestCode,
   email?: string,
+  detail?: string,
 ): { ok: true; result: AccessTestResult } => ({
   ok: true,
   result: {
@@ -89,6 +92,7 @@ const done = (
       code === 'ok' || code === 'no_report_yet'
         ? okMessages[code]
         : (analyticsErrorMessages[code] ?? analyticsErrorMessages.sync_failed),
+    ...(detail ? { detail } : {}),
     ...(email ? { serviceAccountEmail: email } : {}),
   },
 });
@@ -172,7 +176,8 @@ export async function testSourceAccess(
   } catch (error) {
     if (error instanceof AnalyticsError && error.code === 'reports_not_found')
       return done(input.source, 'no_report_yet', email);
-    const code = error instanceof AnalyticsError ? error.code : classifyAnalyticsError(error).code;
-    return done(input.source, code, email);
+    const classified = classifyAnalyticsError(error);
+    const code = error instanceof AnalyticsError ? error.code : classified.code;
+    return done(input.source, code, email, classified.detail);
   }
 }

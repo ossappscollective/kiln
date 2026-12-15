@@ -60,7 +60,7 @@
             <Badge tone={tone[r.state]} dot>{t(stateKey[r.state])}</Badge>
             <span class="muted when">{r.lastReadAt === null ? t('app:sync.neverRead') : t('app:sync.lastRead', { ago: formatRelativeTime(r.lastReadAt, { now }) })}</span>
           </div>
-          {#if r.hint}<p class="hint">{r.hint}</p>{/if}
+          {#if r.hint}<p class="hint">{r.hint}{#if r.fix} <a href={r.fix.href}>{r.fix.label}</a>{/if}</p>{/if}
         </li>
       {/each}
     </ul>

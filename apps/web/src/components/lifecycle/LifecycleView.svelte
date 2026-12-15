@@ -50,6 +50,7 @@
     sourceLanes,
     sourceLegend,
     sourceLine,
+    startsOff,
     withLifecycleRange,
     withParams,
     worseMark,
@@ -157,17 +158,17 @@
   // The sources from outside Kiln that are switched off (every source starts on).
   let sourcesOff = $state<ReadonlySet<string>>(new Set());
   let average = $state(true);
-  // The tracker's vital is a sixth line next to the store's five: the palette keeps its five hues (it shares the crash hue, dashed), so with all five store vitals drawn its chip
-  // starts OFF, one press away. With fewer it starts on. A choice the person made stays across reads.
+  // Every vital the store has is a chip; the ones that only explain the headline numbers (`startsOff`: the rate between two funnel steps, redownloads, the
+  // opted-in sessions) start off, one press away. The tracker's crash vital starts on: the palette has a solid for every line. A choice the person made stays
+  // across reads.
   let seededFor = '';
   $effect(() => {
     const d = data;
     if (!d || seededFor === app.id) return;
     seededFor = app.id;
     untrack(() => {
-      const store = d.series.filter((x) => !isTrackerMetric(x.id)).length;
-      const tracker = d.series.filter((x) => isTrackerMetric(x.id)).map((x) => x.id);
-      if (store >= 5 && tracker.length > 0) off = new Set([...off, ...tracker]);
+      const quiet = d.series.map((x) => x.id).filter((id) => startsOff.has(id));
+      if (quiet.length > 0) off = new Set([...off, ...quiet]);
     });
   });
   let splitOn = $state(false);
@@ -345,11 +346,17 @@
           <span class="spacer"></span>
           <div class="chips" role="group" aria-label={t('lifecycle:series.label')}>
             {#each data.series as s (s.id)}
-              <button type="button" class="bare chip" aria-pressed={shown.has(s.id)} onclick={() => toggleSeries(s.id)}>
-                <i class="key" class:dashed={isTrackerMetric(s.id)} style="--c: {metricColor[s.id]}"></i>{metricBase(s.id)}{#if s.estimate}<span class="muted"> {t('lifecycle:estimateShort')}</span>{/if}{#if worseMark(s.worse)}<span class="mark">{worseMark(s.worse)}</span>{/if}
+              <button type="button" class="bare chip" aria-pressed={shown.has(s.id)} title={isTrackerMetric(s.id) ? t('lifecycle:legend.dashed') : undefined} onclick={() => toggleSeries(s.id)}>
+                <i class="key" class:solid={!isTrackerMetric(s.id)} class:dashed={isTrackerMetric(s.id)} style="--c: {metricColor[s.id]}"></i>{metricBase(s.id)}{#if s.estimate}<span class="muted"> {t('lifecycle:estimateShort')}</span>{/if}{#if worseMark(s.worse)}<span class="mark">{worseMark(s.worse)}</span>{/if}
               </button>
             {/each}
           </div>
+          {#if data.series.some((x) => isTrackerMetric(x.id))}
+            <p class="legend muted small" aria-label={t('lifecycle:legend.label')} data-testid="lifecycle-legend">
+              <span><i class="key solid" style="--c: var(--muted)"></i>{t('lifecycle:legend.solid')}</span>
+              <span><i class="key dashed" style="--c: var(--muted)"></i>{t('lifecycle:legend.dashed')}</span>
+            </p>
+          {/if}
           {#if outsideList.length > 0}
             <div class="chips" role="group" aria-label={t('lifecycle:outside.label')} data-testid="lifecycle-outside">
               {#each outsideList as o (o.id)}
@@ -441,7 +448,7 @@
         <ul class="about">
           {#each data.series as s (s.id)}
             <li>
-              <span class="head"><i class="key" class:dashed={isTrackerMetric(s.id)} style="--c: {metricColor[s.id]}"></i><strong>{metricBase(s.id)}</strong>{#if s.estimate}<span class="muted"> {t('lifecycle:estimateShort')}</span>{/if}</span>
+              <span class="head"><i class="key" class:solid={!isTrackerMetric(s.id)} class:dashed={isTrackerMetric(s.id)} style="--c: {metricColor[s.id]}"></i><strong>{metricBase(s.id)}</strong>{#if s.estimate}<span class="muted"> {t('lifecycle:estimateShort')}</span>{/if}</span>
               <span class="muted small">{metricDetail(s)} · {sourceLine(s)}</span>
               <span class="muted small">{t('lifecycle:about.days', { days: s.days, gaps: s.gapDays })}</span>
               {#each noteLines(s.notes) as line (line)}<span class="muted small">{line}</span>{/each}
@@ -583,6 +590,26 @@
 
   .outside-note {
     margin-top: var(--space-3);
+  }
+
+  /* A store vital is a short solid stroke and the tracker's a dashed one, so the chip says what the line looks like (a dot could not tell the two apart). */
+  .key.solid {
+    width: 16px;
+    height: 3px;
+    border-radius: 2px;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+  }
+
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
   }
 
   .key.dashed {

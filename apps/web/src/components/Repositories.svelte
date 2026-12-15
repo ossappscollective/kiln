@@ -3,7 +3,7 @@
   import { tick } from 'svelte';
   import { ApiError, type Api } from '../lib/api.ts';
   import { t } from '../lib/i18n/t.ts';
-  import { resolveChangeSetReview, takeChangeSetReview } from '../lib/repository-intent.ts';
+  import { resolveChangeSetReview, takeChangeSetReview, takeRepositoryOpen } from '../lib/repository-intent.ts';
   import { repositoryName } from '../lib/repositories.ts';
   import { toast } from '../lib/toast.svelte.ts';
   import type { RepositorySummary } from '../lib/types.ts';
@@ -43,6 +43,7 @@
       return;
     }
     openRequestedChangeSet(items);
+    openRequestedRepository(items);
   }
 
   /** "Review the draft" on the Listing tab left an intent: open its repository with that change set. */
@@ -55,6 +56,13 @@
     }
     initialChangeSetId = found.changeSetId;
     selected = found.repository;
+  }
+
+  /** "Open repository" in an app's settings left an intent: open that repository (a change set under review wins). */
+  function openRequestedRepository(list: RepositorySummary[]) {
+    const id = takeRepositoryOpen();
+    const found = id === null ? undefined : list.find((item) => item.id === id);
+    if (found && !selected) selected = found;
   }
 
   async function loadPeople() {

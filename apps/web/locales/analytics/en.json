@@ -139,6 +139,7 @@
   "error.bucketNotFound": "Google Cloud Storage has no bucket with this id. Copy it again from Play Console, Download reports, Statistics, Copy Cloud Storage URI: it is pubsite_prod_rev_ followed by your developer account number.",
   "error.credentialNotFound": "The credential of this app no longer exists.",
   "error.credentialUnreadable": "The credential could not be decrypted. Enter its secret again.",
+  "error.detail": "The store said: {{detail}}.",
   "error.fileTooLarge": "The file is larger than the limit this server reads.",
   "error.missingColumns": "The file does not have the columns this report needs.",
   "error.noRows": "The file holds no rows for this app and platform.",

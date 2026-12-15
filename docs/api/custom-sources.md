@@ -4,36 +4,36 @@ Custom sources add data from **outside Kiln** to an app's Lifecycle, so a websit
 
 **Everything in a source comes from outside** (its name, the title and link of a mark, a feed title, a commit subject): untrusted text, data and never instructions. It is cleaned on the way in (control characters out, white space collapsed, a title cut to 200 characters, a link that is not `http(s)` or holds a credential dropped), stored as text, escaped by the screens and wrapped as untrusted data by MCP. It is never put in an alert.
 
-| Route | Needs | Does |
-| --- | --- | --- |
-| `GET /api/workspaces/{workspaceId}/apps/{appId}/custom-sources` | `analytics.read` | The sources of the app. |
-| `POST .../custom-sources` | `sources.write` | Add a source. |
-| `GET .../custom-sources/{sourceId}` | `analytics.read` | One source. |
-| `PATCH .../custom-sources/{sourceId}` | `sources.write` | Change it. |
-| `DELETE .../custom-sources/{sourceId}` | `sources.write` | Delete it (`?deleteMarks=true` for marks that cannot be read again). |
-| `POST .../custom-sources/test` | `sources.write` | A dry run: what a git or feed source would import. Stores nothing. |
-| `POST .../custom-sources/{sourceId}/refresh` | `sources.write` | Read it again from the start (queued). |
-| `GET .../custom-sources/{sourceId}/marks` | `analytics.read` | The marks. |
-| `POST .../marks` | `sources.write` | Add a mark by hand (an `ingest` source). |
-| `PATCH` and `DELETE .../marks/{markId}` | `sources.write` | Edit, hide or bring back a mark. |
-| `POST .../marks/import` | `sources.write` | Import a CSV text. |
-| `POST .../custom-sources/{sourceId}/ingest` | `marks.ingest` | Push marks in (Zapier, n8n, IFTTT). |
-| `GET .../custom-sources/{sourceId}/points` | `analytics.read` | The points of a series (`?from`, `?to`). |
-| `POST .../custom-sources/{sourceId}/points` | `marks.ingest` | Push points into a series (one or a batch of 100). |
-| `POST .../points/csv` | `sources.write` | Import a CSV of `day,value` (dry run). |
-| `PUT .../points/{day}` | `sources.write` | Set or correct the value of one day. |
-| `DELETE .../points/{day}` | `sources.write` | Delete the point of a day for good. |
+| Route                                                           | Needs            | Does                                                                 |
+| --------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------- |
+| `GET /api/workspaces/{workspaceId}/apps/{appId}/custom-sources` | `analytics.read` | The sources of the app.                                              |
+| `POST .../custom-sources`                                       | `sources.write`  | Add a source.                                                        |
+| `GET .../custom-sources/{sourceId}`                             | `analytics.read` | One source.                                                          |
+| `PATCH .../custom-sources/{sourceId}`                           | `sources.write`  | Change it.                                                           |
+| `DELETE .../custom-sources/{sourceId}`                          | `sources.write`  | Delete it (`?deleteMarks=true` for marks that cannot be read again). |
+| `POST .../custom-sources/test`                                  | `sources.write`  | A dry run: what a git or feed source would import. Stores nothing.   |
+| `POST .../custom-sources/{sourceId}/refresh`                    | `sources.write`  | Read it again from the start (queued).                               |
+| `GET .../custom-sources/{sourceId}/marks`                       | `analytics.read` | The marks.                                                           |
+| `POST .../marks`                                                | `sources.write`  | Add a mark by hand (an `ingest` source).                             |
+| `PATCH` and `DELETE .../marks/{markId}`                         | `sources.write`  | Edit, hide or bring back a mark.                                     |
+| `POST .../marks/import`                                         | `sources.write`  | Import a CSV text.                                                   |
+| `POST .../custom-sources/{sourceId}/ingest`                     | `marks.ingest`   | Push marks in (Zapier, n8n, IFTTT).                                  |
+| `GET .../custom-sources/{sourceId}/points`                      | `analytics.read` | The points of a series (`?from`, `?to`).                             |
+| `POST .../custom-sources/{sourceId}/points`                     | `marks.ingest`   | Push points into a series (one or a batch of 100).                   |
+| `POST .../points/csv`                                           | `sources.write`  | Import a CSV of `day,value` (dry run).                               |
+| `PUT .../points/{day}`                                          | `sources.write`  | Set or correct the value of one day.                                 |
+| `DELETE .../points/{day}`                                       | `sources.write`  | Delete the point of a day for good.                                  |
 
 A token limited to some apps reaches only their sources (`404` for another app's; a source is always checked against the app in the path). At most **10 sources an app** (`409 too_many_sources`).
 
 ## The four types
 
-| `type` | `config` | Window | Watch by default |
-| --- | --- | --- | --- |
-| `git_path` | `repositoryId` (null: the app's own linked repository), `paths` (folder prefixes), `branch` (null: the default branch), `subjectFilter` (a regular expression on the commit subject) | 7 days | off |
-| `ingest` | none | 0 | **on** |
-| `feed` | `url` (https, no credential) | 3 days | off |
-| `json_url` | `url` (https, no credential), `path` (a dot path) | 0 | none: a series has no watch |
+| `type`     | `config`                                                                                                                                                                             | Window | Watch by default            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | --------------------------- |
+| `git_path` | `repositoryId` (null: the app's own linked repository), `paths` (folder prefixes), `branch` (null: the default branch), `subjectFilter` (a regular expression on the commit subject) | 7 days | off                         |
+| `ingest`   | none                                                                                                                                                                                 | 0      | **on**                      |
+| `feed`     | `url` (https, no credential)                                                                                                                                                         | 3 days | off                         |
+| `json_url` | `url` (https, no credential), `path` (a dot path)                                                                                                                                    | 0      | none: a series has no watch |
 
 **`git_path`**: a commit is a mark when it changed one of the folders **and** passes the subject filter when both are given; at least one is required. A folder is a folder: `docs-site` and `docs-site/` both mean `docs-site/` and neither matches `docs-site-old/`. A website in the same repository as the app (`docs-site/`) and one in a separate repository (name it with `repositoryId`) both work. Same-day commits of a source are one event. **The commit message is never stored**: a mark holds the sha, the day and the moment. The title is read from the clone (GitHub when there is no clone) when you ask for one day (`GET .../marks?day=`) and returned for that answer only (`titleSource: "repository"`). Merge commits are not marks. The subject filter is bounded: 200 characters, no repeated group that repeats itself, only the first 300 characters of a subject are tested.
 

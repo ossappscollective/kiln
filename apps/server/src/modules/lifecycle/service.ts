@@ -13,7 +13,7 @@ import {
   type LifecycleMetric,
   type LifecycleMetricId,
   type LifecycleSetupCode,
-  lifecycleMetricDefs,
+  lifecycleDefsFor,
   lifecycleMetricsFrom,
   lifecycleValue,
   liveDayOf,
@@ -230,7 +230,7 @@ export async function buildLifecycle(
   const customSeries = await customLifecycleSeries(ctx.db, input.workspaceId, app.id, { from, to });
 
   const have = new Set(metrics.map((m) => m.id));
-  const missing = lifecycleMetricDefs
+  const missing = lifecycleDefsFor(family)
     // The tracker's vitals are not a gap of the store data: whether a tracker is connected is `tracker.state`.
     .filter((d) => !have.has(d.id) && !isTrackerMetricId(d.id))
     .map((d) => {
@@ -259,7 +259,7 @@ export async function buildLifecycle(
   }
   if (family === 'apple' && !have.has('rating')) setup.push('ratings_not_read_yet');
 
-  const chosen = (input.query.impact ?? lifecycleMetricDefs.map((d) => d.id)).filter((id) =>
+  const chosen = (input.query.impact ?? lifecycleDefsFor(family).map((d) => d.id)).filter((id) =>
     have.has(id),
   );
   const events = all

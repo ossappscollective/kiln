@@ -266,6 +266,8 @@ export type SourceState = {
   lastAttemptAt: number | null;
   lastOkAt: number | null;
   lastErrorCode: string | null;
+  /** The short detail of the failure (HTTP status, the code the store named), or null. */
+  lastErrorDetail: string | null;
   oldestDay: string | null;
   newestDay: string | null;
 };
@@ -280,7 +282,7 @@ export async function getSourceStates(
   platform: string,
 ): Promise<Map<AnalyticsSource, SourceState>> {
   const rows = await sql.query(
-    `SELECT source, setup_code, last_attempt_at, last_ok_at, last_error_code, oldest_day, newest_day
+    `SELECT source, setup_code, last_attempt_at, last_ok_at, last_error_code, last_error_detail, oldest_day, newest_day
        FROM analytics_source_state WHERE workspace_id = ? AND app_id = ? AND platform = ?`,
     [workspaceId, appId, platform],
   );
@@ -293,6 +295,7 @@ export async function getSourceStates(
         lastAttemptAt: n(r.last_attempt_at),
         lastOkAt: n(r.last_ok_at),
         lastErrorCode: s(r.last_error_code),
+        lastErrorDetail: s(r.last_error_detail),
         oldestDay: s(r.oldest_day),
         newestDay: s(r.newest_day),
       },
@@ -314,6 +317,8 @@ export async function saveSourceState(
     now: number;
     ok: boolean;
     errorCode?: string | null;
+    /** The short detail of a failure (`failureDetail` in sync.ts); kept with the code, cleared by the next success. */
+    errorDetail?: string | null;
     setupCode?: string | null;
     dayFrom?: string | null;
     dayTo?: string | null;
@@ -324,13 +329,14 @@ export async function saveSourceState(
   const attempted = input.attempted ?? true;
   await sql.execute(
     `INSERT INTO analytics_source_state
-       (app_id, platform, source, workspace_id, setup_code, last_attempt_at, last_ok_at, last_error_code, oldest_day, newest_day, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       (app_id, platform, source, workspace_id, setup_code, last_attempt_at, last_ok_at, last_error_code, last_error_detail, oldest_day, newest_day, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (app_id, platform, source) DO UPDATE SET
        setup_code = excluded.setup_code,
        last_attempt_at = COALESCE(excluded.last_attempt_at, analytics_source_state.last_attempt_at),
        last_ok_at = COALESCE(excluded.last_ok_at, analytics_source_state.last_ok_at),
        last_error_code = CASE WHEN excluded.last_attempt_at IS NULL THEN analytics_source_state.last_error_code ELSE excluded.last_error_code END,
+       last_error_detail = CASE WHEN excluded.last_attempt_at IS NULL THEN analytics_source_state.last_error_detail ELSE excluded.last_error_detail END,
        oldest_day = CASE WHEN excluded.oldest_day IS NULL THEN analytics_source_state.oldest_day
                          WHEN analytics_source_state.oldest_day IS NULL OR excluded.oldest_day < analytics_source_state.oldest_day THEN excluded.oldest_day
                          ELSE analytics_source_state.oldest_day END,
@@ -347,6 +353,7 @@ export async function saveSourceState(
       attempted ? input.now : null,
       attempted && input.ok ? input.now : null,
       attempted && !input.ok ? (input.errorCode ?? 'sync_failed') : null,
+      attempted && !input.ok ? (input.errorDetail ?? null) : null,
       input.dayFrom ?? null,
       input.dayTo ?? null,
       input.now,

@@ -95,7 +95,7 @@ export type SourceStatus = {
   } | null;
   lastAttemptAt: number | null;
   lastOkAt: number | null;
-  lastError: { code: string; message: string } | null;
+  lastError: { code: string; message: string; detail?: string } | null;
   firstDay: string | null;
   lastDay: string | null;
 };
@@ -797,8 +797,11 @@ export const errorCodeOf = (error: unknown): string =>
   error instanceof ApiError ? error.code : '';
 
 /** A sentence for a stored error code (the last failed read of a source). */
-export const storedErrorText = (code: string): string =>
-  isAnalyticsErrorCode(code) ? t(errorKeys[code]) : t(errorKeys.sync_failed);
+export const storedErrorText = (code: string, detail?: string | null): string => {
+  const text = isAnalyticsErrorCode(code) ? t(errorKeys[code]) : t(errorKeys.sync_failed);
+  // What the store did (`HTTP 500`), when the server kept it: the sentence of a code covers several causes, this tells them apart.
+  return detail ? `${text} ${t('analytics:error.detail', { detail })}` : text;
+};
 
 // ---------------------------------------------------------------------------------------------
 // Setup needs and next steps (the fixed vocabularies of the status)

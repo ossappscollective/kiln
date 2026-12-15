@@ -19,7 +19,7 @@
 -->
 <script lang="ts">
   import { k, t } from '../../lib/i18n/t.ts';
-  import { type Action, platformLabel } from '@kiln/core';
+  import { type Action, type Platform, platformLabel } from '@kiln/core';
   import { address as pageAddress, appContext } from '../../lib/address.svelte.ts';
   import { carryHeaderParams } from '../../lib/app-header.ts';
   import { type RailItem, navEntryOf, visibleNav, workspaceRail } from '../../lib/app-nav.ts';
@@ -87,6 +87,9 @@
   /** The link of an entry. Insights always opens on Overview; the badge counts the open cards, which are one tab away (Highlights). */
   const entryHref = (id: AppSection, _badge: { count: number | null } | null): string =>
     carryHeaderParams(appAddress(address.id, id, address.platform), pageAddress.hash);
+  /** A platform line opens the overview of that platform (the app's first page, scoped to it). */
+  const platformHref = (platform: Platform): string =>
+    carryHeaderParams(appAddress(address.id, 'dashboard', platform), pageAddress.hash);
   const entries = $derived(visibleNav(allowed));
   const here = $derived(navEntryOf(address.section));
   const rail = $derived(workspaceRail(workspaceItems));
@@ -108,9 +111,11 @@
         <ul class="status rail-status" aria-label={t('app:nav.statusLabel')}>
           {#each status as line (line.platform)}
             <li class="tone-{line.tone}" title="{platformLabel(line.platform)} {line.label}{line.version ? ` ${line.version}` : ''}">
-              <PlatformBadge platform={line.platform} showLabel={false} />
-              {#if line.version && line.version.length <= 6}<span class="cap" aria-hidden="true">{line.version}</span>{/if}
-              <span class="visually-hidden">{platformLabel(line.platform)} {line.label}{#if line.version} {line.version}{/if}</span>
+              <a class="status-link" href={platformHref(line.platform)}>
+                <PlatformBadge platform={line.platform} showLabel={false} />
+                {#if line.version && line.version.length <= 6}<span class="cap" aria-hidden="true">{line.version}</span>{/if}
+                <span class="visually-hidden">{platformLabel(line.platform)} {line.label}{#if line.version} {line.version}{/if}</span>
+              </a>
             </li>
           {/each}
         </ul>
@@ -122,11 +127,13 @@
       <ul class="status" aria-label={t('app:nav.statusLabel')} data-testid="app-status">
         {#each status as line (line.platform)}
           <li class="tone-{line.tone}" data-platform={line.platform}>
-            <PlatformBadge platform={line.platform} showLabel={false} />
-            <span class="text">
-              <span class="plat">{platformLabel(line.platform)}</span>
-              <span class="state"><strong>{line.label}</strong>{#if line.version}<span class="version">{line.version}</span>{/if}</span>
-            </span>
+            <a class="status-link" href={platformHref(line.platform)}>
+              <PlatformBadge platform={line.platform} showLabel={false} />
+              <span class="text">
+                <span class="plat">{platformLabel(line.platform)}</span>
+                <span class="state"><strong>{line.label}</strong>{#if line.version}<span class="version">{line.version}</span>{/if}</span>
+              </span>
+            </a>
           </li>
         {/each}
       </ul>
@@ -232,7 +239,7 @@
     padding: 0;
   }
 
-  .rail-status li {
+  .rail-status .status-link {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -284,12 +291,22 @@
 
   /* One tile per platform, and beside it two short lines: the platform, then its state and version. The lines
      never wrap into each other, so the rows stay aligned however narrow the panel is. */
-  .status li {
+  .status-link {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: var(--space-3);
     align-items: center;
     font-size: var(--text-base);
+  }
+
+  .status-link {
+    color: inherit;
+    text-decoration: none;
+    border-radius: var(--radius-md);
+  }
+
+  .status-link:hover .plat {
+    color: var(--ink);
   }
 
   .text {

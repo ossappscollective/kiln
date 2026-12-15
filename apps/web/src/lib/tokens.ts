@@ -69,13 +69,18 @@ const light = {
   'viz-2': '#c96a00',
   'viz-mid': '#7a54e6',
   'viz-end': '#c96a00',
-  // Lifecycle: one colour per vital (visits, crash, installs, uninstalls, rating) in both layouts. Validated as a categorical palette on the surface of each theme
-  // (lightness band, chroma, colour-blind separation, 3:1 contrast); the same five solids read on both surfaces.
+  // Lifecycle: one colour per vital (`s1` to `s5` the first five; `s6` to `s10` the funnel's later steps, added with docs/adr/0084-lifecycle-funnel.md) in both layouts. Every solid keeps 3:1
+  // on both surfaces (white and #141838); lines are also told apart by their direct label and chip name, never by colour alone.
   s1: '#3987e5',
   s2: '#d95926',
   s3: '#199e70',
   s4: '#c98500',
   s5: '#d55181',
+  s6: '#8a63d2',
+  s7: '#0f93ab',
+  s8: '#7d9a00',
+  s9: '#b0693a',
+  s10: '#6f84ad',
   // Custom sources (docs/adr/0078-custom-sources.md): one colour per outside source, the lane markers and legend keys under the Lifecycle chart (`c1` to `c6`). Six solids that read
   // on the surface of both themes (3:1); a source is also told apart by its name and its icon, never by colour alone.
   src1: '#0c8fa6',
@@ -150,13 +155,18 @@ const dark: Record<keyof typeof light, string> = {
   'viz-2': '#ffb04a',
   'viz-mid': '#a98bff',
   'viz-end': '#ffb04a',
-  // Lifecycle: one colour per vital (visits, crash, installs, uninstalls, rating) in both layouts. Validated as a categorical palette on the surface of each theme
-  // (lightness band, chroma, colour-blind separation, 3:1 contrast); the same five solids read on both surfaces.
+  // Lifecycle: one colour per vital (`s1` to `s5` the first five; `s6` to `s10` the funnel's later steps, added with docs/adr/0084-lifecycle-funnel.md) in both layouts. Every solid keeps 3:1
+  // on both surfaces (white and #141838); lines are also told apart by their direct label and chip name, never by colour alone.
   s1: '#3987e5',
   s2: '#d95926',
   s3: '#199e70',
   s4: '#c98500',
   s5: '#d55181',
+  s6: '#8a63d2',
+  s7: '#0f93ab',
+  s8: '#7d9a00',
+  s9: '#b0693a',
+  s10: '#6f84ad',
   // Custom sources (docs/adr/0078-custom-sources.md): one colour per outside source, the lane markers and legend keys under the Lifecycle chart (`c1` to `c6`). Six solids that read
   // on the surface of both themes (3:1); a source is also told apart by its name and its icon, never by colour alone.
   src1: '#0c8fa6',

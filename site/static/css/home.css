@@ -137,7 +137,7 @@ html.anim .aurora i:nth-child(3) { animation: aurora-c 22s ease-in-out infinite 
 .pause-btn.is-paused .pause-ico { background: currentColor; clip-path: polygon(10% 0, 100% 50%, 10% 100%); border-radius: 0; }
 @media (max-width: 40rem) { .pause-btn [data-label] { display: none; } .pause-btn { padding: var(--space-2); } .dots { display: none; } }
 
-.shots { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-8); padding: var(--space-4); }
+.shots { list-style: none; margin: 0; display: grid; gap: var(--space-8); padding: var(--space-4); }
 @media (min-width: 52rem) { html:not(.js) .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .shot figure { margin: 0; }
 .shot-link { position: relative; display: block; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; cursor: zoom-in; background: var(--surface-sunken); }

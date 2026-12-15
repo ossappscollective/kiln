@@ -17,8 +17,14 @@ import { dayMap, type SeriesLike, type TimelineEvent } from './timeline-events.t
 import type { DayValues, ImpactKind } from './timeline-impact.ts';
 
 export const lifecycleMetricIds = [
+  // The store funnel, in the order a person goes through it. Apple gives every step; Google Play gives no impressions (docs/adr/0084-lifecycle-funnel.md).
+  'impressions',
   'visits',
+  'tap_rate',
   'installs',
+  'conversion',
+  'redownloads',
+  'sessions',
   'uninstalls',
   'crash',
   'rating',
@@ -51,6 +57,10 @@ export const lifecycleNoteCodes = [
   'rating_running_average', // the store's average of all ratings, not of the day's ratings
   'crash_days_withheld', // Apple sends crash numbers only for days with at least 5 crashing users
   'crash_rate_per_session', // Apple: crashes over sessions; Google: share of users (a different measure)
+  'tap_rate_views_over_impressions', // Apple: product page views over impressions, both counted by Apple's own reports
+  'conversion_first_time_downloads', // Apple: first-time downloads over product page views (redownloads and updates are not in it)
+  'conversion_acquisitions', // Google: store listing acquisitions over store listing visitors (Google's own count of both)
+  'sessions_opted_in_sample', // Apple: only users who share data with developers, a sample and not a total
   'uninstalls_estimate', // Apple deletions: opted-in users only, noisy under about 5 a day, report shape UNVERIFIED
   'tracker_sdk_only', // the tracker sees only the users and sessions that run the SDK; store numbers see everyone who opted in
   'tracker_events_not_a_rate', // events per day (a count), not a crash-free rate: the backend has no release health
@@ -64,6 +74,11 @@ export type LifecycleFamily = 'apple' | 'google';
 type Part = { num: string; den?: string; fallback?: string };
 type Def = {
   id: LifecycleMetricId;
+  /**
+   * The store families that have this vital at all. A family outside the list is not a gap of its data: the vital is not asked for, not drawn and not
+   * reported as `missing` (Google Play has no impressions, so "impressions: no data" would say something false).
+   */
+  families: readonly LifecycleFamily[];
   unit: LifecycleUnit;
   worse: LifecycleWorse;
   /** How the numbers are compared around an event, per store family (the same vital can be a rate on one store and a level on the other). */
@@ -77,9 +92,23 @@ type Def = {
  * The vitals in the order the page draws them. `parts` names the analytics series each is made from; the rating is read from the rating
  * history on Apple (`null`: the server supplies it, see `lifecycleMetricsFrom`) and from the store's running average on Google Play.
  */
+const both: readonly LifecycleFamily[] = ['apple', 'google'];
+const appleOnly: readonly LifecycleFamily[] = ['apple'];
+
 export const lifecycleMetricDefs: readonly Def[] = [
   {
+    id: 'impressions',
+    families: appleOnly,
+    unit: 'count',
+    worse: null,
+    kind: { apple: 'count', google: 'count' },
+    estimate: { apple: false, google: false },
+    parts: { apple: { num: 'impressions' }, google: null },
+    notes: { apple: [], google: [] },
+  },
+  {
     id: 'visits',
+    families: both,
     unit: 'count',
     worse: null,
     kind: { apple: 'count', google: 'count' },
@@ -88,7 +117,19 @@ export const lifecycleMetricDefs: readonly Def[] = [
     notes: { apple: [], google: [] },
   },
   {
+    // Page views over impressions: how many of the people who saw the app opened its page. A rate, tested as one.
+    id: 'tap_rate',
+    families: appleOnly,
+    unit: 'ratio',
+    worse: null,
+    kind: { apple: 'ratio', google: 'ratio' },
+    estimate: { apple: false, google: false },
+    parts: { apple: { num: 'product_page_views', den: 'impressions' }, google: null },
+    notes: { apple: ['tap_rate_views_over_impressions'], google: [] },
+  },
+  {
     id: 'installs',
+    families: both,
     unit: 'count',
     worse: null,
     kind: { apple: 'count', google: 'count' },
@@ -97,7 +138,42 @@ export const lifecycleMetricDefs: readonly Def[] = [
     notes: { apple: [], google: [] },
   },
   {
+    // Installs over visits: how many of the people who opened the page got the app. The same ratio Insights draws as conversion.
+    id: 'conversion',
+    families: both,
+    unit: 'ratio',
+    worse: null,
+    kind: { apple: 'ratio', google: 'ratio' },
+    estimate: { apple: false, google: false },
+    parts: {
+      apple: { num: 'downloads_first_time', den: 'product_page_views' },
+      google: { num: 'store_listing_acquisitions', den: 'store_listing_visitors' },
+    },
+    notes: { apple: ['conversion_first_time_downloads'], google: ['conversion_acquisitions'] },
+  },
+  {
+    id: 'redownloads',
+    families: appleOnly,
+    unit: 'count',
+    worse: null,
+    kind: { apple: 'count', google: 'count' },
+    estimate: { apple: false, google: false },
+    parts: { apple: { num: 'downloads_redownload' }, google: null },
+    notes: { apple: [], google: [] },
+  },
+  {
+    id: 'sessions',
+    families: appleOnly,
+    unit: 'count',
+    worse: null,
+    kind: { apple: 'count', google: 'count' },
+    estimate: { apple: false, google: false },
+    parts: { apple: { num: 'sessions' }, google: null },
+    notes: { apple: ['sessions_opted_in_sample'], google: [] },
+  },
+  {
     id: 'uninstalls',
+    families: both,
     unit: 'count',
     worse: 'up',
     kind: { apple: 'count', google: 'count' },
@@ -107,6 +183,7 @@ export const lifecycleMetricDefs: readonly Def[] = [
   },
   {
     id: 'crash',
+    families: both,
     unit: 'ratio',
     worse: 'up',
     // Apple: crashes over sessions, tested as a rate. Google: the store's own rate of users, a level that is not tested.
@@ -123,6 +200,7 @@ export const lifecycleMetricDefs: readonly Def[] = [
   },
   {
     id: 'rating',
+    families: both,
     unit: 'rating',
     worse: 'down',
     kind: { apple: 'level', google: 'level' },
@@ -136,6 +214,7 @@ export const lifecycleMetricDefs: readonly Def[] = [
   // The tracker's vitals are supplied by the server (`lifecycleMetricsFrom` input `tracker`), not read from the store's analytics series.
   {
     id: 'tracker_crash_free',
+    families: both,
     unit: 'ratio',
     worse: 'down',
     kind: { apple: 'level', google: 'level' },
@@ -145,6 +224,7 @@ export const lifecycleMetricDefs: readonly Def[] = [
   },
   {
     id: 'tracker_crash_events',
+    families: both,
     unit: 'count',
     worse: 'up',
     kind: { apple: 'count', google: 'count' },
@@ -156,6 +236,10 @@ export const lifecycleMetricDefs: readonly Def[] = [
     },
   },
 ];
+
+/** The vitals a store family has at all, in page order (Google Play has no impressions, tap rate, redownloads or sessions). */
+export const lifecycleDefsFor = (family: LifecycleFamily): readonly Def[] =>
+  lifecycleMetricDefs.filter((d) => d.families.indexOf(family) !== -1);
 
 /** The two vitals that come from an error tracker. They are not store series: the server supplies them and they have their own source. */
 export const isTrackerMetricId = (id: LifecycleMetricId): boolean =>
@@ -213,7 +297,7 @@ export function lifecycleMetricsFrom(input: {
   const byId = new Map<string, SeriesLike>();
   for (const s of input.series) byId.set(s.id, s);
   const out: LifecycleMetric[] = [];
-  for (const def of lifecycleMetricDefs) {
+  for (const def of lifecycleDefsFor(input.family)) {
     if (isTrackerMetricId(def.id)) continue;
     const part = def.parts[input.family];
     let values: DayValues;

@@ -556,8 +556,8 @@ export type SourceStatus = {
   } | null;
   lastAttemptAt: number | null;
   lastOkAt: number | null;
-  /** A code of the fixed vocabulary with its sentence, or null. */
-  lastError: { code: string; message: string } | null;
+  /** A code of the fixed vocabulary with its sentence and, when known, the short detail of what the store did (`HTTP 500`), or null. */
+  lastError: { code: string; message: string; detail?: string } | null;
   /** The first and last day stored for this source. */
   firstDay: string | null;
   lastDay: string | null;
@@ -682,6 +682,7 @@ export async function status(
               message: isAnalyticsErrorCode(errorCode)
                 ? analyticsErrorMessages[errorCode]
                 : analyticsErrorMessages.sync_failed,
+              ...(state?.lastErrorDetail ? { detail: state.lastErrorDetail } : {}),
             },
       firstDay: b?.first ?? null,
       lastDay: b?.last ?? null,

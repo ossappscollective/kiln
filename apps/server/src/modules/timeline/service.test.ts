@@ -449,6 +449,10 @@ dbTest(
     const versions = res.body.events
       .filter((e: { kind: string }) => e.kind === 'release')
       .map((e: { version: string }) => e.version);
-    assert.deepEqual(versions, ['2.0'], 'only the production release is an event, so it is the only watch');
+    assert.deepEqual(
+      versions,
+      ['2.0'],
+      'only the production release is an event, so it is the only watch',
+    );
   },
 );

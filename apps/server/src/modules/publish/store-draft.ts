@@ -61,7 +61,7 @@ import { emitEvent } from '../../services/events.ts';
 import { type Failure, failure } from '../../services/repositories.ts';
 import { type AssetsContext, openAssets } from '../listing/asset-repo.ts';
 import { storeFor } from '../reviews/sync.ts';
-import { metadataLockedFailure } from './metadata-lock.ts';
+import { type LiveLockCheck, metadataLockedFailure } from './metadata-lock.ts';
 import { getBlob } from './staged-asset-blobs.ts';
 import {
   assetSetsOf,
@@ -613,6 +613,26 @@ export async function readEditableReleaseOf(
       return failure(504, 'timeout', 'The store did not answer in time.', coded('store.noAnswer'));
     return mapStoreError(error, connection.secret).failure;
   }
+}
+
+/**
+ * The store's word on "is there a version I can edit now?", for `metadataLock` when the stored state says "locked": the same read
+ * the release stepper makes. No editable version is `false`; anything else that fails (credential, network, timeout) is `null`.
+ */
+export function liveLockCheck(
+  ctx: StoreConnectContext,
+  workspaceId: string,
+  app: ManagedApp,
+  actor: Actor,
+): LiveLockCheck {
+  return {
+    now: ctx.now,
+    editable: async () => {
+      const read = await readEditableReleaseOf(ctx, { workspaceId, app, actor });
+      if (read.ok) return true;
+      return read.body.error === 'no_editable_version' ? false : null;
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1222,7 +1242,12 @@ export async function previewDraftPush(
   if (!ctx.draftEnabled) return disabled();
   const app = await getApp(ctx.db, input.workspaceId, input.appId);
   if (!app) return failure(404, 'not_found');
-  const locked = await metadataLockedFailure(ctx.db, input.workspaceId, app);
+  const locked = await metadataLockedFailure(
+    ctx.db,
+    input.workspaceId,
+    app,
+    liveLockCheck(ctx, input.workspaceId, app, input.actor),
+  );
   if (locked) return locked;
   const prepared = await prepare(ctx, { workspaceId: input.workspaceId, app, actor: input.actor });
   if (!prepared.ok) return prepared;
@@ -1643,7 +1668,12 @@ export async function applyDraftPush(
       'push_and_submit_unsupported',
       'Only Google Play can push and send for review in one step. Nothing was written.',
     );
-  const locked = await metadataLockedFailure(db, input.workspaceId, app);
+  const locked = await metadataLockedFailure(
+    db,
+    input.workspaceId,
+    app,
+    liveLockCheck(ctx, input.workspaceId, app, input.actor),
+  );
   if (locked) return locked;
   const appView = {
     id: app.id,

@@ -39,7 +39,7 @@ the impact of an event. A person who asks "what moved my installs, my uninstalls
 - **Vitals** (read from `analytics_daily` and the rating history only): visits (Apple product page views, Play store listing visitors), installs (Apple first-time downloads, Play user
   installs), uninstalls (Apple deletions, **new**, an estimate; Play device uninstalls), crash rate (Apple crashes over sessions on the days Apple sent crash numbers; Play user-perceived
   crash rate, the plain one as a fallback) and rating (Apple: Kiln's own rating readings, all countries read; Play: the store's running average). ANR rate is stored but not drawn:
-  five hues is the palette's limit for one chart.
+  five hues is the palette's limit for one chart. (Superseded by docs/adr/0084-lifecycle-funnel.md: the palette follows the vitals.)
 - **Apple deletions**: the report "App Store Installations and Deletions" (APP_USAGE) is mapped by header name to the metric `deletions` (Delete rows only), with a
   fixture-tested parser, the coverage note `apple_deletions_estimate`, and "estimate" on screen: Apple counts only opted-in users and adds noise under about 5 events a day.
   **UNVERIFIED**: the columns and the value `Delete` come from the research file's reading of Apple's documentation, not from a live account; the fixtures are written by hand.

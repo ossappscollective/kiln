@@ -348,6 +348,9 @@ test('errors are sentences from fixed lists and never the server message', () =>
   assert.match(analyticsErrorText(err('rate_limited', 429, 1)), /1 second\./);
   assert.match(analyticsErrorText(err('rate_limited', 429)), /in a minute/);
   assert.match(storedErrorText('not_a_code'), /\S/);
+  // The detail the server kept (what the store did) follows the sentence of the code.
+  assert.ok(storedErrorText('store_unavailable', 'HTTP 500').endsWith('HTTP 500.'));
+  assert.equal(storedErrorText('store_unavailable', null), storedErrorText('store_unavailable'));
 });
 
 // ---- status to next step ----

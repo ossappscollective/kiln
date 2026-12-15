@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  autoFillTestFlightNotes,
   copyToLocales,
   type HistoryNote,
   historyStoreLine,
@@ -9,6 +10,7 @@ import {
   type NoteUse,
   noteLimit,
   noteRows,
+  notesOfCodes,
   overwriteCount,
   type PromoteNotesState,
   previewOf,
@@ -21,6 +23,7 @@ import {
   unsavedLocales,
   useLine,
   useTestFlightNotes,
+  withoutStaleStaged,
 } from './release-notes.ts';
 
 const date = (at: number) => new Date(at).toISOString().slice(0, 10);
@@ -181,6 +184,107 @@ test('TestFlight notes fill the languages the drafts know and report the rest', 
   assert.deepEqual(r.skipped, ['ja']);
   assert.equal(useTestFlightNotes(drafts, { read: false, locales: [] }).drafts, drafts);
   assert.equal(useTestFlightNotes(drafts, undefined).filled.length, 0);
+});
+
+test('TestFlight notes fill by themselves only where the person wrote and staged nothing', () => {
+  const notes = {
+    read: true,
+    locales: [
+      { locale: 'en_US', text: 'New build.\r\n', truncated: false },
+      { locale: 'de-DE', text: 'Neu.', truncated: false },
+      { locale: 'fr-FR', text: 'Nouveau.', truncated: false },
+      { locale: 'ja', text: 'x', truncated: false },
+    ],
+  };
+  const first = autoFillTestFlightNotes({
+    drafts: { 'de-DE': 'selbst geschrieben' },
+    staged: { 'fr-FR': 'déjà en attente' },
+    locales: ['en-US', 'de-DE', 'fr-FR'],
+    notes,
+    earlier: {},
+  });
+  assert.deepEqual(first.drafts, { 'en-US': 'New build.', 'de-DE': 'selbst geschrieben' });
+  assert.deepEqual(first.filled, ['en-US']);
+  // Another build: the text an earlier fill put there is replaced, the person's own is not.
+  const next = autoFillTestFlightNotes({
+    drafts: first.drafts,
+    staged: {},
+    locales: ['en-US', 'de-DE'],
+    notes: {
+      read: true,
+      locales: [
+        { locale: 'en-US', text: 'Newer.', truncated: false },
+        { locale: 'de-DE', text: 'Neuer.', truncated: false },
+      ],
+    },
+    earlier: first.texts,
+  });
+  assert.deepEqual(next.drafts, { 'en-US': 'Newer.', 'de-DE': 'selbst geschrieben' });
+  // Notes not read or empty: nothing changes.
+  const none = autoFillTestFlightNotes({
+    drafts: {},
+    staged: {},
+    locales: ['en-US'],
+    notes: { read: false, locales: [] },
+    earlier: {},
+  });
+  assert.deepEqual(none.filled, []);
+});
+
+test('Google Play: the notes of the release holding the chosen version codes are the ones offered', () => {
+  const use = (track: string, codes: string[]) => ({
+    source: 'googleplay' as const,
+    locale: 'en-US',
+    version: null,
+    track,
+    versionCodes: codes,
+    state: 'completed',
+    at: null,
+  });
+  const history = {
+    notes: [
+      {
+        text: 'Bug fixes:',
+        truncated: false,
+        locales: ['en-US'],
+        lastUsedAt: null,
+        uses: [use('internal', ['403001'])],
+      },
+      {
+        text: 'Features:',
+        truncated: false,
+        locales: ['en-US'],
+        lastUsedAt: null,
+        uses: [use('production', ['403000'])],
+      },
+    ],
+  };
+  assert.deepEqual(notesOfCodes(history, ['403001']), [{ locale: 'en-US', text: 'Bug fixes:' }]);
+  assert.deepEqual(notesOfCodes(history, ['999']), []);
+});
+
+test("a staged text that an earlier release used is left over, not the person's: it does not keep the new release out", () => {
+  const note = (text: string, locales: string[]) => ({
+    text,
+    truncated: false,
+    locales,
+    lastUsedAt: null,
+    uses: [],
+  });
+  const all = { notes: [note('Bug fixes:', ['en-US']), note('Features:', ['en-US'])] };
+  const wanted = [{ locale: 'en-US', text: 'Bug fixes:' }];
+  assert.deepEqual(withoutStaleStaged({ 'en-US': 'Features:\n' }, all, wanted), {});
+  // Written for this release (in no earlier one), or already the wanted text: kept.
+  assert.deepEqual(withoutStaleStaged({ 'en-US': 'My own text' }, all, wanted), {
+    'en-US': 'My own text',
+  });
+  assert.deepEqual(withoutStaleStaged({ 'en-US': 'Bug fixes:' }, all, wanted), {
+    'en-US': 'Bug fixes:',
+  });
+  // The release has nothing for that language: kept.
+  assert.deepEqual(withoutStaleStaged({ 'fr-FR': 'Features:' }, all, wanted), {
+    'fr-FR': 'Features:',
+  });
 });
 
 test('the TestFlight line says plainly when the notes were not read or are empty', () => {

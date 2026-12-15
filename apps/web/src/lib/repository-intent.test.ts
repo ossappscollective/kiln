@@ -4,9 +4,11 @@ import {
   clearChangeSetReview,
   peekChangeSetReview,
   requestChangeSetReview,
+  requestRepositoryOpen,
   resolveChangeSetReview,
   reviewHref,
   takeChangeSetReview,
+  takeRepositoryOpen,
 } from './repository-intent.ts';
 
 test('a requested review is taken once, then it is gone', () => {
@@ -51,4 +53,11 @@ test('an intent resolves to its repository once the list has loaded, or to "miss
   assert.deepEqual(resolveChangeSetReview({ repositoryId: 'r1', changeSetId: 'c1' }, []), {
     missing: true,
   });
+});
+
+test('a requested repository is taken once, then it is gone', () => {
+  assert.equal(takeRepositoryOpen(), null);
+  requestRepositoryOpen('r1');
+  assert.equal(takeRepositoryOpen(), 'r1');
+  assert.equal(takeRepositoryOpen(), null);
 });

@@ -139,6 +139,7 @@
   "error.bucketNotFound": "Google Cloud Storage kennt keinen Bucket mit dieser ID. Kopieren Sie sie erneut aus der Play Console, Berichte herunterladen, Statistiken, Cloud-Storage-URI kopieren: sie lautet pubsite_prod_rev_ gefolgt von der Nummer Ihres Entwicklerkontos.",
   "error.credentialNotFound": "Die Zugangsdaten dieser App existieren nicht mehr.",
   "error.credentialUnreadable": "Die Zugangsdaten konnten nicht entschlüsselt werden. Geben Sie das Geheimnis erneut ein.",
+  "error.detail": "Der Store meldete: {{detail}}.",
   "error.fileTooLarge": "Die Datei ist größer als das Limit, das dieser Server liest.",
   "error.missingColumns": "Der Datei fehlen die Spalten, die dieser Bericht benötigt.",
   "error.noRows": "Die Datei enthält keine Zeilen für diese App und Plattform.",

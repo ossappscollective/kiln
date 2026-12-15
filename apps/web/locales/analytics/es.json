@@ -151,6 +151,7 @@
   "error.bucketNotFound": "Google Cloud Storage no tiene ningún bucket con este id. Cópialo de nuevo desde Play Console, Descargar informes, Estadísticas, Copiar URI de Cloud Storage: es pubsite_prod_rev_ seguido del número de tu cuenta de desarrollador.",
   "error.credentialNotFound": "La credencial de esta app ya no existe.",
   "error.credentialUnreadable": "No se pudo descifrar la credencial. Vuelve a introducir su secreto.",
+  "error.detail": "La tienda respondió: {{detail}}.",
   "error.fileTooLarge": "El archivo supera el límite que lee este servidor.",
   "error.missingColumns": "El archivo no tiene las columnas que necesita este informe.",
   "error.noRows": "El archivo no contiene filas para esta app y plataforma.",
