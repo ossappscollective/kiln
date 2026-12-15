@@ -334,7 +334,12 @@ export async function loadCart(
     // The push refuses a locked app (a live version): every staged item says so, whatever else is true of it.
     // A stored "locked" is checked against the store first: a version made since the last sync must not block the cart.
     const locked = (
-      await metadataLock(db, workspaceId, app, liveLockCheck(ctx.draft, workspaceId, app, LOCK_CHECK_ACTOR))
+      await metadataLock(
+        db,
+        workspaceId,
+        app,
+        liveLockCheck(ctx.draft, workspaceId, app, LOCK_CHECK_ACTOR),
+      )
     ).locked;
     for (const i of staged) {
       const own = i.problems.some((p) => p.severity === 'error');

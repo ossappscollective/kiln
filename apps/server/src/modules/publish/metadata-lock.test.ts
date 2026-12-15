@@ -241,7 +241,10 @@ dbTest(
     const open = await t.addApp('ios');
     await release(db, t, open, 'ios', '1.0', 'draft');
     const before = asks;
-    assert.equal((await metadataLock(db, t.workspaceId, { id: open, platform: 'ios' }, live)).locked, false);
+    assert.equal(
+      (await metadataLock(db, t.workspaceId, { id: open, platform: 'ios' }, live)).locked,
+      false,
+    );
     assert.equal(asks, before);
   },
 );
@@ -253,7 +256,12 @@ dbTest(
     const app = await t.addApp('ios');
     assert.equal(
       (
-        await t.stageText(app, { locale: 'en-US', field: 'description', from: 'local', value: TEXT })
+        await t.stageText(app, {
+          locale: 'en-US',
+          field: 'description',
+          from: 'local',
+          value: TEXT,
+        })
       ).status,
       200,
     );

@@ -8,7 +8,9 @@ import { type Failure, failure } from '../../services/repositories.ts';
  * Asks the store whether the app has an editable version now: true (one exists), false (none), null (the store could not be asked,
  * so nothing is known). Only asked when the stored state says "locked" (see `metadataLock`).
  */
-export type StoreEditableCheck = (app: Pick<ManagedApp, 'id' | 'platform'>) => Promise<boolean | null>;
+export type StoreEditableCheck = (
+  app: Pick<ManagedApp, 'id' | 'platform'>,
+) => Promise<boolean | null>;
 
 export type LiveLockCheck = { editable: StoreEditableCheck; now: () => number };
 

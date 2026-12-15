@@ -320,8 +320,12 @@ export function autoFillNotes(input: {
 }
 
 /** Every text of a history read with the language it was used in. */
-export function notesOfHistory(history: Pick<NotesHistory, 'notes'>): { locale: string; text: string }[] {
-  return history.notes.flatMap((note) => note.locales.map((locale) => ({ locale, text: note.text })));
+export function notesOfHistory(
+  history: Pick<NotesHistory, 'notes'>,
+): { locale: string; text: string }[] {
+  return history.notes.flatMap((note) =>
+    note.locales.map((locale) => ({ locale, text: note.text })),
+  );
 }
 
 /**
@@ -339,7 +343,9 @@ export function withoutStaleStaged(
   for (const [locale, text] of Object.entries(staged)) {
     const mine = clean(text);
     const next = wanted.filter((w) => localeKey(w.locale) === localeKey(locale))[0];
-    const earlier = notesOfHistory(all).some((n) => localeKey(n.locale) === localeKey(locale) && clean(n.text) === mine);
+    const earlier = notesOfHistory(all).some(
+      (n) => localeKey(n.locale) === localeKey(locale) && clean(n.text) === mine,
+    );
     if (mine !== '' && earlier && next !== undefined && clean(next.text) !== mine) continue;
     out[locale] = text;
   }
