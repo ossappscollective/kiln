@@ -415,6 +415,7 @@
   "sn.buildsNotRead": "The builds were not read yet. Choose the build in the first step.",
   "sn.chooseLanguage": "Choose a language that has text.",
   "sn.chooseNote": "Choosing one puts the text in the editor. It replaces what is there. Nothing is staged until you stage the notes.",
+  "sn.codesFilled": "Filled {{filled}} from the Google Play release with version codes {{codes}}. Not staged yet.",
   "sn.copiedReplacing_one": "Copied the {{locale}} text to {{count}} language, replacing {{replaced}}. Not staged yet.",
   "sn.copiedReplacing_other": "Copied the {{locale}} text to {{count}} languages, replacing {{replaced}}. Not staged yet.",
   "sn.copied_one": "Copied the {{locale}} text to {{count}} language. Not staged yet.",

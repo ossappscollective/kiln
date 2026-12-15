@@ -459,6 +459,7 @@
   "sn.buildsNotRead": "Las compilaciones aún no se han leído. Elige la compilación en el primer paso.",
   "sn.chooseLanguage": "Elige un idioma que tenga texto.",
   "sn.chooseNote": "Al elegir uno, el texto pasa al editor y reemplaza lo que hay. No se prepara nada hasta que prepares las notas.",
+  "sn.codesFilled": "Se rellenó {{filled}} con la versión de Google Play con los códigos de versión {{codes}}. Aún sin preparar.",
   "sn.copiedReplacing_many": "Texto de {{locale}} copiado a {{count}} de idiomas, reemplazando {{replaced}}. Aún sin preparar.",
   "sn.copiedReplacing_one": "Texto de {{locale}} copiado a {{count}} idioma, reemplazando {{replaced}}. Aún sin preparar.",
   "sn.copiedReplacing_other": "Texto de {{locale}} copiado a {{count}} idiomas, reemplazando {{replaced}}. Aún sin preparar.",

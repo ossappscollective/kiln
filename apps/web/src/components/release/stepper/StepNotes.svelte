@@ -32,6 +32,10 @@
     overwriteCount,
     reuseOptions,
     stateLabel,
+    autoFillNotes,
+    autoFillTestFlightNotes,
+    notesOfCodes,
+    withoutStaleStaged,
     testFlightLine,
     unsavedLocales,
     useTestFlightNotes } from '../../../lib/release-notes.ts';
@@ -228,6 +232,57 @@
         : t('release-stepper:sn.copied', { count: out.copied, locale });
     copyFor = '';
   }
+
+  // App Store: the notes of the chosen build fill the editors when the step shows them (again for a language that appears later or
+  // when the chosen build changes), never over text the person wrote or staged. "Use TestFlight notes" stays for any other build.
+  let autoFilled: Record<string, string> = {};
+  $effect(() => {
+    if (!apple || !mayEdit || chosenBuildId === null) return;
+    const build = builds.filter((b) => b.id === chosenBuildId)[0];
+    if (build === undefined || !hasTestNotes(build.testNotes) || locales.length === 0) return;
+    untrack(() => {
+      const out = autoFillTestFlightNotes({
+        drafts,
+        staged: stagedNotes(view, app.platform),
+        locales,
+        notes: build.testNotes,
+        earlier: autoFilled });
+      autoFilled = out.texts;
+      if (out.filled.length === 0) return;
+      drafts = out.drafts;
+      tfNote = t('release-stepper:sn.tfFilled', { filled: formatList(out.filled), number: build.buildNumber ?? '' });
+    });
+  });
+
+  // Google Play: the notes of the release that holds the chosen version codes fill the editors the same way (not for a promotion, which
+  // has its own fill). The history is the one "Reuse earlier notes" reads.
+  const chosenCodes = $derived((stagedField(view, 'version_codes')?.value ?? '').split(',').filter((c) => c !== ''));
+  let codesFilled: Record<string, string> = {};
+  let codesSeq = 0;
+  $effect(() => {
+    if (apple || !mayEdit || promote !== null || chosenCodes.length === 0 || locales.length === 0) return;
+    const codes = chosenCodes;
+    const mine = ++codesSeq;
+    void releaseFactsStore
+      .readNotesHistory(api, workspaceId, app.id, { platform: app.platform })
+      .then(({ history: read }) => {
+        if (mine !== codesSeq) return;
+        history = read;
+        historyState = 'ready';
+        const wanted = notesOfCodes(read, codes);
+        const out = autoFillNotes({
+          drafts: untrack(() => drafts),
+          staged: withoutStaleStaged(stagedNotes(untrack(() => view), app.platform), read, wanted),
+          locales: untrack(() => locales),
+          notes: wanted,
+          earlier: codesFilled });
+        codesFilled = out.texts;
+        if (out.filled.length === 0) return;
+        drafts = out.drafts;
+        tfNote = t('release-stepper:sn.codesFilled', { filled: formatList(out.filled), codes: formatList(codes) });
+      })
+      .catch(() => undefined);
+  });
 
   function useTestFlight(build: BuildCandidate) {
     const current = rows.reduce<Record<string, string>>((acc, r) => ({ ...acc, [r.locale]: r.draft }), {});

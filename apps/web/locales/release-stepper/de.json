@@ -411,6 +411,7 @@
   "sn.buildsNotRead": "Die Builds wurden noch nicht gelesen. Wählen Sie den Build im ersten Schritt.",
   "sn.chooseLanguage": "Wählen Sie eine Sprache, die Text enthält.",
   "sn.chooseNote": "Die Auswahl übernimmt den Text in den Editor und ersetzt den vorhandenen. Es wird nichts vorgemerkt, bis Sie die Hinweise vormerken.",
+  "sn.codesFilled": "{{filled}} aus dem Google-Play-Release mit den Versionscodes {{codes}} befüllt. Noch nicht vorgemerkt.",
   "sn.copiedReplacing_one": "{{locale}}-Text in {{count}} Sprache kopiert, dabei {{replaced}} ersetzt. Noch nicht vorgemerkt.",
   "sn.copiedReplacing_other": "{{locale}}-Text in {{count}} Sprachen kopiert, dabei {{replaced}} ersetzt. Noch nicht vorgemerkt.",
   "sn.copied_one": "{{locale}}-Text in {{count}} Sprache kopiert. Noch nicht vorgemerkt.",
