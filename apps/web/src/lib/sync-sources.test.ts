@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   buildSourceRows,
   failedSources,
+  fixHref,
   newestRead,
   pageStatus,
   runActive,
@@ -72,4 +73,24 @@ test('run states merge the server plan and the browser kinds, and say when the r
   assert.deepEqual(runs, { 'a:app': 'queued', 'a:eas': 'skipped', 'a:products': 'running' });
   assert.equal(runActive(runs), true);
   assert.equal(runActive({ 'a:app': 'done', 'a:eas': 'skipped' }), false);
+});
+
+test('a failing source links to the screen that fixes it, and a healthy one has no link', () => {
+  assert.equal(fixHref('eas', 'a', 'ios'), '#/credentials');
+  assert.equal(
+    fixHref('analytics', 'a', 'ios'),
+    '#/portfolio/a/insights?platform=ios&section=sources',
+  );
+  assert.equal(
+    fixHref('app', 'a', 'android'),
+    '#/portfolio/a/settings?platform=android&section=stores',
+  );
+  assert.equal(fixHref('analytics', 'a', 'unknown'), '#/portfolio/a/insights?section=sources');
+  const rows = buildSourceRows([
+    { appId: 'a', platform: 'ios', kind: 'eas', reading: failed },
+    { appId: 'a', platform: 'ios', kind: 'app', reading: ok },
+  ]);
+  assert.equal(rows[0]?.fix?.href, '#/credentials');
+  assert.ok(rows[0]?.fix?.label);
+  assert.equal(rows[1]?.fix, null);
 });

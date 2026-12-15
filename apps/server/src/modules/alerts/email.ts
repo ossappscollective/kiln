@@ -158,7 +158,11 @@ const guides: Record<string, (d: AlertData) => GuideSpec> = {
   }),
   'analytics.sync_failing': (d) => ({
     hint: 'analytics',
-    primary: openApp(d, 'analytics', 'seeWhy'),
+    // The data sources of Insights are where a failing source shows its next step; the words keep naming the analytics of the app.
+    primary: {
+      ...openApp(d, 'analytics', 'seeWhy'),
+      path: `${appAt(d, 'insights')}?section=sources`,
+    },
     secondary: [credentials],
   }),
   'aso.rank_dropped': (d) => ({ primary: openApp(d, 'aso', 'seeKeywords') }),
