@@ -230,7 +230,7 @@
       <form class="stack" onsubmit={withPassword}>
         <!-- Not shown, but present for password managers (a login form is a username and a password). -->
         <input class="visually-hidden" type="text" name="username" autocomplete="username" value={email ?? ''} readonly tabindex="-1" aria-hidden="true" />
-        <TextField id="step-up-password" name="password" label={t('auth:login.password')} type="password" reveal bind:value={password} autocomplete="current-password" required disabled={busy} />
+        <TextField id="step-up-password" name="password" label={t('auth:login.password')} type="password" reveal bind:value={password} autocomplete="current-password" autofocus required disabled={busy} />
         <Button type="submit" variant="primary" size="lg" block loading={busy} disabled={busy || password === ''}>{t('auth:stepUp.confirm')}</Button>
       </form>
     {/if}
@@ -245,6 +245,7 @@
           autocomplete="off"
           autocapitalize="characters"
           spellcheck={false}
+          autofocus
           required
           disabled={busy}
         />
@@ -254,7 +255,7 @@
 
     {#if showTotp}
       <form class="stack" onsubmit={(event) => { event.preventDefault(); void withCode('totp', totpCode); }}>
-        <TextField id="step-up-totp" name="totp" label={t('auth:stepUp.totpLabel')} bind:value={totpCode} inputmode="numeric" autocomplete="one-time-code" placeholder="123456" hint={t('auth:stepUp.totpHint')} required disabled={busy} />
+        <TextField id="step-up-totp" name="totp" label={t('auth:stepUp.totpLabel')} bind:value={totpCode} inputmode="numeric" autocomplete="one-time-code" placeholder="123456" hint={t('auth:stepUp.totpHint')} autofocus required disabled={busy} />
         <Button type="submit" variant="primary" size="lg" block loading={busy} disabled={busy || !codeComplete(totpCode)}>{t('auth:stepUp.confirm')}</Button>
       </form>
     {/if}
@@ -263,7 +264,7 @@
       {#if emailSent}
         <form class="stack" onsubmit={(event) => { event.preventDefault(); void withCode('email', emailCode); }}>
           <p class="muted"><T key="auth:stepUp.emailSent" params={{ to: emailSent.to }} /></p>
-          <TextField id="step-up-otp-email" name="otp" label={t('auth:stepUp.emailCodeLabel')} bind:value={emailCode} inputmode="numeric" autocomplete="one-time-code" placeholder="123456" required disabled={busy} />
+          <TextField id="step-up-otp-email" name="otp" label={t('auth:stepUp.emailCodeLabel')} bind:value={emailCode} inputmode="numeric" autocomplete="one-time-code" placeholder="123456" autofocus required disabled={busy} />
           <Button type="submit" variant="primary" size="lg" block loading={busy} disabled={busy || !codeComplete(emailCode)}>{t('auth:stepUp.confirm')}</Button>
           <p class="quiet-links"><Button variant="link" disabled={busy || emailWait > 0} onclick={sendEmailCode}>{emailWait > 0 ? t('settings:twoFactor.sendAgainIn', { seconds: emailWait }) : t('settings:twoFactor.sendAgain')}</Button></p>
         </form>
